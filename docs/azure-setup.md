@@ -66,6 +66,10 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    The four roles: Key Vault Secrets User (app reads secrets), Key Vault Secrets Officer (you set them), Storage Blob
    Data Contributor (app + you), Communication and Email Service Owner (app sends e-mail).
 
+5. Azure DevOps → *Pipelines* → *Environments* → *New environment* → name **`eshopmonolith-dev`**, resource *None*.
+   It is **not** created automatically (run #274 failed without it). On the first run, *Permit* the pipeline to use the
+   environment and the service connection.
+
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.
 
@@ -76,7 +80,8 @@ az deployment group what-if -g rg-eshopmonolith -f infra/main.bicep -p infra/mai
 
 ## After the first green deployment: the admin account
 The app seeds the roles on every start, and the admin only when `Seed:Admin:Email` and `Seed:Admin:Password` exist.
-Set them in Key Vault (you have *Key Vault Secrets Officer*), then restart the app:
+Set them in Key Vault (you have *Key Vault Secrets Officer*), then restart the app. If the portal says the secret is
+"in a deleted but recoverable state", open *Manage deleted secrets* → *Recover*, then add a *New Version*.
 ```powershell
 $kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
 $app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv

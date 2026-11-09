@@ -26,7 +26,8 @@ All design decisions taken so far are in `docs/OVERVIEW.md` ("Decisions taken be
   compensation, several contexts).
 - Do not touch the owner's local databases or Azurite data. For a visual check use throw-away containers and
   remove them afterwards. Ask before a long preview run.
-- Azure comes later (Phase 8): say what a resource costs before it is created; resources only via Bicep + pipeline.
+- Azure (dev, since Phase 8 – `docs/azure-setup.md`): say what a resource costs before it is created; resources only
+  via Bicep + pipeline. Every push to `main` deploys to `rg-eshopmonolith`.
 
 ## Definition of done (for every change)
 1. Builds with **0 warnings**; all test projects pass (run the integration tests twice for flakiness).

@@ -74,8 +74,13 @@ secrets; images upload; an order sends a real e-mail; no keys or passwords anywh
   Key Vault provider + startup seeding in `Production`, pipeline stages `Build` + `Deploy_Dev`, `docs/azure-setup.md`,
   README. Build 0 warnings; Domain 99, Application 80, integration 76 tests green (integration twice); the migration
   bundle builds locally; `what-if`: 20 resources to create, nothing changed or deleted.
-- Next (owner): commit + push → first `Deploy_Dev` run → set the two Key Vault secrets → restart the app → check
-  admin login, an image upload and an order e-mail.
+- 2026-11-09: pushed. Run #274 failed validation: the environment `eshopmonolith-dev` did not exist (it is not
+  created automatically) → the owner created it in Azure DevOps and permitted the environment + service connection.
+  Run #275 **green**: 20 resources created, migrations applied, app deployed; `/health` and `/health/ready` healthy.
+- 2026-11-09: owner set `Seed--Admin--Email` / `Seed--Admin--Password` in `kv-eshopmono-dev-jwrl7r` (an earlier
+  soft-deleted secret had to be recovered first), app restarted → **admin login works** in Azure.
+- 2026-11-09: owner checked in Azure: image upload works (Blob Storage, managed identity) and the order e-mails
+  arrive (Azure Communication Services). **Phase done.**
 
 ### Differences from the plan
 | What | Why |

@@ -30,8 +30,9 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 ## 4. Git and CI
 - Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Branch: `main`.
 - Commits are made by the owner. Messages in English, imperative ("Add catalog entities and admin pages").
-- Pipeline (`azure-pipelines.yml`) on every push and PR to `main`: restore → build → unit tests → integration tests.
-  One job; tests are steps, not separate stages. No deployment until the Azure phase.
+- Pipeline (`azure-pipelines.yml`) on every push and PR to `main`: stage `Build` (restore → build → unit tests →
+  integration tests → package); tests are steps, not separate stages. Push to `main` only: stage `Deploy_Dev`
+  (Bicep → migrations → SQL access → app → smoke test). Azure details: [`azure-setup.md`](azure-setup.md).
   The organisation has **1** free Microsoft-hosted parallel job (1,800 min/month); do not buy parallel jobs.
 
 ## 5. Reuse from eShopAzure (decision 6)
