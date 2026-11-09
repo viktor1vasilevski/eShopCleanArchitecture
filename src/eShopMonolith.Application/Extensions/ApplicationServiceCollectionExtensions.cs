@@ -17,6 +17,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IProductImageService, ProductImageService>();
 
         return services;
     }

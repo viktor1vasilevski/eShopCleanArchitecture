@@ -3,17 +3,23 @@ using eShopMonolith.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.Azurite;
 using Testcontainers.MsSql;
 
 namespace eShopMonolith.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Boots the real app against a throw-away SQL Server container (Docker required).
+/// Boots the real app against throw-away SQL Server and Azurite (blob storage) containers (Docker required).
 /// Credentials are generated per run, so nothing secret lives in the repo.
 /// </summary>
 public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+
+    // Blob storage emulator. --skipApiVersionCheck: the Azure SDK may speak a newer API version than the emulator knows.
+    private readonly AzuriteContainer _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:latest")
+        .WithCommand("--skipApiVersionCheck")
+        .Build();
 
     public string AdminEmail { get; } = "admin@test.local";
     public string AdminPassword { get; } = $"Aa1!{Guid.NewGuid():N}";
@@ -25,6 +31,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting($"ConnectionStrings:{InfrastructureServiceCollectionExtensions.ConnectionStringName}", BuildConnectionString());
         builder.UseSetting("Seed:Admin:Email", AdminEmail);
         builder.UseSetting("Seed:Admin:Password", AdminPassword);
+        builder.UseSetting("BlobStorage:ConnectionString", _azurite.GetConnectionString());
         // All tests share one client IP.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "10000");
     }
@@ -54,7 +61,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
     public async Task InitializeAsync()
     {
-        await _sql.StartAsync();
+        await Task.WhenAll(_sql.StartAsync(), _azurite.StartAsync());
         await Services.MigrateAndSeedAsync();
     }
 
@@ -62,6 +69,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     {
         await base.DisposeAsync();
         await _sql.DisposeAsync();
+        await _azurite.DisposeAsync();
     }
 
     private string BuildConnectionString() => _sql.GetConnectionString() + ";Database=eShopMonolithTests";

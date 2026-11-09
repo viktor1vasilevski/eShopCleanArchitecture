@@ -20,4 +20,9 @@ public static class DomainErrorCodes
     public const string StockTooLarge = "Stock.TooLarge";
     public const string StockQuantityNotPositive = "Stock.QuantityNotPositive";
     public const string StockInsufficient = "Stock.Insufficient";
+
+    public const string ProductImageProductRequired = "ProductImage.ProductRequired";
+    public const string ProductImageFormatNotSupported = "ProductImage.FormatNotSupported";
+    public const string ProductImageEmpty = "ProductImage.Empty";
+    public const string ProductImageTooLarge = "ProductImage.TooLarge";
 }

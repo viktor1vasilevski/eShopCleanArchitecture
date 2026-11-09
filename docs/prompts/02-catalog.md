@@ -78,6 +78,7 @@ Product images (Phase 3), discounts (Phase 6), reviews and ratings (Phase 4), ba
 - 2026-11-09: plan written and **approved** (all seven decisions); folder name `Domain/Entities` confirmed.
 - 2026-11-09: code done. Build 0 warnings; Domain 35, Application 42, integration 35 tests green (integration twice).
   Migration `AddCatalog` created with `dotnet ef migrations add`; applied on the next `dotnet run`.
+- 2026-11-09: pushed; pipeline green. **Phase 2 is done.**
 
 ### Differences from the plan
 | What | Why |

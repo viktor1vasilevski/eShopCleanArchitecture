@@ -41,6 +41,30 @@ internal static partial class HttpClientExtensions
         return await client.PostAsync(postPath, form);
     }
 
+    /// <summary>
+    /// GETs <paramref name="pagePath"/> for the anti-forgery token, then POSTs a multipart form with one file
+    /// (field <paramref name="fieldName"/>) to <paramref name="postPath"/>, like a browser file upload.
+    /// </summary>
+    public static async Task<HttpResponseMessage> UploadFileAsync(
+        this HttpClient client, string pagePath, string postPath, string fieldName, string fileName, byte[] content, string contentType)
+    {
+        var page = await client.GetStringAsync(pagePath);
+        var token = AntiForgeryTokenRegex().Match(page).Groups[1].Value;
+        if (string.IsNullOrEmpty(token))
+            throw new InvalidOperationException($"Anti-forgery token not found on {pagePath}.");
+
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(token), "__RequestVerificationToken" },
+            { file, fieldName, fileName },
+        };
+
+        return await client.PostAsync(postPath, form);
+    }
+
     [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)" """)]
     private static partial Regex AntiForgeryTokenRegex();
 }

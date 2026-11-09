@@ -6,7 +6,11 @@ public sealed record ProductListItemResponse(
     string CategoryName,
     decimal Price,
     int Stock,
-    bool IsActive);
+    bool IsActive,
+    Guid? ImageId);
+
+/// <summary>An image file opened for reading. Whoever receives it must dispose <see cref="Content"/>.</summary>
+public sealed record ProductImageContent(Stream Content, string ContentType);
 
 /// <summary>A product for the admin's edit page.</summary>
 /// <param name="ConcurrencyToken">Opaque value to send back with an update (see <c>UpdateProductRequest</c>).</param>
@@ -19,6 +23,7 @@ public sealed record ProductResponse(
     bool IsActive,
     Guid CategoryId,
     string CategoryName,
+    Guid? ImageId,
     string ConcurrencyToken,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc);

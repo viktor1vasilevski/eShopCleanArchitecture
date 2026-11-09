@@ -24,7 +24,8 @@ internal sealed class CatalogService(
         return products.GetPagedAsync(
             request,
             p => new CatalogProductResponse(
-                p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value > 0, p.CategoryId, p.Category.Name.Value),
+                p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value > 0, p.CategoryId, p.Category.Name.Value,
+                p.Image != null ? p.Image.ImageId : null),
             filter: p => p.IsActive
                 && (search == null || p.Name.Value.Contains(search))
                 && (categoryId == null || p.CategoryId == categoryId),
@@ -36,7 +37,8 @@ internal sealed class CatalogService(
     {
         var found = await products.GetAsync(
             p => new CatalogProductDetailsResponse(
-                p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value, p.CategoryId, p.Category.Name.Value),
+                p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value, p.CategoryId, p.Category.Name.Value,
+                p.Image != null ? p.Image.ImageId : null),
             filter: p => p.Id == id && p.IsActive,
             cancellationToken: cancellationToken);
 

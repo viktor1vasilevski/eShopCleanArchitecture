@@ -8,7 +8,8 @@ public sealed record CatalogProductResponse(
     decimal Price,
     bool IsInStock,
     Guid CategoryId,
-    string CategoryName);
+    string CategoryName,
+    Guid? ImageId);
 
 /// <summary>The product page in the shop.</summary>
 public sealed record CatalogProductDetailsResponse(
@@ -18,7 +19,8 @@ public sealed record CatalogProductDetailsResponse(
     decimal Price,
     int Stock,
     Guid CategoryId,
-    string CategoryName)
+    string CategoryName,
+    Guid? ImageId)
 {
     public bool IsInStock => Stock > 0;
 }

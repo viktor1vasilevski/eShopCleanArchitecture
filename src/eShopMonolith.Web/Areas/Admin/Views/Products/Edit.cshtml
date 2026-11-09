@@ -20,6 +20,32 @@
     </div>
     <div class="col-12 col-lg-4 col-xl-3">
         <div class="admin-card mb-4">
+            <div class="admin-card-title mb-3">Image</div>
+            @{ var imageUrl = Model.ProductId is { } productId ? Url.ProductImage(productId, Model.ImageId) : null; }
+            <div id="image-preview" class="admin-image-preview @(imageUrl is null ? "admin-image-empty" : null) mb-2">
+                <img src="@imageUrl" alt="@Model.Name" hidden="@(imageUrl is null)" />
+                <span hidden="@(imageUrl is not null)">No image yet</span>
+            </div>
+            <div id="image-preview-note" class="form-text mb-3" hidden>Preview – click Upload to save it.</div>
+            <form method="post" asp-action="UploadImage" asp-route-id="@id" enctype="multipart/form-data" id="image-upload-form">
+                <label for="image-file" class="form-label">@(imageUrl is null ? "Upload an image" : "Replace the image")</label>
+                <input type="file" name="image" id="image-file" class="form-control" required
+                       accept=".jpg,.jpeg,.jfif,.png,.webp,image/jpeg,image/png,image/webp"
+                       data-max-bytes="@eShopMonolith.Domain.ValueObjects.ProductImage.MaxSizeInBytes"
+                       aria-describedby="image-help" />
+                <div id="image-help" class="form-text">JPEG, PNG or WebP, up to @(eShopMonolith.Domain.ValueObjects.ProductImage.MaxSizeInBytes / 1024 / 1024) MB.</div>
+                <div id="image-error" class="text-danger small mt-1" role="alert" hidden></div>
+                <button type="submit" class="btn btn-primary w-100 mt-3">Upload</button>
+            </form>
+            @if (imageUrl is not null)
+            {
+                <form method="post" asp-action="RemoveImage" asp-route-id="@id" class="mt-2"
+                      onsubmit="return confirm('Remove the image of this product?');">
+                    <button type="submit" class="btn btn-outline-danger w-100">Remove image</button>
+                </form>
+            }
+        </div>
+        <div class="admin-card mb-4">
             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                 <span class="admin-card-title mb-0">Visibility</span>
                 @if (Model.IsActive)
@@ -50,4 +76,43 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Convenience only: the server checks size and format again (by content, not by name).
+        (() => {
+            const form = document.getElementById('image-upload-form');
+            const input = document.getElementById('image-file');
+            const error = document.getElementById('image-error');
+            const preview = document.getElementById('image-preview');
+            const previewImage = preview.querySelector('img');
+            const previewEmpty = preview.querySelector('span');
+            const previewNote = document.getElementById('image-preview-note');
+            const savedSrc = previewImage.getAttribute('src');
+            const maxBytes = Number(input.dataset.maxBytes);
+            let previewUrl = null;
+
+            const check = () => {
+                const file = input.files[0];
+                const tooLarge = file !== undefined && file.size > maxBytes;
+                error.textContent = tooLarge ? `The image cannot be larger than ${maxBytes / 1024 / 1024} MB.` : '';
+                error.hidden = !tooLarge;
+                return !tooLarge;
+            };
+
+            // Show the chosen file right away (it is only saved when Upload is clicked).
+            const showPreview = () => {
+                if (previewUrl) URL.revokeObjectURL(previewUrl);
+                const file = input.files[0];
+                previewUrl = file ? URL.createObjectURL(file) : null;
+                const src = previewUrl ?? savedSrc;
+                previewImage.hidden = !src;
+                if (src) previewImage.src = src;
+                previewEmpty.hidden = !!src;
+                preview.classList.toggle('admin-image-empty', !src);
+                previewNote.hidden = !previewUrl;
+            };
+
+            input.addEventListener('change', () => { check(); showPreview(); });
+            form.addEventListener('submit', event => { if (!check()) event.preventDefault(); });
+        })();
+    </script>
 }

@@ -12,12 +12,19 @@ namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 public sealed class ProductsController(
     IProductService productService,
+    IProductImageService imageService,
     ICategoryService categoryService,
     IValidator<CreateProductRequest> createValidator,
     IValidator<UpdateProductRequest> updateValidator) : AdminControllerBase
 {
     public const string StatusActive = "active";
     public const string StatusInactive = "inactive";
+
+    /// <summary>
+    /// Upper limit for the whole upload request. Larger than the image limit (2 MB) on purpose: a file a bit too
+    /// large still reaches the app and gets a clear "too large" message instead of a bare 413 error.
+    /// </summary>
+    public const long MaxImageRequestBytes = 10 * 1024 * 1024;
 
     // Which form field shows an error, by error-code prefix (domain and application codes).
     private static readonly Dictionary<string, string> FieldsByErrorCode = new()
@@ -76,8 +83,9 @@ public sealed class ProductsController(
             return await FormViewAsync(model, cancellationToken);
         }
 
-        SetStatusMessage($"Product \"{request.Name.Trim()}\" was created.");
-        return RedirectToAction(nameof(Index));
+        // To the edit page, where the image can be added (an image needs an existing product).
+        SetStatusMessage($"Product \"{request.Name.Trim()}\" was created. You can add an image now.");
+        return RedirectToAction(nameof(Edit), new { id = result.Value });
     }
 
     [HttpGet]
@@ -155,6 +163,46 @@ public sealed class ProductsController(
         return RedirectToLocalOrIndex(returnUrl);
     }
 
+    [HttpPost]
+    [RequestSizeLimit(MaxImageRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxImageRequestBytes)]
+    public async Task<IActionResult> UploadImage(Guid id, IFormFile? image, CancellationToken cancellationToken)
+    {
+        if (image is null || image.Length == 0)
+        {
+            SetErrorMessage("Choose an image file to upload.");
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+
+        // The file name and content type sent by the browser are ignored; the service checks the bytes.
+        await using var content = image.OpenReadStream();
+        var result = await imageService.UploadAsync(id, content, cancellationToken);
+        if (result.Error == CatalogErrors.ProductNotFound)
+            return NotFound();
+
+        if (result.IsFailure)
+            SetErrorMessage(result.Error.Message);
+        else
+            SetStatusMessage("The image was saved.");
+
+        return RedirectToAction(nameof(Edit), new { id });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> RemoveImage(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await imageService.RemoveAsync(id, cancellationToken);
+        if (result.Error == CatalogErrors.ProductNotFound)
+            return NotFound();
+
+        if (result.IsFailure)
+            SetErrorMessage(result.Error.Message);
+        else
+            SetStatusMessage("The image was removed.");
+
+        return RedirectToAction(nameof(Edit), new { id });
+    }
+
     /// <summary>Re-shows the edit form with the user's input plus the read-only details from the database.</summary>
     private async Task<IActionResult> EditViewAsync(Guid id, ProductFormViewModel model, CancellationToken cancellationToken)
     {
@@ -172,6 +220,8 @@ public sealed class ProductsController(
         if (current is not null)
         {
             model.IsActive = current.IsActive;
+            model.ProductId = current.Id;
+            model.ImageId = current.ImageId;
             model.Audit = new AuditInfoViewModel(current.CreatedAtUtc, current.UpdatedAtUtc);
         }
 

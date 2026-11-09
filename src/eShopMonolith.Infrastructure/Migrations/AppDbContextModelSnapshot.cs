@@ -371,6 +371,41 @@ namespace eShopMonolith.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.OwnsOne("eShopMonolith.Domain.ValueObjects.ProductImage", "Image", b1 =>
+                        {
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("BlobName")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(200)")
+                                .HasColumnName("ImageBlobName");
+
+                            b1.Property<string>("ContentType")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .IsUnicode(false)
+                                .HasColumnType("varchar(50)")
+                                .HasColumnName("ImageContentType");
+
+                            b1.Property<Guid>("ImageId")
+                                .HasColumnType("uniqueidentifier")
+                                .HasColumnName("ImageId");
+
+                            b1.Property<long>("SizeInBytes")
+                                .HasColumnType("bigint")
+                                .HasColumnName("ImageSizeInBytes");
+
+                            b1.HasKey("ProductId");
+
+                            b1.ToTable("Products");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProductId");
+                        });
+
                     b.OwnsOne("eShopMonolith.Domain.ValueObjects.ProductName", "Name", b1 =>
                         {
                             b1.Property<Guid>("ProductId")
@@ -428,6 +463,8 @@ namespace eShopMonolith.Infrastructure.Migrations
                         });
 
                     b.Navigation("Category");
+
+                    b.Navigation("Image");
 
                     b.Navigation("Name")
                         .IsRequired();

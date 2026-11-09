@@ -1,2 +1,14 @@
 @model eShopMonolith.Web.Models.Shared.ProductImageViewModel
-<div class="shop-product-image @Model.CssClass" aria-hidden="true">@Model.Name[..1]</div>
+@{
+    var src = Url.ProductImage(Model.ProductId, Model.ImageId);
+}
+@if (src is not null)
+{
+    <div class="shop-product-image has-image @Model.CssClass">
+        <img src="@src" alt="@Model.Name" loading="@(Model.Eager ? "eager" : "lazy")" decoding="async" />
+    </div>
+}
+else
+{
+    <div class="shop-product-image @Model.CssClass" aria-hidden="true">@Model.Name[..1]</div>
+}

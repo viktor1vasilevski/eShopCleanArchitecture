@@ -44,6 +44,12 @@ public sealed class ProductFormViewModel
     public bool IsActive { get; set; }
 
     /// <summary>Edit only, read-only; not posted back.</summary>
+    public Guid? ProductId { get; set; }
+
+    /// <summary>Edit only, read-only; not posted back. The current image, or <c>null</c>.</summary>
+    public Guid? ImageId { get; set; }
+
+    /// <summary>Edit only, read-only; not posted back.</summary>
     public AuditInfoViewModel? Audit { get; set; }
 }
 

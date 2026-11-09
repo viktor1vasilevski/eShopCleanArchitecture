@@ -26,7 +26,9 @@ internal sealed class ProductService(
         return products.GetPagedAsync(
             request,
             // p.Category.Name: a navigation inside a projection becomes a JOIN; no Include needed.
-            p => new ProductListItemResponse(p.Id, p.Name.Value, p.Category.Name.Value, p.Price.Value, p.Stock.Value, p.IsActive),
+            p => new ProductListItemResponse(
+                p.Id, p.Name.Value, p.Category.Name.Value, p.Price.Value, p.Stock.Value, p.IsActive,
+                p.Image != null ? p.Image.ImageId : null),
             filter: p => (search == null || p.Name.Value.Contains(search))
                 && (categoryId == null || p.CategoryId == categoryId)
                 && (isActive == null || p.IsActive == isActive),

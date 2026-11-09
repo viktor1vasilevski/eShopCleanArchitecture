@@ -6,7 +6,7 @@ Three test projects, from fast and narrow to slow and wide. All use **xUnit**.
 |---|---|---|---|
 | `tests/eShopMonolith.Domain.Tests` | Entities, value objects, domain rules | milliseconds | nothing |
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
-| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server | ~30 s (first run pulls the image) | **Docker** |
+| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~40 s (first run pulls the images) | **Docker** |
 
 ```powershell
 dotnet test tests/eShopMonolith.Domain.Tests
@@ -24,11 +24,13 @@ In the pipeline both kinds run as steps of one job (unit tests first), each with
 
 ## How the integration tests work
 
-### One app, one container
+### One app, two containers
 `Infrastructure/EShopWebApplicationFactory` (a `WebApplicationFactory<Program>`):
-1. starts a **SQL Server** container (`Testcontainers.MsSql`);
+1. starts a **SQL Server** container (`Testcontainers.MsSql`) and an **Azurite** container (`Testcontainers.Azurite`,
+   with `--skipApiVersionCheck`) in parallel;
 2. boots the real app in environment **`Testing`** with settings injected via `UseSetting`: the connection string,
-   a generated admin e-mail/password (`Aa1!<guid>`) and a very high login rate limit (all tests share one IP);
+   the blob connection string, a generated admin e-mail/password (`Aa1!<guid>`) and a very high login rate limit
+   (all tests share one IP);
 3. applies the migrations and seeds roles + admin (`MigrateAndSeedAsync`).
 
 Nothing secret is stored: the SQL `sa` password and the admin password are random per run, and the container is
@@ -51,6 +53,10 @@ factory and one database and run **one after another**. Consequences:
 | `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
 | `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
 | `client.LoginAsync(email, password)` | posts the login form |
+| `client.UploadFileAsync(page, postPath, field, fileName, bytes, contentType)` | multipart upload with the anti-forgery token |
+
+Blob storage: resolve `BlobServiceClient` from `factory.Services` to check which blobs exist (see `ProductImageTests`).
+Fake images only need the right first bytes (the app checks the header, it does not decode the picture).
 
 ### Pages or services?
 - Test **through HTTP** when the behaviour is about the web: authorization (redirect to login / access denied),

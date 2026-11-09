@@ -13,7 +13,7 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 |---|---|
 | `src/eShopMonolith.Domain` | `Entities/` (`Category`, `Product`), `ValueObjects/`, `Primitives/` (`Entity`, `ValueObject`), `Exceptions/` (`DomainException` with codes), `Constants/Roles`. No dependencies. |
 | `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, `IProductRepository`, `IUnitOfWork`, services), `Services/`, `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors), `Helpers/`. **No EF Core.** |
-| `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Configurations/` (EF mappings), `Repositories/`, `Interceptors/` (audit), `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
+| `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Configurations/` (EF mappings), `Repositories/`, `Interceptors/` (audit), `Storage/` (Blob Storage for images), `HealthChecks/`, `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
 | `src/eShopMonolith.Web` | MVC app: the shop (catalog, product pages), `/Account/*`, the `Admin` area (dashboard, categories, products, change password), `/health`, `/health/ready`. |
 | `tests/eShopMonolith.Domain.Tests` | Fast unit tests for entities and value objects. |
 | `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and services (with in-memory fakes of the repositories). |
@@ -23,6 +23,7 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 
 - .NET 10 SDK
 - SQL Server installed locally (default instance `.`), reachable with Windows authentication
+- Azurite (blob storage emulator; ships with Visual Studio)
 - Docker Desktop (only for running the integration tests)
 
 ## Local setup
@@ -50,6 +51,20 @@ a digit and a non-alphanumeric character. After 5 failed logins the account is l
 Then open the URL printed by `dotnet run` (`http://localhost:5214`), click **Log in**, and you land on the admin
 dashboard (`/Admin`).
 
+### Product images (Azurite)
+
+Images are stored in Blob Storage. Locally the app uses **Azurite** (`UseDevelopmentStorage=true` in
+`appsettings.Development.json`, the emulator's well-known address – not a secret). Start it before the app:
+
+- Start it yourself, e.g. the copy that ships with Visual Studio (the project has an Azurite connected service in
+  `Properties/serviceDependencies.json`, but on the owner's machine VS does not start it automatically):
+  `"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\Extensions\Microsoft\Azure Storage Emulator\azurite.exe" --location %LOCALAPPDATA%\Azurite`
+- or `npm install -g azurite` / the VS Code Azurite extension.
+
+If you see *"The API version … is not supported"*, start Azurite with `--skipApiVersionCheck` (or update it).
+The app also starts without Azurite; only images fail and `/health/ready` reports `Unhealthy`.
+Images are served by the app at `/images/products/{productId}/{imageId}` (the container itself stays private).
+
 > Changing the secrets later does **not** change an existing admin. To start over locally, drop the database
 > (`dotnet ef database drop -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web`) and run again.
 
@@ -59,8 +74,8 @@ dashboard (`/Admin`).
 dotnet test eShopMonolith.slnx
 ```
 
-Docker must be running: the integration tests start a disposable SQL Server container and generate a random admin
-password per run. Details: [`docs/testing.md`](docs/testing.md).
+Docker must be running: the integration tests start disposable SQL Server and Azurite containers (they never touch
+your local database or Azurite data) and generate a random admin password per run. Details: [`docs/testing.md`](docs/testing.md).
 
 ## Migrations
 

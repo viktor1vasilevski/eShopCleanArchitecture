@@ -58,7 +58,7 @@ else
         {
             <div class="col">
                 <a class="shop-product" asp-controller="Products" asp-action="Details" asp-route-id="@product.Id">
-                    <partial name="_ProductImage" model="new ProductImageViewModel(product.Name)" />
+                    <partial name="_ProductImage" model="new ProductImageViewModel(product.Id, product.ImageId, product.Name)" />
                     <div class="shop-product-body">
                         <div class="shop-product-category">@product.CategoryName</div>
                         <div class="shop-product-name">@product.Name</div>

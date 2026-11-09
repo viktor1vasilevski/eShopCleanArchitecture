@@ -75,7 +75,15 @@
                     <tr>
                         <td>
                             <div class="admin-product-cell">
-                                <span class="admin-thumb admin-thumb-empty" aria-hidden="true">@product.Name[..1]</span>
+                                @{ var thumbUrl = Url.ProductImage(product.Id, product.ImageId); }
+                                @if (thumbUrl is not null)
+                                {
+                                    <img class="admin-thumb" src="@thumbUrl" alt="" loading="lazy" />
+                                }
+                                else
+                                {
+                                    <span class="admin-thumb admin-thumb-empty" aria-hidden="true">@product.Name[..1]</span>
+                                }
                                 <div class="admin-product-cell-text">
                                     <a class="admin-row-title" asp-action="Edit" asp-route-id="@product.Id">@product.Name</a>
                                     <div class="admin-row-subtitle">@product.CategoryName</div>

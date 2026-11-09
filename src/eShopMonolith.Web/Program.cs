@@ -44,7 +44,8 @@ builder.Services.AddRateLimiter(options =>
 });
 
 builder.Services.AddHealthChecks()
-    .AddDbContextCheck<AppDbContext>(name: "database", tags: ["ready"]);
+    .AddDbContextCheck<AppDbContext>(name: "database", tags: ["ready"])
+    .AddBlobStorageCheck(name: "blob-storage", tags: ["ready"]);
 
 var app = builder.Build();
 
@@ -84,7 +85,7 @@ app.MapStaticAssets();
 
 // Liveness: is the process up? No database call.
 app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
-// Readiness: can the app reach its database?
+// Readiness: can the app reach its database and blob storage?
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.MapControllerRoute(

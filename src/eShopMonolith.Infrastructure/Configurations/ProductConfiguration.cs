@@ -34,12 +34,25 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         });
         builder.Navigation(p => p.Stock).IsRequired();
 
+        // Optional value object: all four columns are NULL when the product has no image.
+        // ImageId and SizeInBytes are not nullable in the class, so EF Core can tell "no image" from "image".
+        builder.OwnsOne(p => p.Image, image =>
+        {
+            image.Property(i => i.ImageId).HasColumnName("ImageId");
+            image.Property(i => i.BlobName).HasColumnName("ImageBlobName")
+                .HasMaxLength(ProductImage.BlobNameMaxLength).IsUnicode(false).IsRequired();
+            image.Property(i => i.ContentType).HasColumnName("ImageContentType")
+                .HasMaxLength(ProductImage.ContentTypeMaxLength).IsUnicode(false).IsRequired();
+            image.Property(i => i.SizeInBytes).HasColumnName("ImageSizeInBytes");
+        });
+
         builder.Property(p => p.Description).HasMaxLength(Product.DescriptionMaxLength);
         builder.Property(p => p.IsActive).IsRequired();
         builder.HasIndex(p => p.IsActive);
 
-        // Computed; not a column.
+        // Computed; not columns.
         builder.Ignore(p => p.IsInStock);
+        builder.Ignore(p => p.HasImage);
 
         // The relationship itself (FK, Restrict) is configured in CategoryConfiguration.
 

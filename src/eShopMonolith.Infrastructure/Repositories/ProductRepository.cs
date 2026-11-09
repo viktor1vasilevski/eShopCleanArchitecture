@@ -28,6 +28,7 @@ internal sealed class ProductRepository(AppDbContext db) : Repository<Product>(d
                 p.IsActive,
                 p.CategoryId,
                 CategoryName = p.Category.Name.Value,
+                ImageId = p.Image != null ? p.Image.ImageId : (Guid?)null,
                 RowVersion = EF.Property<byte[]>(p, ProductConfiguration.RowVersion),
                 p.CreatedAtUtc,
                 p.UpdatedAtUtc,
@@ -37,7 +38,7 @@ internal sealed class ProductRepository(AppDbContext db) : Repository<Product>(d
         return row is null
             ? null
             : new ProductResponse(
-                row.Id, row.Name, row.Description, row.Price, row.Stock, row.IsActive, row.CategoryId, row.CategoryName,
+                row.Id, row.Name, row.Description, row.Price, row.Stock, row.IsActive, row.CategoryId, row.CategoryName, row.ImageId,
                 Convert.ToBase64String(row.RowVersion), row.CreatedAtUtc, row.UpdatedAtUtc);
     }
 
