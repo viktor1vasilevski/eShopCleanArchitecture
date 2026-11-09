@@ -22,6 +22,12 @@ public interface IRepository<T> where T : Entity
     /// <summary>Loads the entity for a change (tracked), without its child collections. <c>null</c> if not found.</summary>
     Task<T?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Loads the first entity matching <paramref name="predicate"/> for a change (tracked), without its child collections.
+    /// <c>null</c> if none. The predicate may follow navigations (<c>r =&gt; r.Customer.UserId == userId</c>).
+    /// </summary>
+    Task<T?> FindAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default);
+
     /// <summary>Projects the matching rows (all rows when <paramref name="filter"/> is <c>null</c>). Not tracked.</summary>
     /// <param name="orderBy">Sort order; the default is by <see cref="Entity.Id"/>, i.e. creation order.</param>
     Task<IReadOnlyList<TResult>> GetAsync<TResult>(

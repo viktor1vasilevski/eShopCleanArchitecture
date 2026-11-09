@@ -21,4 +21,22 @@ public interface IAccountService
     /// so the current session stays valid while other sessions are invalidated.
     /// </summary>
     Task<Result> ChangePasswordAsync(string userId, ChangePasswordRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates the Identity user (role Customer – never an admin) and its <c>Customer</c> in <b>one transaction</b>,
+    /// then signs the new customer in.
+    /// </summary>
+    Task<Result> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>E-mail and display name of a customer. Fails for a user without a customer (the admin).</summary>
+    Task<Result<ProfileResponse>> GetProfileAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Re-issues the sign-in cookie, e.g. after the display name (a claim) changed.</summary>
+    Task RefreshSignInAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// After checking the password, deletes the customer's account. The database cascades the delete to the customer and
+    /// their reviews – one statement, one transaction. Admins cannot be deleted this way.
+    /// </summary>
+    Task<Result> DeleteCustomerAsync(string userId, DeleteAccountRequest request, CancellationToken cancellationToken = default);
 }

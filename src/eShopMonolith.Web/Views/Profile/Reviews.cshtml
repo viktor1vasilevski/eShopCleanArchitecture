@@ -1,0 +1,52 @@
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Web.Models.Profile.MyReviewsViewModel
+@{
+    ViewData["Title"] = "My reviews";
+}
+
+<h1 class="shop-page-title">Your account</h1>
+<partial name="_ProfileNav" />
+
+@if (Model.Reviews.Items.Count == 0)
+{
+    <div class="shop-card shop-empty">
+        <div class="shop-empty-title">No reviews yet</div>
+        <p class="mb-3">Open a product and share what you think about it.</p>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Browse the shop</a>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var review in Model.Reviews.Items)
+        {
+            <article class="shop-card review-card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <a class="fw-semibold" asp-controller="Products" asp-action="Details" asp-route-id="@review.ProductId">@review.ProductName</a>
+                    <partial name="_ReviewStatus" model="review.Status" />
+                </div>
+                <partial name="_Stars" model="(double)review.Rating" />
+                @if (review.Title is not null)
+                {
+                    <div class="review-title">@review.Title</div>
+                }
+                <p class="review-text">@review.Text</p>
+                @if (review.Status == ReviewStatus.Rejected && review.RejectionReason is not null)
+                {
+                    <div class="review-rejection"><strong>Why it was not published:</strong> @review.RejectionReason</div>
+                }
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                    <span class="text-muted small me-auto">Written @review.CreatedAtUtc.ToString("d MMM yyyy")</span>
+                    <a asp-controller="Reviews" asp-action="Edit" asp-route-id="@review.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                    <form asp-controller="Reviews" asp-action="Delete" asp-route-id="@review.Id" method="post"
+                          onsubmit="return confirm('Delete this review?');">
+                        <input type="hidden" name="returnUrl" value="@Url.Action("Reviews", "Profile")" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                    </form>
+                </div>
+            </article>
+        }
+    </div>
+
+    <partial name="_Pager" model="Model.Pager" />
+}

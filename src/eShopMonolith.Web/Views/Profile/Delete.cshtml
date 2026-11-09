@@ -1,0 +1,32 @@
+@model eShopMonolith.Web.Models.Profile.DeleteAccountViewModel
+@{
+    ViewData["Title"] = "Delete account";
+}
+
+<h1 class="shop-page-title">Your account</h1>
+<partial name="_ProfileNav" />
+
+<div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="shop-card shop-card-danger">
+            <h2 class="h5">Delete your account</h2>
+            <p class="text-muted">
+                This deletes your account and <strong>all your reviews</strong>. It cannot be undone.
+            </p>
+
+            <form asp-controller="Profile" asp-action="Delete" method="post">
+                <div class="mb-4">
+                    <label asp-for="Password" class="form-label">Enter your password to confirm</label>
+                    <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="btn btn-danger px-4">Delete my account</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

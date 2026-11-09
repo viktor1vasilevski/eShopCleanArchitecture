@@ -1,6 +1,7 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Entities;
 using eShopMonolith.Infrastructure.Converters;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -22,13 +23,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     private const int UniqueConstraintViolation = 2627;
     private const int ForeignKeyViolation = 547;
 
+    /// <summary>For Infrastructure-only queries that join with Identity (claims, profile). Application uses repositories.</summary>
+    internal DbSet<Customer> Customers => Set<Customer>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-
-        builder.Entity<AppUser>()
-            .Property(u => u.DisplayName)
-            .HasMaxLength(AppUser.DisplayNameMaxLength);
 
         // Entity configurations (IEntityTypeConfiguration<T>) live in Configurations/.
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

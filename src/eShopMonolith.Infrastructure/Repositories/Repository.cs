@@ -21,6 +21,9 @@ internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
     public virtual Task<T?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Set.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
 
+    public Task<T?> FindAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default) =>
+        Set.FirstOrDefaultAsync(predicate, cancellationToken);
+
     public async Task<IReadOnlyList<TResult>> GetAsync<TResult>(
         Expression<Func<T, TResult>> selector,
         Expression<Func<T, bool>>? filter = null,

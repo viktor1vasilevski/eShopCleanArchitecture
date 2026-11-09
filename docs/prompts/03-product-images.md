@@ -81,3 +81,4 @@ Several images per product, thumbnails/resizing, CDN, SAS URLs, the Azure Storag
 | `Properties/serviceDependencies.json` (Azurite connected service) | Meant to let Visual Studio start Azurite on F5; on the owner's machine it does not, so Azurite is started by hand (README). |
 
 - 2026-11-09: checked locally by the owner (Azurite started by hand): upload, replace, remove and the shop work.
+- 2026-11-09: pushed; pipeline run #271 green (Azurite container on the agent). **Phase 3 is done.**

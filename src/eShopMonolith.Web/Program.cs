@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using eShopMonolith.Application.Extensions;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
+using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Options;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Localization;
@@ -32,15 +33,21 @@ builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
 });
 
-// Slows down password guessing. Per client IP, because the visitor is not signed in yet.
-builder.Services.AddOptions<RateLimitingOptions>().Bind(builder.Configuration.GetSection(RateLimitingOptions.SectionName));
+// Slows down password guessing, mass registration and review spam. Limits are per minute.
 var rateLimits = builder.Configuration.GetSection(RateLimitingOptions.SectionName).Get<RateLimitingOptions>() ?? new RateLimitingOptions();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    // Per client IP: the visitor is not signed in yet.
     options.AddPolicy(RateLimitPolicies.Auth, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimits.AuthPermitLimit, Window = TimeSpan.FromMinutes(1) }));
+
+    // Per customer: the user id is known (these actions require sign-in).
+    options.AddPolicy(RateLimitPolicies.Reviews, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.GetUserId() ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimits.ReviewPermitLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.Services.AddHealthChecks()

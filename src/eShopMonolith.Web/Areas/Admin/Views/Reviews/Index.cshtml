@@ -1,0 +1,130 @@
+@using eShopMonolith.Domain.Enums
+@using eShopMonolith.Web.Areas.Admin.Models.Reviews
+@model ReviewIndexViewModel
+@{
+    ViewData["Title"] = "Reviews";
+    // After a decision, come back to the same filtered page.
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    (string Value, string Label)[] tabs =
+    [
+        (ReviewsController.FilterPending, "Waiting"),
+        (ReviewsController.FilterApproved, "Published"),
+        (ReviewsController.FilterRejected, "Rejected"),
+        (ReviewsController.FilterAll, "All"),
+    ];
+}
+
+<div class="admin-toolbar">
+    <nav class="admin-tabs" aria-label="Review status">
+        @foreach (var (value, label) in tabs)
+        {
+            var isActive = value == Model.Status;
+            <a class="admin-tab @(isActive ? "active" : null)" aria-current="@(isActive ? "page" : null)"
+               asp-action="Index" asp-route-status="@value" asp-route-search="@Model.Search">
+                @label
+                @if (value == ReviewsController.FilterPending && Model.PendingCount > 0)
+                {
+                    <span class="admin-tab-count">@Model.PendingCount</span>
+                }
+            </a>
+        }
+    </nav>
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        <input type="hidden" name="status" value="@Model.Status" />
+        <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search author or text" aria-label="Search reviews" />
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+    </form>
+</div>
+
+@if (Model.Reviews.Items.Count == 0)
+{
+    <div class="admin-card admin-empty">
+        @if (Model.Status == ReviewsController.FilterPending && Model.Search is null)
+        {
+            <div class="admin-empty-title">All caught up</div>
+            <p class="mb-0">No reviews are waiting for approval.</p>
+        }
+        else
+        {
+            <div class="admin-empty-title">No reviews</div>
+            <p class="mb-0">Nothing matches this filter.</p>
+        }
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var review in Model.Reviews.Items)
+        {
+            <article class="admin-card admin-review">
+                <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+                    <div class="admin-review-meta">
+                        <a class="admin-row-title" asp-controller="Products" asp-action="Edit" asp-route-id="@review.ProductId">@review.ProductName</a>
+                        <div class="admin-row-subtitle">
+                            by <strong>@review.AuthorName</strong> · @review.CreatedAtUtc.ToString("d MMM yyyy HH:mm") UTC
+                            @if (review.UpdatedAtUtc is { } updated)
+                            {
+                                <text> · changed @updated.ToString("d MMM yyyy HH:mm")</text>
+                            }
+                        </div>
+                    </div>
+                    @switch (review.Status)
+                    {
+                        case ReviewStatus.Approved:
+                            <span class="admin-badge admin-badge-success">Published</span>
+                            break;
+                        case ReviewStatus.Rejected:
+                            <span class="admin-badge admin-badge-muted">Rejected</span>
+                            break;
+                        default:
+                            <span class="admin-badge admin-badge-warning">Waiting</span>
+                            break;
+                    }
+                </div>
+
+                <partial name="_Stars" model="(double)review.Rating" />
+                @if (review.Title is not null)
+                {
+                    <div class="admin-review-title">@review.Title</div>
+                }
+                <p class="admin-review-text">@review.Text</p>
+                @if (review.RejectionReason is not null)
+                {
+                    <div class="admin-review-reason"><strong>Reason given:</strong> @review.RejectionReason</div>
+                }
+
+                <div class="admin-review-actions">
+                    @if (review.Status != ReviewStatus.Approved)
+                    {
+                        <form method="post" asp-action="Approve" asp-route-id="@review.Id">
+                            <input type="hidden" name="concurrencyToken" value="@review.ConcurrencyToken" />
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                            <button type="submit" class="btn btn-sm btn-primary">Approve</button>
+                        </form>
+                    }
+                    @if (review.Status != ReviewStatus.Rejected)
+                    {
+                        <details class="admin-review-reject">
+                            <summary class="btn btn-sm btn-outline-secondary">Reject…</summary>
+                            <form method="post" asp-action="Reject" asp-route-id="@review.Id" class="mt-2">
+                                <input type="hidden" name="concurrencyToken" value="@review.ConcurrencyToken" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                <label class="form-label small" for="reason-@review.Id">Reason for the author (optional)</label>
+                                <textarea id="reason-@review.Id" name="reason" class="form-control form-control-sm mb-2" rows="2"
+                                          maxlength="@eShopMonolith.Domain.Entities.Review.RejectionReasonMaxLength"></textarea>
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Reject review</button>
+                            </form>
+                        </details>
+                    }
+                    <form method="post" asp-action="Delete" asp-route-id="@review.Id" class="ms-auto"
+                          onsubmit="return confirm('Delete this review permanently?');">
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="btn btn-sm btn-link text-danger">Delete</button>
+                    </form>
+                </div>
+            </article>
+        }
+    </div>
+
+    <partial name="_Pager" model="Model.Pager" />
+}

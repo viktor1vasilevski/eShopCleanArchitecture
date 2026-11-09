@@ -13,6 +13,8 @@ public sealed class Product : Entity
 {
     public const int DescriptionMaxLength = 4000;
 
+    private readonly List<Review> _reviews = [];
+
     public ProductName Name { get; private set; } = null!;
     public string? Description { get; private set; }
     public UnitPrice Price { get; private set; } = null!;
@@ -25,6 +27,12 @@ public sealed class Product : Entity
 
     /// <summary>A real navigation (plain monolith): the category is in the same database and context.</summary>
     public Category Category { get; private set; } = null!;
+
+    /// <summary>
+    /// The reviews of this product – a navigation for <b>queries</b> (rating average and count), not for changes.
+    /// A review is created with <see cref="Review.Create"/>. Not loaded unless a query asks for it.
+    /// </summary>
+    public IReadOnlyCollection<Review> Reviews => _reviews.AsReadOnly();
 
     /// <summary>The product's single image, or <c>null</c> if it has none.</summary>
     public ProductImage? Image { get; private set; }

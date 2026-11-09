@@ -51,6 +51,11 @@ factory and one database and run **one after another**. Consequences:
 | `factory.WithServiceAsync<TService, TResult>(...)` | use a service in its own DI scope, like a separate request |
 | `factory.CreateCategoryAsync()` / `CreateProductAsync(categoryId, ...)` | catalog data through the real services (`CatalogTestData`) |
 | `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
+| `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client |
+| `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
+
+**Different settings for one test**: `factory.WithWebHostBuilder(b => b.UseSetting(...))` starts a second app instance
+on the same database (see `ReviewTests.Posting_reviews_too_fast_is_limited`).
 | `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
 | `client.LoginAsync(email, password)` | posts the login form |
 | `client.UploadFileAsync(page, postPath, field, fileName, bytes, contentType)` | multipart upload with the anti-forgery token |

@@ -54,7 +54,9 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Ignore(p => p.IsInStock);
         builder.Ignore(p => p.HasImage);
 
-        // The relationship itself (FK, Restrict) is configured in CategoryConfiguration.
+        // The relationships themselves are configured in CategoryConfiguration and ReviewConfiguration.
+        // The read-only Reviews collection is backed by the private _reviews list.
+        builder.Navigation(p => p.Reviews).UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // SQL Server rowversion: changes on every update. Two admins editing the same product
         // at once -> the second save fails instead of silently overwriting the first.

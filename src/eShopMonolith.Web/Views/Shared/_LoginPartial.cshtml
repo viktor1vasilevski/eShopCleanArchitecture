@@ -8,9 +8,21 @@
                 <a class="nav-link" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Admin</a>
             </li>
         }
-        <li class="nav-item">
-            <span class="nav-link text-muted text-truncate shop-user">@User.GetDisplayName()</span>
-        </li>
+        @if (User.IsCustomer())
+        {
+            <li class="nav-item">
+                <a class="nav-link" asp-area="" asp-controller="Profile" asp-action="Reviews">My reviews</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link text-truncate shop-user" asp-area="" asp-controller="Profile" asp-action="Index" title="Your account">@User.GetDisplayName()</a>
+            </li>
+        }
+        else
+        {
+            <li class="nav-item">
+                <span class="nav-link text-muted text-truncate shop-user">@User.GetDisplayName()</span>
+            </li>
+        }
         <li class="nav-item">
             <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
                 <button type="submit" class="nav-link btn btn-link">Log out</button>
@@ -19,6 +31,9 @@
     }
     else
     {
+        <li class="nav-item">
+            <a class="nav-link" asp-area="" asp-controller="Account" asp-action="Register">Create account</a>
+        </li>
         <li class="nav-item">
             <a class="btn btn-sm btn-outline-dark shop-login" asp-area="" asp-controller="Account" asp-action="Login">Log in</a>
         </li>

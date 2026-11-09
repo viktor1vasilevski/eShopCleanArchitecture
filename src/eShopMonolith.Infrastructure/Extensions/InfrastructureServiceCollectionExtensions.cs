@@ -42,6 +42,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
         // Specific repositories only where the generic one is not enough (decision 1 in docs/OVERVIEW.md).
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IReviewRepository, ReviewRepository>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

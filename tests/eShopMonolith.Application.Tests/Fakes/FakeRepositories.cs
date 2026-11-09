@@ -19,6 +19,9 @@ internal class FakeRepository<T> : IRepository<T> where T : Entity
     public Task<T?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Items.SingleOrDefault(e => e.Id == id));
 
+    public Task<T?> FindAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.AsQueryable().FirstOrDefault(predicate));
+
     public Task<IReadOnlyList<TResult>> GetAsync<TResult>(
         Expression<Func<T, TResult>> selector,
         Expression<Func<T, bool>>? filter = null,

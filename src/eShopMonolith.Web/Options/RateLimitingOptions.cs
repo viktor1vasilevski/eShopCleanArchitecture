@@ -5,11 +5,15 @@ public sealed class RateLimitingOptions
 {
     public const string SectionName = "RateLimiting";
 
-    /// <summary>Login attempts per IP address.</summary>
+    /// <summary>Login and registration attempts per IP address.</summary>
     public int AuthPermitLimit { get; set; } = 10;
+
+    /// <summary>Review posts (create, edit, delete) per signed-in customer.</summary>
+    public int ReviewPermitLimit { get; set; } = 10;
 }
 
 public static class RateLimitPolicies
 {
     public const string Auth = "auth";
+    public const string Reviews = "reviews";
 }

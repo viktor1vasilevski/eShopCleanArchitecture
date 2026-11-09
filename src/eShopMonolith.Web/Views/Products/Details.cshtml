@@ -1,31 +1,42 @@
-@model eShopMonolith.Application.Responses.Catalog.CatalogProductDetailsResponse
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Web.Models.Catalog.ProductDetailsViewModel
 @{
-    ViewData["Title"] = Model.Name;
+    var product = Model.Product;
+    ViewData["Title"] = product.Name;
+    var productUrl = Url.Action("Details", "Products", new { id = product.Id });
 }
 
 <nav class="shop-breadcrumb" aria-label="Breadcrumb">
     <ol class="breadcrumb mb-0">
         <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Shop</a></li>
         <li class="breadcrumb-item">
-            <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@Model.CategoryId">@Model.CategoryName</a>
+            <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@product.CategoryId">@product.CategoryName</a>
         </li>
-        <li class="breadcrumb-item active text-truncate" aria-current="page">@Model.Name</li>
+        <li class="breadcrumb-item active text-truncate" aria-current="page">@product.Name</li>
     </ol>
 </nav>
 
 <div class="row g-4 g-lg-5">
     <div class="col-12 col-md-6">
-        <partial name="_ProductImage" model='new ProductImageViewModel(Model.Id, Model.ImageId, Model.Name, "shop-detail-image", Eager: true)' />
+        <partial name="_ProductImage" model='new ProductImageViewModel(product.Id, product.ImageId, product.Name, "shop-detail-image", Eager: true)' />
     </div>
     <div class="col-12 col-md-6">
-        <div class="shop-product-category">@Model.CategoryName</div>
-        <h1 class="shop-detail-title">@Model.Name</h1>
+        <div class="shop-product-category">@product.CategoryName</div>
+        <h1 class="shop-detail-title">@product.Name</h1>
+
+        @if (product.RatingAverage is { } average)
+        {
+            <a class="shop-rating-link" href="#reviews">
+                <partial name="_Stars" model="average" />
+                <span>@average.ToString("0.0") · @product.RatingCount review@(product.RatingCount == 1 ? "" : "s")</span>
+            </a>
+        }
 
         <div class="d-flex flex-wrap align-items-center gap-3 mt-3 mb-3">
-            <span class="shop-detail-price">@Model.Price.ToString("N2")</span>
-            @if (Model.IsInStock)
+            <span class="shop-detail-price">@product.Price.ToString("N2")</span>
+            @if (product.IsInStock)
             {
-                <span class="shop-stock shop-stock-in">In stock (@Model.Stock)</span>
+                <span class="shop-stock shop-stock-in">In stock (@product.Stock)</span>
             }
             else
             {
@@ -33,13 +44,91 @@
             }
         </div>
 
-        @if (Model.Description is not null)
+        @if (product.Description is not null)
         {
-            <div class="shop-detail-description mb-4">@Model.Description</div>
+            <div class="shop-detail-description mb-4">@product.Description</div>
         }
 
-        <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@Model.CategoryId" class="btn btn-outline-secondary">
-            More in @Model.CategoryName
+        <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@product.CategoryId" class="btn btn-outline-secondary">
+            More in @product.CategoryName
         </a>
     </div>
 </div>
+
+<section id="reviews" class="shop-reviews" aria-labelledby="reviews-title">
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
+        <div>
+            <h2 id="reviews-title" class="h4 mb-1">Customer reviews</h2>
+            @if (product.RatingAverage is { } avg)
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <partial name="_Stars" model="avg" />
+                    <span class="text-muted">@avg.ToString("0.0") out of 5 · @product.RatingCount review@(product.RatingCount == 1 ? "" : "s")</span>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted mb-0">No reviews yet.</p>
+            }
+        </div>
+        @if (Model.IsCustomer && Model.MyReview is null)
+        {
+            <a asp-controller="Reviews" asp-action="Create" asp-route-productId="@product.Id" class="btn btn-primary">Write a review</a>
+        }
+        else if (!Model.IsSignedIn)
+        {
+            <div class="text-muted small">
+                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@productUrl">Log in</a> or
+                <a asp-controller="Account" asp-action="Register" asp-route-returnUrl="@productUrl">create an account</a> to write a review.
+            </div>
+        }
+    </div>
+
+    @if (Model.MyReview is { } mine)
+    {
+        <article class="shop-card review-card review-card-mine mb-3" aria-label="Your review">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <span class="fw-semibold">Your review</span>
+                <partial name="_ReviewStatus" model="mine.Status" />
+            </div>
+            <partial name="_Stars" model="(double)mine.Rating" />
+            @if (mine.Title is not null)
+            {
+                <div class="review-title">@mine.Title</div>
+            }
+            <p class="review-text">@mine.Text</p>
+            @if (mine.Status == ReviewStatus.Rejected && mine.RejectionReason is not null)
+            {
+                <div class="review-rejection"><strong>Why it was not published:</strong> @mine.RejectionReason</div>
+            }
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <a asp-controller="Reviews" asp-action="Edit" asp-route-id="@mine.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                <form asp-controller="Reviews" asp-action="Delete" asp-route-id="@mine.Id" method="post"
+                      onsubmit="return confirm('Delete your review?');">
+                    <input type="hidden" name="returnUrl" value="@productUrl" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                </form>
+            </div>
+        </article>
+    }
+
+    <div class="d-flex flex-column gap-3">
+        @foreach (var review in Model.Reviews.Items)
+        {
+            <article class="shop-card review-card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                    <span class="review-author">@review.AuthorName</span>
+                    <time class="text-muted small" datetime="@review.CreatedAtUtc.ToString("yyyy-MM-dd")">@review.CreatedAtUtc.ToString("d MMM yyyy")</time>
+                </div>
+                <partial name="_Stars" model="(double)review.Rating" />
+                @if (review.Title is not null)
+                {
+                    <div class="review-title">@review.Title</div>
+                }
+                <p class="review-text mb-0">@review.Text</p>
+            </article>
+        }
+    </div>
+
+    <partial name="_Pager" model="Model.Pager" />
+</section>

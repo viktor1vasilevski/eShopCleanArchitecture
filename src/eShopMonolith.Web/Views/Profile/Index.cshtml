@@ -1,0 +1,36 @@
+@model eShopMonolith.Web.Models.Profile.DisplayNameViewModel
+@{
+    ViewData["Title"] = "Your account";
+}
+
+<h1 class="shop-page-title">Your account</h1>
+<partial name="_ProfileNav" />
+
+<div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+        <div class="shop-card">
+            <form asp-controller="Profile" asp-action="Index" method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="email">Email</label>
+                    <input id="email" class="form-control" value="@Model.Email" readonly />
+                    <div class="form-text">Only you can see your email.</div>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="DisplayName" class="form-label"></label>
+                    <input asp-for="DisplayName" class="form-control" autocomplete="nickname" />
+                    <span asp-validation-for="DisplayName" class="text-danger small"></span>
+                    <div class="form-text">Shown next to your reviews.</div>
+                </div>
+
+                <button type="submit" class="btn btn-primary px-4">Save</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

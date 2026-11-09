@@ -4,13 +4,14 @@ using eShopMonolith.Application.Requests.Catalog;
 using eShopMonolith.Application.Responses.Catalog;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
 
 /// <summary>
 /// The shop's read-only catalog. Every query filters on <see cref="Product.IsActive"/>, so a hidden product
-/// can never reach a customer. The category name comes through the navigation (a JOIN), not through a
-/// separate lookup as in eShopAzure.
+/// can never reach a customer. The category name and the rating come through navigations in the same query –
+/// eShopAzure needed a lookup into another module and a second query per page for the same page.
 /// </summary>
 internal sealed class CatalogService(
     IRepository<Product> products,
@@ -25,7 +26,9 @@ internal sealed class CatalogService(
             request,
             p => new CatalogProductResponse(
                 p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value > 0, p.CategoryId, p.Category.Name.Value,
-                p.Image != null ? p.Image.ImageId : null),
+                p.Image != null ? p.Image.ImageId : null,
+                p.Reviews.Where(r => r.Status == ReviewStatus.Approved).Average(r => (double?)r.Rating.Value),
+                p.Reviews.Count(r => r.Status == ReviewStatus.Approved)),
             filter: p => p.IsActive
                 && (search == null || p.Name.Value.Contains(search))
                 && (categoryId == null || p.CategoryId == categoryId),
@@ -38,7 +41,9 @@ internal sealed class CatalogService(
         var found = await products.GetAsync(
             p => new CatalogProductDetailsResponse(
                 p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value, p.CategoryId, p.Category.Name.Value,
-                p.Image != null ? p.Image.ImageId : null),
+                p.Image != null ? p.Image.ImageId : null,
+                p.Reviews.Where(r => r.Status == ReviewStatus.Approved).Average(r => (double?)r.Rating.Value),
+                p.Reviews.Count(r => r.Status == ReviewStatus.Approved)),
             filter: p => p.Id == id && p.IsActive,
             cancellationToken: cancellationToken);
 

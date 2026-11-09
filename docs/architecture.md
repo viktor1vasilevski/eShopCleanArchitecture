@@ -47,7 +47,8 @@ IOrderRepository : IRepository<Order> ◄── OrderRepository : Repository<Ord
 IUnitOfWork             ◄────────── AppDbContext
 ```
 
-- **Writes**: `GetByIdAsync` (tracked) → call the entity's intent-named methods → `IUnitOfWork.SaveChangesAsync`.
+- **Writes**: `GetByIdAsync` or `FindAsync(predicate)` (tracked) → call the entity's intent-named methods →
+  `IUnitOfWork.SaveChangesAsync`.
   New entities: `Add`; deletes: `Remove`.
 - **Reads**: `GetAsync` / `GetPagedAsync` with a `selector` that projects straight into a response.
   A projection can follow navigations (`p => p.Category.Name`) without `Include`, is not tracked and fetches only
@@ -55,9 +56,27 @@ IUnitOfWork             ◄────────── AppDbContext
 - **Specific repository** only when an entity must be loaded **with** its children for a change
   (`Include`/`ThenInclude`, e.g. an order with its lines) or needs EF Core directly. The first one is
   `IProductRepository : IRepository<Product>` (Phase 2): it reads and sets the shadow `RowVersion` for optimistic
-  concurrency. Expected later for `Order` and `Basket`. The `Include` stays in Infrastructure.
+  concurrency; `IReviewRepository` (Phase 4) does the same for moderation. Expected later for `Order` and `Basket`.
+  The `Include` stays in Infrastructure.
 - `CountAsync` for counters (dashboard) without loading rows.
 - Filters and orderings are LINQ expressions (`System.Linq`), not EF Core – Application stays free of EF Core.
+
+### Customers and Identity
+- `AppUser` (Identity, Infrastructure) holds only sign-in data. The domain entity **`Customer`** (`UserId` → unique FK
+  to `AspNetUsers`, cascade; `DisplayName`) is what reviews (and later orders) point to. The admin is not a customer.
+- Registration creates `AppUser` + role + `Customer` in **one transaction** (`AccountService.RegisterAsync`, explicit
+  transaction inside the EF execution strategy, because `UserManager` saves on every call).
+- Account deletion is one `DELETE` of the `AppUser`; the database cascades it to `Customers` and `Reviews`.
+- The display name is stored once; reviews read it through `Review.Customer` (eShopAzure copied it onto every review).
+  The header shows it from a claim (`AppClaimsPrincipalFactory`), re-issued after a rename.
+
+### Reviews
+- `Review.Product` (FK, Restrict) and `Review.Customer` (FK, Cascade); one review per customer and product (unique
+  index); `Rating` owned type with a check constraint; `RowVersion` + `IReviewRepository` for moderation conflicts.
+- Status machine in the entity (`Pending → Approved / Rejected`, an edit goes back to `Pending`); a hidden product
+  cannot be reviewed (domain rule).
+- The rating average and count are computed **inside the catalog projection** (`p.Reviews.Where(approved).Average(...)`):
+  one query per page, no stored totals.
 
 ### Product images (Blob Storage)
 - `Product.Image` is an optional value object (`ProductImage`: `ImageId`, `BlobName`, `ContentType`, `SizeInBytes`),
@@ -117,7 +136,8 @@ IUnitOfWork             ◄────────── AppDbContext
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429).
 - Health: `/health` (liveness, no dependencies) and `/health/ready` (database + blob storage).
-- Rate limiting: `auth` policy on login (per IP).
+- Rate limiting: `auth` (login and registration, per IP) and `reviews` (per customer).
+- Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
 ## 8. Folder conventions
 

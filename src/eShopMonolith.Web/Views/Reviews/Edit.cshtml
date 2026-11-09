@@ -1,0 +1,31 @@
+@model eShopMonolith.Web.Models.Reviews.ReviewFormViewModel
+@{
+    ViewData["Title"] = "Edit your review";
+    var id = ViewContext.RouteData.Values["id"];
+}
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-9 col-lg-7 col-xl-6">
+        <a class="shop-back" asp-controller="Products" asp-action="Details" asp-route-id="@Model.ProductId">&lsaquo; @Model.ProductName</a>
+        <div class="shop-card">
+            <h1 class="h3 mb-3">Edit your review of “@Model.ProductName”</h1>
+            @if (Model.WasApproved)
+            {
+                <div class="alert alert-info">
+                    Your review is published. After you save changes, it is hidden until it is approved again.
+                </div>
+            }
+            <form asp-controller="Reviews" asp-action="Edit" asp-route-id="@id" method="post">
+                <partial name="_ReviewForm" model="Model" />
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary px-4">Save changes</button>
+                    <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.ProductId" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

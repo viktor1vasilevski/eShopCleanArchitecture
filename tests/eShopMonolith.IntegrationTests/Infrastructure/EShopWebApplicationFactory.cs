@@ -32,8 +32,9 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("Seed:Admin:Email", AdminEmail);
         builder.UseSetting("Seed:Admin:Password", AdminPassword);
         builder.UseSetting("BlobStorage:ConnectionString", _azurite.GetConnectionString());
-        // All tests share one client IP.
+        // All tests share one client IP; RateLimitingTests lowers these again for itself.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
     }
 
     /// <summary>A client that does not follow redirects, so tests can assert on them.</summary>

@@ -1,0 +1,14 @@
+@using eShopMonolith.Domain.Enums
+@model ReviewStatus
+@switch (Model)
+{
+    case ReviewStatus.Approved:
+        <span class="review-status review-status-approved">Published</span>
+        break;
+    case ReviewStatus.Rejected:
+        <span class="review-status review-status-rejected">Not published</span>
+        break;
+    default:
+        <span class="review-status review-status-pending">Waiting for approval</span>
+        break;
+}

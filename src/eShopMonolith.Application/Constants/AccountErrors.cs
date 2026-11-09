@@ -12,6 +12,15 @@ public static class AccountErrors
     public static readonly Error UserNotFound = new("Account.UserNotFound", "The current user could not be found.");
     public static readonly Error IncorrectCurrentPassword = new("Account.IncorrectCurrentPassword", "The current password is incorrect.");
 
+    // Registration and account management.
+    public static readonly Error EmailTaken = new("Account.EmailTaken", "An account with this email already exists.");
+    public static readonly Error IncorrectPassword = new("Account.IncorrectPassword", "The password is incorrect.");
+    public static readonly Error NotACustomer = new("Account.NotACustomer", "Only customer accounts can be changed or deleted here.");
+
+    /// <summary>Identity rejected the new account; the message lists the reasons.</summary>
+    public static Error RegistrationRejected(IEnumerable<string> reasons) =>
+        new("Account.RegistrationRejected", string.Join(" ", reasons));
+
     /// <summary>The new password was rejected by the password policy; the message lists the reasons.</summary>
     public static Error PasswordRejected(IEnumerable<string> reasons) =>
         new("Account.PasswordRejected", string.Join(" ", reasons));

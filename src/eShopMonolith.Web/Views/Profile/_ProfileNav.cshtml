@@ -1,0 +1,11 @@
+@{
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    string? Active(string name) => string.Equals(action, name, StringComparison.OrdinalIgnoreCase) ? "active" : null;
+    string? Current(string name) => Active(name) is null ? null : "page";
+}
+<nav class="shop-tabs mb-4" aria-label="Your account">
+    <a class="shop-tab @Active("Index")" aria-current="@Current("Index")" asp-controller="Profile" asp-action="Index">Profile</a>
+    <a class="shop-tab @Active("Reviews")" aria-current="@Current("Reviews")" asp-controller="Profile" asp-action="Reviews">My reviews</a>
+    <a class="shop-tab @Active("ChangePassword")" aria-current="@Current("ChangePassword")" asp-controller="Profile" asp-action="ChangePassword">Password</a>
+    <a class="shop-tab @Active("Delete")" aria-current="@Current("Delete")" asp-controller="Profile" asp-action="Delete">Delete account</a>
+</nav>

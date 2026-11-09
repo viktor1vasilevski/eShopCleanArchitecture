@@ -25,4 +25,22 @@ public static class DomainErrorCodes
     public const string ProductImageFormatNotSupported = "ProductImage.FormatNotSupported";
     public const string ProductImageEmpty = "ProductImage.Empty";
     public const string ProductImageTooLarge = "ProductImage.TooLarge";
+
+    public const string DisplayNameRequired = "DisplayName.Required";
+    public const string DisplayNameTooShort = "DisplayName.TooShort";
+    public const string DisplayNameTooLong = "DisplayName.TooLong";
+
+    public const string CustomerUserRequired = "Customer.UserRequired";
+
+    public const string RatingOutOfRange = "Rating.OutOfRange";
+
+    public const string ReviewProductRequired = "Review.ProductRequired";
+    public const string ReviewProductNotAvailable = "Review.ProductNotAvailable";
+    public const string ReviewCustomerRequired = "Review.CustomerRequired";
+    public const string ReviewTitleTooLong = "Review.TitleTooLong";
+    public const string ReviewTextRequired = "Review.TextRequired";
+    public const string ReviewTextTooLong = "Review.TextTooLong";
+    public const string ReviewRejectionReasonTooLong = "Review.RejectionReasonTooLong";
+    public const string ReviewAlreadyApproved = "Review.AlreadyApproved";
+    public const string ReviewAlreadyRejected = "Review.AlreadyRejected";
 }
