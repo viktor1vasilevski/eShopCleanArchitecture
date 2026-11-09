@@ -1,0 +1,93 @@
+@model eShopMonolith.Application.Responses.Order.BasketResponse
+@{
+    ViewData["Title"] = "Your basket";
+}
+
+<h1 class="shop-page-title">Your basket</h1>
+
+@if (Model.IsEmpty)
+{
+    <div class="shop-card shop-empty">
+        <div class="shop-empty-title">Your basket is empty</div>
+        <p class="mb-3">Find something you like and add it here.</p>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Browse the shop</a>
+    </div>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-12 col-lg-8">
+            <div class="d-flex flex-column gap-3">
+                @foreach (var line in Model.Lines)
+                {
+                    <article class="shop-card basket-line @(line.Problem is not null ? "basket-line-problem" : null)">
+                        <div class="basket-line-image">
+                            <partial name="_ProductImage" model="new ProductImageViewModel(line.ProductId, line.ImageId, line.Name)" />
+                        </div>
+                        <div class="basket-line-body">
+                            <div class="d-flex justify-content-between gap-2">
+                                @if (line.IsAvailable)
+                                {
+                                    <a class="fw-semibold" asp-controller="Products" asp-action="Details" asp-route-id="@line.ProductId">@line.Name</a>
+                                }
+                                else
+                                {
+                                    <span class="fw-semibold text-muted">@line.Name</span>
+                                }
+                                <span class="fw-semibold text-nowrap">@line.LineTotal.ToString("N2")</span>
+                            </div>
+                            <div class="text-muted small">
+                                @line.UnitPrice.ToString("N2") each
+                                @if (line.HasDiscount)
+                                {
+                                    <del class="shop-price-old ms-1"><span class="visually-hidden">was </span>@line.ListUnitPrice.ToString("N2")</del>
+                                    <span class="shop-discount-badge ms-1" title="@line.DiscountName">@line.DiscountLabel</span>
+                                }
+                            </div>
+                            @if (line.Problem is not null)
+                            {
+                                <div class="basket-problem" role="alert">@line.Problem</div>
+                            }
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                <form asp-controller="Basket" asp-action="Update" method="post" class="d-flex align-items-center gap-2">
+                                    <input type="hidden" name="productId" value="@line.ProductId" />
+                                    <label class="visually-hidden" for="qty-@line.ProductId">Quantity</label>
+                                    <input id="qty-@line.ProductId" type="number" name="quantity" value="@line.Quantity"
+                                           min="@eShopMonolith.Domain.ValueObjects.Quantity.Min" max="@eShopMonolith.Domain.ValueObjects.Quantity.Max"
+                                           class="form-control form-control-sm basket-qty" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Update</button>
+                                </form>
+                                <form asp-controller="Basket" asp-action="Remove" method="post">
+                                    <input type="hidden" name="productId" value="@line.ProductId" />
+                                    <button type="submit" class="btn btn-sm btn-link text-danger">Remove</button>
+                                </form>
+                            </div>
+                        </div>
+                    </article>
+                }
+            </div>
+        </div>
+        <div class="col-12 col-lg-4">
+            <div class="shop-card basket-summary">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Items</span><span>@Model.ItemCount</span>
+                </div>
+                <partial name="_Savings" model="(Model.Subtotal, Model.Savings)" />
+                <div class="d-flex justify-content-between fs-5 fw-bold mb-3">
+                    <span>Total</span><span>@Model.Total.ToString("N2")</span>
+                </div>
+                <p class="text-muted small">You pay when the order is delivered.</p>
+                @if (Model.CanCheckout)
+                {
+                    <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary w-100">Checkout</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary w-100" disabled>Checkout</button>
+                    <p class="text-danger small mt-2 mb-0">Fix the marked products to continue.</p>
+                }
+                <a asp-controller="Home" asp-action="Index" class="btn btn-link w-100 mt-1">Continue shopping</a>
+            </div>
+        </div>
+    </div>
+}

@@ -35,8 +35,9 @@ public interface IAccountService
     Task RefreshSignInAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// After checking the password, deletes the customer's account. The database cascades the delete to the customer and
-    /// their reviews – one statement, one transaction. Admins cannot be deleted this way.
+    /// After checking the password, deletes the customer's account in one transaction: finished orders are anonymised,
+    /// then the database cascades the delete to the customer, the basket and the reviews. Refused while an order is
+    /// still open. Admins cannot be deleted this way.
     /// </summary>
     Task<Result> DeleteCustomerAsync(string userId, DeleteAccountRequest request, CancellationToken cancellationToken = default);
 }

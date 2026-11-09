@@ -1,0 +1,84 @@
+@model eShopMonolith.Web.Models.Orders.CheckoutViewModel
+@{
+    ViewData["Title"] = "Checkout";
+}
+
+<a class="shop-back" asp-controller="Basket" asp-action="Index">&lsaquo; Back to basket</a>
+<h1 class="shop-page-title">Checkout</h1>
+
+<form asp-controller="Checkout" asp-action="Index" method="post">
+    <div class="row g-4">
+        <div class="col-12 col-lg-7">
+            <div class="shop-card">
+                <h2 class="h5 mb-3">Delivery address</h2>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label asp-for="FullName" class="form-label"></label>
+                        <input asp-for="FullName" class="form-control" autocomplete="name" />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Street" class="form-label"></label>
+                        <input asp-for="Street" class="form-control" autocomplete="street-address" />
+                        <span asp-validation-for="Street" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12 col-sm-8">
+                        <label asp-for="City" class="form-label"></label>
+                        <input asp-for="City" class="form-control" autocomplete="address-level2" />
+                        <span asp-validation-for="City" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label asp-for="PostalCode" class="form-label"></label>
+                        <input asp-for="PostalCode" class="form-control" autocomplete="postal-code" />
+                        <span asp-validation-for="PostalCode" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Country" class="form-label"></label>
+                        <input asp-for="Country" class="form-control" autocomplete="country-name" />
+                        <span asp-validation-for="Country" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="Phone" class="form-label"></label>
+                        <input asp-for="Phone" type="tel" class="form-control" autocomplete="tel" />
+                        <span asp-validation-for="Phone" class="text-danger small"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="shop-card basket-summary">
+                <h2 class="h5 mb-3">Your order</h2>
+                <ul class="list-unstyled checkout-lines">
+                    @foreach (var line in Model.Basket.Lines)
+                    {
+                        <li class="d-flex justify-content-between gap-2">
+                            <span>
+                                @line.Quantity × @line.Name
+                                @if (line.HasDiscount)
+                                {
+                                    <span class="shop-discount-badge ms-1" title="@line.DiscountName">@line.DiscountLabel</span>
+                                }
+                            </span>
+                            <span class="text-nowrap">@line.LineTotal.ToString("N2")</span>
+                        </li>
+                    }
+                </ul>
+                <div class="border-top pt-3">
+                    <partial name="_Savings" model="(Model.Basket.Subtotal, Model.Basket.Savings)" />
+                </div>
+                <div class="d-flex justify-content-between fs-5 fw-bold mb-2">
+                    <span>Total</span><span>@Model.Basket.Total.ToString("N2")</span>
+                </div>
+                <p class="text-muted small"><strong>Payment:</strong> cash on delivery. No card needed.</p>
+                <button type="submit" class="btn btn-primary w-100">Place order</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

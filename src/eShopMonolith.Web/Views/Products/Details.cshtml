@@ -32,8 +32,8 @@
             </a>
         }
 
-        <div class="d-flex flex-wrap align-items-center gap-3 mt-3 mb-3">
-            <span class="shop-detail-price">@product.Price.ToString("N2")</span>
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-3 mb-1">
+            <partial name="_Price" model='new PriceViewModel(product.Price, "shop-detail-price")' />
             @if (product.IsInStock)
             {
                 <span class="shop-stock shop-stock-in">In stock (@product.Stock)</span>
@@ -43,10 +43,32 @@
                 <span class="shop-stock shop-stock-out">Out of stock</span>
             }
         </div>
+        <div class="mb-3">
+            <partial name="_DiscountNote" model="product.Price" />
+        </div>
 
         @if (product.Description is not null)
         {
             <div class="shop-detail-description mb-4">@product.Description</div>
+        }
+
+        @if (Model.IsCustomer && product.IsInStock)
+        {
+            <form asp-controller="Basket" asp-action="Add" method="post" class="shop-buy mb-3">
+                <input type="hidden" name="productId" value="@product.Id" />
+                <input type="hidden" name="returnUrl" value="@productUrl" />
+                <label class="visually-hidden" for="buy-qty">Quantity</label>
+                <input id="buy-qty" type="number" name="quantity" value="1" min="1"
+                       max="@Math.Min(product.Stock, eShopMonolith.Domain.ValueObjects.Quantity.Max)" class="form-control basket-qty" />
+                <button type="submit" class="btn btn-primary px-4">Add to basket</button>
+            </form>
+        }
+        else if (!Model.IsSignedIn && product.IsInStock)
+        {
+            <p class="text-muted mb-3">
+                <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@productUrl">Log in</a> or
+                <a asp-controller="Account" asp-action="Register" asp-route-returnUrl="@productUrl">create an account</a> to buy this product.
+            </p>
         }
 
         <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@product.CategoryId" class="btn btn-outline-secondary">

@@ -85,6 +85,7 @@ the admin's customer list (Phase 5).
 - 2026-11-09: plan written and **approved** (option A, all ten decisions).
 - 2026-11-09: code done. Build 0 warnings; Domain 63, Application 62, integration 60 tests green (integration twice).
   Migration `AddCustomersAndReviews` (tables `Customers`, `Reviews`; drops `AspNetUsers.DisplayName`, which was empty).
+- 2026-11-09: checked locally by the owner; pushed; pipeline run #272 green. **Phase 4 is done.**
 
 ### Differences from the plan
 | What | Why |

@@ -56,8 +56,9 @@ IUnitOfWork             ◄────────── AppDbContext
 - **Specific repository** only when an entity must be loaded **with** its children for a change
   (`Include`/`ThenInclude`, e.g. an order with its lines) or needs EF Core directly. The first one is
   `IProductRepository : IRepository<Product>` (Phase 2): it reads and sets the shadow `RowVersion` for optimistic
-  concurrency; `IReviewRepository` (Phase 4) does the same for moderation. Expected later for `Order` and `Basket`.
-  The `Include` stays in Infrastructure.
+  concurrency; `IReviewRepository` (Phase 4) does the same for moderation; `IBasketRepository` and `IOrderRepository`
+  (Phase 5) load the entity **with** its lines and their products. The `Include` stays in Infrastructure.
+- Filter **before** projecting to a response: EF cannot translate a `Where` on a constructed DTO.
 - `CountAsync` for counters (dashboard) without loading rows.
 - Filters and orderings are LINQ expressions (`System.Linq`), not EF Core – Application stays free of EF Core.
 
@@ -77,6 +78,52 @@ IUnitOfWork             ◄────────── AppDbContext
   cannot be reviewed (domain rule).
 - The rating average and count are computed **inside the catalog projection** (`p.Reviews.Where(approved).Average(...)`):
   one query per page, no stored totals.
+
+### Basket and orders – one transaction
+```
+CheckoutService:  basket (+ items + products, Include) ──► Order.Place(...)  ──► basket.Clear() ──► SaveChanges
+                                                            │ checks every line first (active, enough stock)
+                                                            └ product.DecreaseStock(qty) per line, name + price frozen
+```
+- Stock, order and basket are saved **together or not at all**. eShopAzure needed "reserve stock → save order →
+  give stock back on failure" across two modules.
+- Two buyers for the last unit: the product's `RowVersion` lets only one save win; the other gets
+  `OrderErrors.StockChanged`. No conditional SQL `UPDATE`, no reservation table.
+- `Order.Cancel()` gives the stock back through `OrderLine.Product`, in the same save as the new status. `Order` has its
+  own `RowVersion`, so a customer's cancel and an admin's ship at the same time cannot both succeed.
+- `Basket` owns `BasketItem`, `Order` owns `OrderLine` (removed from the collection = deleted). Loading them with their
+  children needs `Include` → `IBasketRepository`, `IOrderRepository` (also the order number from a SQL sequence).
+- Order lines have a real FK to the product **and** a snapshot of the name and the price paid – a business rule, not a
+  workaround.
+- Account deletion: refused while an order is open; otherwise one transaction – finished orders are anonymised
+  (`Orders.CustomerId` → `NULL`, `ON DELETE SET NULL`), then the user is deleted and the database cascades to the
+  customer, basket and reviews.
+- The admin's customer list is one query over `Customers ⋈ AspNetUsers` with counts through `Customer.Orders` and
+  `Customer.Reviews` (`ICustomerDirectory`, Infrastructure). Block = Identity lockout.
+
+### Pricing and discounts
+- Every shown or charged price goes through `IProductPricing`: one query for the discounts active now for a page of
+  products, then `PriceCalculator.Quote` (pure domain code: best one wins, no stacking, tie → product discount).
+  "Now" comes from `TimeProvider`.
+- `Discount.Product` / `Discount.Category` are real navigations (FK, cascade); the status is computed, never stored.
+- Checkout prices the basket and passes the quotes to `Order.Place`, which freezes list price, paid price and discount
+  name on each line – in the same transaction as the stock and the order.
+- Dates are UTC; only the Web layer knows the shop's time zone (`Shop:TimeZone`, `ShopTime`).
+
+### Order e-mails – transactional outbox
+```
+Checkout / Ship / Cancel ──► order change + OutboxMessage   (one SaveChanges)
+OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEmailComposer ──► IEmailSender
+                                                              LogOnlyEmailSender (local, tests) | AcsEmailSender (Azure)
+```
+- `OrderEventRecorder` adds the message in the same unit of work as the order change: never an order without its
+  e-mail, never an e-mail for an order that was not saved. No message for *Delivered*.
+- At-least-once: a crash between "sent" and "saved as sent" sends the e-mail again. A failure waits longer each time
+  (2, 4, 8 … s, max 5 min) and is given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.
+- eShopAzure: outbox → Service Bus → Azure Function → e-mail. Here the web app sends the e-mail itself – same guarantee,
+  no distributed system.
+- The payload contains the e-mail address: never logged (`ToString()` of the message types leaves it out); the messages
+  go with the customer's account (FK cascade).
 
 ### Product images (Blob Storage)
 - `Product.Image` is an optional value object (`ProductImage`: `ImageId`, `BlobName`, `ContentType`, `SizeInBytes`),
@@ -136,7 +183,7 @@ IUnitOfWork             ◄────────── AppDbContext
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429).
 - Health: `/health` (liveness, no dependencies) and `/health/ready` (database + blob storage).
-- Rate limiting: `auth` (login and registration, per IP) and `reviews` (per customer).
+- Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer).
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
 ## 8. Folder conventions

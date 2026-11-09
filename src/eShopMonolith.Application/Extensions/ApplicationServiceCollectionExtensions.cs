@@ -18,11 +18,22 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IProductImageService, ProductImageService>();
+        services.AddScoped<IProductPricing, ProductPricing>();
+        services.AddScoped<IDiscountAdminService, DiscountAdminService>();
 
         services.AddScoped<IReviewService, ReviewService>();
         services.AddScoped<IReviewModerationService, ReviewModerationService>();
         services.AddScoped<IReviewQueryService, ReviewQueryService>();
         services.AddScoped<ICustomerService, CustomerService>();
+
+        services.AddScoped<IBasketService, BasketService>();
+        services.AddScoped<ICheckoutService, CheckoutService>();
+        services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IOrderAdminService, OrderAdminService>();
+        services.AddScoped<ICustomerAdminService, CustomerAdminService>();
+
+        services.AddScoped<OrderEventRecorder>();
+        services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 
         return services;
     }

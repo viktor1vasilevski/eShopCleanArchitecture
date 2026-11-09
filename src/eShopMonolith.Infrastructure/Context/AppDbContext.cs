@@ -26,13 +26,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     /// <summary>For Infrastructure-only queries that join with Identity (claims, profile). Application uses repositories.</summary>
     internal DbSet<Customer> Customers => Set<Customer>();
 
+    internal DbSet<Order> Orders => Set<Order>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
+        // Readable order numbers: 2026-001000, 2026-001001, ...
+        builder.HasSequence<int>(Configurations.OrderConfiguration.NumberSequence).StartsAt(1000);
+
         // Entity configurations (IEntityTypeConfiguration<T>) live in Configurations/.
-        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
-    }
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

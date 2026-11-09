@@ -5,6 +5,7 @@ using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Options;
+using eShopMonolith.Web.Services;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +15,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
+
+builder.Services.AddOptions<ShopOptions>()
+    .Bind(builder.Configuration.GetSection(ShopOptions.SectionName))
+    .Validate(o => TimeZoneInfo.TryFindSystemTimeZoneById(o.TimeZone, out _), $"{ShopOptions.SectionName}:TimeZone is not a known time zone.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<ShopTime>();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -48,6 +55,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(RateLimitPolicies.Reviews, context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.GetUserId() ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimits.ReviewPermitLimit, Window = TimeSpan.FromMinutes(1) }));
+
+    options.AddPolicy(RateLimitPolicies.Orders, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.GetUserId() ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimits.OrderPermitLimit, Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.Services.AddHealthChecks()

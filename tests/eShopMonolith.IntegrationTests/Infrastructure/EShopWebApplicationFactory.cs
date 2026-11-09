@@ -2,7 +2,10 @@ using System.Net;
 using eShopMonolith.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using eShopMonolith.Application.Interfaces;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.Azurite;
 using Testcontainers.MsSql;
 
@@ -35,7 +38,19 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         // All tests share one client IP; RateLimitingTests lowers these again for itself.
         builder.UseSetting("RateLimiting:AuthPermitLimit", "10000");
         builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:OrderPermitLimit", "10000");
+        builder.UseSetting("Outbox:PollInterval", "00:00:00.200"); // tests should not wait 5 seconds per round
+
+        // Capture the e-mails instead of only logging them.
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Emails);
+        });
     }
+
+    /// <summary>Every e-mail the outbox processor sent during the test run.</summary>
+    public CapturingEmailSender Emails { get; } = new();
 
     /// <summary>A client that does not follow redirects, so tests can assert on them.</summary>
     public HttpClient CreateClientWithoutRedirects() =>

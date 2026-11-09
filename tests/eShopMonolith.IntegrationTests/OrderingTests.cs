@@ -1,0 +1,187 @@
+using System.Net;
+using eShopMonolith.Application.Constants;
+using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Responses.Order;
+using eShopMonolith.Application.Responses.Product;
+using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Enums;
+using eShopMonolith.IntegrationTests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace eShopMonolith.IntegrationTests;
+
+[Collection(WebAppCollection.Name)]
+public sealed class OrderingTests(EShopWebApplicationFactory factory)
+{
+    private static readonly CheckoutRequest Address = new("Racer", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
+
+    private async Task<Guid> NewProductAsync(int stock = 5, decimal price = 10m) =>
+        await factory.CreateProductAsync(await factory.CreateCategoryAsync(), price: price, stock: stock);
+
+    private async Task<int> StockOfAsync(Guid productId) =>
+        (await factory.WithServiceAsync<IProductService, Result<ProductResponse>>(s => s.GetByIdAsync(productId))).Value.Stock;
+
+    private Task<OrderDetailsResponse> OrderAsync(Guid orderId) =>
+        factory.WithServiceAsync<IOrderAdminService, OrderDetailsResponse>(async s => (await s.GetAsync(orderId)).Value);
+
+    private static Guid OrderIdFrom(HttpResponseMessage checkout)
+    {
+        Assert.Equal(HttpStatusCode.Redirect, checkout.StatusCode);
+        var location = checkout.Headers.Location!.OriginalString;
+        Assert.StartsWith("/Orders/Details/", location);
+        return Guid.Parse(location["/Orders/Details/".Length..]);
+    }
+
+    private async Task<(TestCustomer Customer, Guid OrderId)> PlaceOrderAsync(Guid productId, int quantity = 1)
+    {
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId, quantity);
+        return (customer, OrderIdFrom(await customer.CheckoutAsync()));
+    }
+
+    [Fact]
+    public async Task Checkout_takes_the_stock_empties_the_basket_and_shows_the_order()
+    {
+        var productId = await NewProductAsync(stock: 5, price: 12.50m);
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId, 2);
+
+        var orderId = OrderIdFrom(await customer.CheckoutAsync());
+
+        Assert.Equal(3, await StockOfAsync(productId));
+        var order = await OrderAsync(orderId);
+        Assert.Equal(OrderStatus.Placed, order.Status);
+        Assert.Equal(25m, order.Total);
+        Assert.Matches(@"^\d{4}-\d{6}$", order.Number);
+        Assert.Equal(0, await factory.WithServiceAsync<IBasketService, int>(s => s.GetItemCountAsync(order.CustomerUserId!)));
+        Assert.Contains(order.Number, await customer.Client.GetStringAsync("/Orders"));
+    }
+
+    [Fact]
+    public async Task Two_customers_racing_for_the_last_unit_only_one_wins()
+    {
+        var productId = await NewProductAsync(stock: 1);
+        var first = await factory.RegisterCustomerAsync();
+        var second = await factory.RegisterCustomerAsync();
+        await first.AddToBasketAsync(productId);
+        await second.AddToBasketAsync(productId);
+        var userIds = await Task.WhenAll(
+            factory.WithServiceAsync<IAccountService, string>(async _ => await UserIdOfAsync(first.Email)),
+            factory.WithServiceAsync<IAccountService, string>(async _ => await UserIdOfAsync(second.Email)));
+
+        // Each checkout in its own scope (its own DbContext), at the same time.
+        var results = await Task.WhenAll(userIds.Select(userId =>
+            factory.WithServiceAsync<ICheckoutService, Result<Guid>>(s => s.PlaceOrderAsync(userId, Address))));
+
+        Assert.Single(results, r => r.IsSuccess);
+        var loser = Assert.Single(results, r => r.IsFailure);
+        // Depending on timing, the loser either saw the empty stock or lost the save.
+        Assert.Contains(loser.Error.Code, new[] { OrderErrors.StockChanged.Code, "Basket.CannotPlace" });
+        Assert.Equal(0, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Cancelling_gives_the_stock_back()
+    {
+        var productId = await NewProductAsync(stock: 4);
+        var (customer, orderId) = await PlaceOrderAsync(productId, quantity: 3);
+        Assert.Equal(1, await StockOfAsync(productId));
+
+        var cancel = await customer.Client.SubmitFormAsync($"/Orders/Details/{orderId}", $"/Orders/Cancel/{orderId}", new Dictionary<string, string>());
+
+        Assert.Equal(HttpStatusCode.Redirect, cancel.StatusCode);
+        Assert.Equal(OrderStatus.Cancelled, (await OrderAsync(orderId)).Status);
+        Assert.Equal(4, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task A_hidden_product_blocks_checkout()
+    {
+        var productId = await NewProductAsync();
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId);
+        await factory.WithServiceAsync<IProductService, Result>(s => s.SetActiveAsync(productId, isActive: false));
+
+        var checkout = await customer.CheckoutAsync();
+
+        Assert.Equal(HttpStatusCode.Redirect, checkout.StatusCode);
+        Assert.Equal("/Basket", checkout.Headers.Location!.OriginalString);
+        Assert.Equal(5, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task A_customer_cannot_see_or_cancel_another_customers_order()
+    {
+        var productId = await NewProductAsync();
+        var (_, orderId) = await PlaceOrderAsync(productId);
+        var other = await factory.RegisterCustomerAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Client.GetAsync($"/Orders/Details/{orderId}")).StatusCode);
+        var cancel = await other.Client.SubmitFormAsync("/Orders", $"/Orders/Cancel/{orderId}", new Dictionary<string, string>());
+        Assert.Equal(HttpStatusCode.NotFound, cancel.StatusCode);
+        Assert.Equal(OrderStatus.Placed, (await OrderAsync(orderId)).Status);
+    }
+
+    [Fact]
+    public async Task Admin_ships_and_delivers_and_a_shipped_order_cannot_be_cancelled()
+    {
+        var productId = await NewProductAsync();
+        var (_, orderId) = await PlaceOrderAsync(productId);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        await admin.SubmitFormAsync($"/Admin/Orders/Details/{orderId}", $"/Admin/Orders/Ship/{orderId}", new Dictionary<string, string>());
+        var cancel = await factory.WithServiceAsync<IOrderAdminService, Result>(s => s.CancelAsync(orderId));
+        await admin.SubmitFormAsync($"/Admin/Orders/Details/{orderId}", $"/Admin/Orders/Deliver/{orderId}", new Dictionary<string, string>());
+
+        Assert.Equal("Order.InvalidTransition", cancel.Error.Code);
+        Assert.Equal(OrderStatus.Delivered, (await OrderAsync(orderId)).Status);
+        Assert.Equal(4, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Admin_sees_the_customer_with_orders_and_can_block_them()
+    {
+        var productId = await NewProductAsync();
+        var (customer, _) = await PlaceOrderAsync(productId);
+        var userId = await UserIdOfAsync(customer.Email);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var details = await admin.GetStringAsync($"/Admin/Customers/Details/{userId}");
+        Assert.Contains(customer.Email, details);
+        var list = await admin.GetStringAsync($"/Admin/Customers?search={Uri.EscapeDataString(customer.Email)}");
+        Assert.Contains(customer.DisplayName, list);
+
+        var block = await admin.SubmitFormAsync($"/Admin/Customers/Details/{userId}", $"/Admin/Customers/Block/{userId}", new Dictionary<string, string>());
+        Assert.Equal(HttpStatusCode.Redirect, block.StatusCode);
+
+        using var again = factory.CreateClientWithoutRedirects();
+        var login = await again.LoginAsync(customer.Email, customer.Password);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        Assert.Contains("temporarily locked", await login.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Account_deletion_waits_for_open_orders_and_then_anonymises_them()
+    {
+        var productId = await NewProductAsync();
+        var (customer, orderId) = await PlaceOrderAsync(productId);
+
+        var refused = await customer.Client.SubmitFormAsync("/Profile/Delete", new Dictionary<string, string> { ["Password"] = customer.Password });
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Contains("orders that are not delivered yet", await refused.Content.ReadAsStringAsync());
+
+        await factory.WithServiceAsync<IOrderAdminService, Result>(s => s.CancelAsync(orderId));
+        var deleted = await customer.Client.SubmitFormAsync("/Profile/Delete", new Dictionary<string, string> { ["Password"] = customer.Password });
+
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        var order = await OrderAsync(orderId);
+        Assert.Null(order.CustomerUserId);
+        Assert.Equal("Deleted customer", order.DeliveryAddress.FullName);
+        Assert.Single(order.Lines); // the shop keeps its bookkeeping
+    }
+
+    private Task<string> UserIdOfAsync(string email) =>
+        factory.WithServiceAsync<Microsoft.AspNetCore.Identity.UserManager<eShopMonolith.Infrastructure.Identity.AppUser>, string>(
+            async users => (await users.FindByEmailAsync(email))!.Id);
+}

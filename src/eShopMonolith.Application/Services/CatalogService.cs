@@ -15,14 +15,15 @@ namespace eShopMonolith.Application.Services;
 /// </summary>
 internal sealed class CatalogService(
     IRepository<Product> products,
-    IRepository<Category> categories) : ICatalogService
+    IRepository<Category> categories,
+    IProductPricing pricing) : ICatalogService
 {
-    public Task<PagedResult<CatalogProductResponse>> GetProductsAsync(CatalogProductListRequest request, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<CatalogProductResponse>> GetProductsAsync(CatalogProductListRequest request, CancellationToken cancellationToken = default)
     {
         var search = request.Search;
         var categoryId = request.CategoryId;
 
-        return products.GetPagedAsync(
+        var page = await products.GetPagedAsync(
             request,
             p => new CatalogProductResponse(
                 p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value > 0, p.CategoryId, p.Category.Name.Value,
@@ -34,6 +35,11 @@ internal sealed class CatalogService(
                 && (categoryId == null || p.CategoryId == categoryId),
             orderBy: q => q.OrderBy(p => p.Name.Value).ThenBy(p => p.Id),
             cancellationToken);
+
+        // One discount query for the whole page.
+        var prices = await pricing.QuoteAsync(
+            page.Items.Select(p => new ProductPriceInput(p.Id, p.CategoryId, p.ListPrice)).ToList(), cancellationToken);
+        return page with { Items = page.Items.Select(p => p with { Price = prices[p.Id] }).ToList() };
     }
 
     public async Task<Result<CatalogProductDetailsResponse>> GetProductAsync(Guid id, CancellationToken cancellationToken = default)
@@ -47,9 +53,12 @@ internal sealed class CatalogService(
             filter: p => p.Id == id && p.IsActive,
             cancellationToken: cancellationToken);
 
-        return found.Count == 0
-            ? Result.Failure<CatalogProductDetailsResponse>(CatalogErrors.ProductNotFound)
-            : Result.Success(found[0]);
+        if (found.Count == 0)
+            return Result.Failure<CatalogProductDetailsResponse>(CatalogErrors.ProductNotFound);
+
+        var product = found[0];
+        var prices = await pricing.QuoteAsync([new ProductPriceInput(product.Id, product.CategoryId, product.ListPrice)], cancellationToken);
+        return Result.Success(product with { Price = prices[product.Id] });
     }
 
     public Task<IReadOnlyList<CatalogCategoryResponse>> GetCategoriesAsync(CancellationToken cancellationToken = default) =>

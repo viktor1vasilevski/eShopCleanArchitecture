@@ -53,6 +53,15 @@ factory and one database and run **one after another**. Consequences:
 | `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
 | `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client |
 | `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
+| `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync()` | basket and checkout through the real pages |
+
+**E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`) and runs the outbox every
+200 ms. Wait for an e-mail with `factory.Emails.WaitForAsync(subject)` (polls with a timeout); filter by the order number,
+because all tests share the sender.
+
+**Concurrency**: run two operations with `Task.WhenAll`, each in its own scope (`factory.WithServiceAsync`), and assert
+that exactly one wins (see `OrderingTests.Two_customers_racing_for_the_last_unit_only_one_wins`). Accept every *correct*
+loser outcome, not only one timing.
 
 **Different settings for one test**: `factory.WithWebHostBuilder(b => b.UseSetting(...))` starts a second app instance
 on the same database (see `ReviewTests.Posting_reviews_too_fast_is_limited`).

@@ -1,0 +1,54 @@
+@model eShopMonolith.Application.Responses.Order.OrderDetailsResponse
+@* Order lines with the names, prices and discounts frozen when the order was placed (shop and admin). *@
+<div class="table-responsive order-items">
+    <table class="table align-middle mb-0">
+        <thead>
+            <tr>
+                <th scope="col">Product</th>
+                <th scope="col" class="text-end">Price</th>
+                <th scope="col" class="text-end">Qty</th>
+                <th scope="col" class="text-end">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Model.Lines)
+            {
+                <tr>
+                    <td>
+                        @line.ProductName
+                        @if (line.HasDiscount && line.DiscountName is not null)
+                        {
+                            <div class="small text-muted order-item-discount">@line.DiscountName</div>
+                        }
+                    </td>
+                    <td class="text-end text-nowrap">
+                        @line.UnitPrice.ToString("N2")
+                        @if (line.HasDiscount)
+                        {
+                            <div><del class="small text-muted"><span class="visually-hidden">was </span>@line.ListUnitPrice.ToString("N2")</del></div>
+                        }
+                    </td>
+                    <td class="text-end">@line.Quantity</td>
+                    <td class="text-end text-nowrap">@line.LineTotal.ToString("N2")</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            @if (Model.DiscountTotal > 0)
+            {
+                <tr>
+                    <th scope="row" colspan="3" class="text-end fw-normal">Subtotal</th>
+                    <td class="text-end text-nowrap">@Model.Subtotal.ToString("N2")</td>
+                </tr>
+                <tr>
+                    <th scope="row" colspan="3" class="text-end fw-normal">Discount</th>
+                    <td class="text-end text-nowrap shop-savings">-@Model.DiscountTotal.ToString("N2")</td>
+                </tr>
+            }
+            <tr>
+                <th scope="row" colspan="3" class="text-end">Total</th>
+                <td class="text-end fw-bold text-nowrap">@Model.Total.ToString("N2")</td>
+            </tr>
+        </tfoot>
+    </table>
+</div>

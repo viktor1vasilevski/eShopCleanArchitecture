@@ -1,0 +1,65 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Customers.CustomerIndexViewModel
+@{
+    ViewData["Title"] = "Customers";
+}
+
+<div class="admin-toolbar">
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Name or email" aria-label="Search customers" />
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+        @if (Model.Search is not null)
+        {
+            <a asp-action="Index" class="btn btn-link">Clear</a>
+        }
+    </form>
+</div>
+
+<div class="admin-card admin-table-card">
+    @if (Model.Customers.Items.Count == 0)
+    {
+        <div class="admin-empty">
+            <div class="admin-empty-title">@(Model.Search is null ? "No customers yet" : "No matches")</div>
+            <p class="mb-0">@(Model.Search is null ? "Customers appear here when they register." : "No customer matches this search.")</p>
+        </div>
+    }
+    else
+    {
+        <table class="table admin-table admin-table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Registered</th>
+                    <th scope="col" class="text-end">Orders</th>
+                    <th scope="col" class="text-end">Reviews</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var customer in Model.Customers.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="admin-row-title" asp-action="Details" asp-route-id="@customer.UserId">@customer.DisplayName</a>
+                            <div class="admin-row-subtitle">@customer.Email</div>
+                        </td>
+                        <td class="admin-cell-inline" data-label="Registered">@customer.RegisteredAtUtc.ToString("d MMM yyyy")</td>
+                        <td class="text-md-end admin-cell-inline" data-label="Orders">@customer.OrderCount</td>
+                        <td class="text-md-end admin-cell-inline" data-label="Reviews">@customer.ReviewCount</td>
+                        <td class="admin-cell-inline">
+                            @if (customer.IsBlocked)
+                            {
+                                <span class="admin-badge admin-badge-warning">Blocked</span>
+                            }
+                            else
+                            {
+                                <span class="admin-badge admin-badge-success">Active</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<partial name="_Pager" model="Model.Pager" />

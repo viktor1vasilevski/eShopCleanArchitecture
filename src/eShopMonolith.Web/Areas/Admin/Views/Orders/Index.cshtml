@@ -1,0 +1,79 @@
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Web.Areas.Admin.Models.Orders.OrderIndexViewModel
+@{
+    ViewData["Title"] = "Orders";
+    (OrderStatus? Value, string Label)[] tabs =
+    [
+        (OrderStatus.Placed, "To ship"),
+        (OrderStatus.Shipped, "Shipped"),
+        (OrderStatus.Delivered, "Delivered"),
+        (OrderStatus.Cancelled, "Cancelled"),
+        (null, "All"),
+    ];
+}
+
+<div class="admin-toolbar">
+    <nav class="admin-tabs" aria-label="Order status">
+        @foreach (var (value, label) in tabs)
+        {
+            var isActive = value == Model.Status;
+            <a class="admin-tab @(isActive ? "active" : null)" aria-current="@(isActive ? "page" : null)"
+               asp-action="Index" asp-route-status="@value" asp-route-search="@Model.Search">
+                @label
+                @if (value == OrderStatus.Placed && Model.PlacedCount > 0)
+                {
+                    <span class="admin-tab-count">@Model.PlacedCount</span>
+                }
+            </a>
+        }
+    </nav>
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        @if (Model.Status is not null)
+        {
+            <input type="hidden" name="status" value="@Model.Status" />
+        }
+        <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Order number or name" aria-label="Search orders" />
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+    </form>
+</div>
+
+<div class="admin-card admin-table-card">
+    @if (Model.Orders.Items.Count == 0)
+    {
+        <div class="admin-empty">
+            <div class="admin-empty-title">No orders</div>
+            <p class="mb-0">Nothing matches this filter.</p>
+        </div>
+    }
+    else
+    {
+        <table class="table admin-table admin-table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">Order</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col" class="text-end">Items</th>
+                    <th scope="col" class="text-end">Total</th>
+                    <th scope="col">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var order in Model.Orders.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="admin-row-title" asp-action="Details" asp-route-id="@order.Id">@order.Number</a>
+                            <div class="admin-row-subtitle">@order.PlacedAtUtc.ToString("d MMM yyyy HH:mm") UTC</div>
+                        </td>
+                        <td class="admin-cell-inline" data-label="Customer">@order.RecipientName</td>
+                        <td class="text-md-end admin-cell-inline" data-label="Items">@order.ItemCount</td>
+                        <td class="text-md-end admin-cell-inline" data-label="Total">@order.Total.ToString("N2")</td>
+                        <td class="admin-cell-inline"><partial name="_OrderStatus" model="order.Status" /></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<partial name="_Pager" model="Model.Pager" />

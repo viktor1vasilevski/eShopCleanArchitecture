@@ -43,4 +43,31 @@ public static class DomainErrorCodes
     public const string ReviewRejectionReasonTooLong = "Review.RejectionReasonTooLong";
     public const string ReviewAlreadyApproved = "Review.AlreadyApproved";
     public const string ReviewAlreadyRejected = "Review.AlreadyRejected";
+
+    public const string QuantityNotPositive = "Quantity.NotPositive";
+    public const string QuantityTooLarge = "Quantity.TooLarge";
+
+    public const string BasketCustomerRequired = "Basket.CustomerRequired";
+    public const string BasketProductRequired = "Basket.ProductRequired";
+    public const string BasketProductNotAvailable = "Basket.ProductNotAvailable";
+    public const string BasketTooManyLines = "Basket.TooManyLines";
+    public const string BasketItemNotFound = "Basket.ItemNotFound";
+
+    public const string AddressFieldRequired = "Address.FieldRequired";
+    public const string AddressFieldTooLong = "Address.FieldTooLong";
+
+    public const string OrderNumberRequired = "Order.NumberRequired";
+    public const string OrderCustomerRequired = "Order.CustomerRequired";
+    public const string OrderEmpty = "Order.Empty";
+    public const string OrderLineInvalid = "Order.LineInvalid";
+    public const string OrderProductNotAvailable = "Order.ProductNotAvailable";
+    public const string OrderInvalidTransition = "Order.InvalidTransition";
+    public const string OrderStillOpen = "Order.StillOpen";
+
+    public const string DiscountNameRequired = "Discount.NameRequired";
+    public const string DiscountNameTooLong = "Discount.NameTooLong";
+    public const string DiscountTypeInvalid = "Discount.TypeInvalid";
+    public const string DiscountValueInvalid = "Discount.ValueInvalid";
+    public const string DiscountTargetRequired = "Discount.TargetRequired";
+    public const string DiscountDatesInvalid = "Discount.DatesInvalid";
 }

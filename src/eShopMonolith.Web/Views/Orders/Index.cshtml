@@ -1,0 +1,37 @@
+@model eShopMonolith.Web.Models.Orders.MyOrdersViewModel
+@{
+    ViewData["Title"] = "My orders";
+}
+
+<h1 class="shop-page-title">My orders</h1>
+
+@if (Model.Orders.Items.Count == 0)
+{
+    <div class="shop-card shop-empty">
+        <div class="shop-empty-title">No orders yet</div>
+        <p class="mb-3">When you buy something, it shows up here.</p>
+        <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Browse the shop</a>
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var order in Model.Orders.Items)
+        {
+            <a class="shop-card order-row" asp-action="Details" asp-route-id="@order.Id">
+                <div>
+                    <div class="fw-semibold">Order @order.Number</div>
+                    <div class="text-muted small">
+                        @order.PlacedAtUtc.ToString("d MMM yyyy") · @order.ItemCount item@(order.ItemCount == 1 ? "" : "s")
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <partial name="_OrderStatus" model="order.Status" />
+                    <span class="fw-semibold text-nowrap">@order.Total.ToString("N2")</span>
+                </div>
+            </a>
+        }
+    </div>
+
+    <partial name="_Pager" model="Model.Pager" />
+}

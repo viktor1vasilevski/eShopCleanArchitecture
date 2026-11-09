@@ -1,0 +1,9 @@
+@model eShopMonolith.Application.Responses.Order.DeliveryAddressResponse
+<h2 class="h6 text-uppercase text-muted mb-2">Delivery address</h2>
+<address class="mb-0">
+    <strong>@Model.FullName</strong><br />
+    @Model.Street<br />
+    @Model.PostalCode @Model.City<br />
+    @Model.Country<br />
+    <span class="text-muted">@Model.Phone</span>
+</address>

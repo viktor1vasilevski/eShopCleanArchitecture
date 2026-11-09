@@ -11,9 +11,21 @@
 
 <div class="row g-3 g-lg-4 mb-4">
     <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Orders" asp-action="Index" asp-route-status="Placed">
+            <div class="admin-card-text">Orders to ship</div>
+            <div class="admin-stat-value">@Model.OrdersToShipCount</div>
+        </a>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
         <a class="admin-card admin-card-link" asp-controller="Reviews" asp-action="Index">
             <div class="admin-card-text">Reviews waiting</div>
             <div class="admin-stat-value">@Model.PendingReviewCount</div>
+        </a>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Customers" asp-action="Index">
+            <div class="admin-card-text">Customers</div>
+            <div class="admin-stat-value">@Model.CustomerCount</div>
         </a>
     </div>
 </div>

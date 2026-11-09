@@ -14,11 +14,20 @@ public sealed class Customer : Entity
     /// <summary>ASP.NET Core Identity's user id column size.</summary>
     public const int UserIdMaxLength = 450;
 
+    private readonly List<Order> _orders = [];
+    private readonly List<Review> _reviews = [];
+
     /// <summary>The Identity user this customer belongs to (one to one, enforced by a unique foreign key).</summary>
     public string UserId { get; private set; } = null!;
 
     /// <summary>The public name, shown next to reviews. Stored once: every review shows the current name.</summary>
     public DisplayName DisplayName { get; private set; } = null!;
+
+    /// <summary>The customer's orders – for queries (counts, lists); orders are created with <see cref="Order.Place"/>.</summary>
+    public IReadOnlyCollection<Order> Orders => _orders.AsReadOnly();
+
+    /// <summary>The customer's reviews – for queries; reviews are created with <see cref="Review.Create"/>.</summary>
+    public IReadOnlyCollection<Review> Reviews => _reviews.AsReadOnly();
 
     // For EF Core only.
     private Customer() { }

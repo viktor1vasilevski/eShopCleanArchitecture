@@ -1,0 +1,149 @@
+using eShopMonolith.Application.Constants;
+using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Services;
+using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.Enums;
+
+namespace eShopMonolith.Application.Tests.Services;
+
+public sealed class CheckoutServiceTests
+{
+    private const string UserId = "user-ana";
+    private static readonly CheckoutRequest Address = new("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
+
+    private readonly FakeBasketRepository _baskets = new();
+    private readonly FakeOrderRepository _orders = new();
+    private readonly FakeRepository<Customer> _customers = new();
+    private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeRepository<Discount> _discounts = new();
+    private readonly Customer _ana = Customer.Create(UserId, "Ana");
+    private readonly Product _lamp = Product.Create("Lamp", null, 10m, 5, Category.Create("Lamps", null));
+
+    private readonly FakeOutboxRepository _outbox = new();
+    private readonly FakeCustomerDirectory _directory = new();
+
+    public CheckoutServiceTests()
+    {
+        _customers.Items.Add(_ana);
+        _directory.Contacts[_ana.Id] = new Interfaces.CustomerContact("ana@test.local", "Ana");
+    }
+
+    private CheckoutService CreateService() =>
+        new(_baskets, _orders, _customers, new ProductPricing(_discounts, TimeProvider.System),
+            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _unitOfWork);
+
+    [Fact]
+    public async Task Checkout_adds_the_order_received_email_to_the_outbox_in_the_same_save()
+    {
+        BasketWith(1);
+
+        await CreateService().PlaceOrderAsync(UserId, Address);
+
+        var message = Assert.Single(_outbox.Items);
+        Assert.Equal(_ana.Id, message.CustomerId);
+        var payload = Messaging.OrderEventMessage.Deserialize(message.Payload);
+        Assert.Equal(Messaging.OrderEventType.Placed, payload.Type);
+        Assert.Equal("ana@test.local", payload.CustomerEmail);
+        Assert.Equal(1, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Checkout_freezes_the_active_discount_into_the_order()
+    {
+        BasketWith(2);
+        _discounts.Items.Add(Discount.Create("Spring", DiscountType.Percentage, 20, _lamp, null, DateTime.UtcNow.AddDays(-1), null));
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.True(result.IsSuccess);
+        var line = Assert.Single(Assert.Single(_orders.Items).Lines);
+        Assert.Equal(8m, line.UnitPrice.Value);
+        Assert.Equal(10m, line.ListUnitPrice.Value);
+        Assert.Equal("Spring", line.DiscountName);
+        Assert.Equal(16m, _orders.Items[0].Total);
+        Assert.Equal(4m, _orders.Items[0].DiscountTotal);
+    }
+
+    private Basket BasketWith(int quantity)
+    {
+        var basket = Basket.Create(_ana);
+        basket.AddItem(_lamp, quantity);
+        _baskets.Items.Add(basket);
+        return basket;
+    }
+
+    [Fact]
+    public async Task Checkout_takes_stock_places_the_order_and_empties_the_basket_in_one_save()
+    {
+        var basket = BasketWith(2);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.True(result.IsSuccess);
+        var order = Assert.Single(_orders.Items);
+        Assert.Equal(OrderStatus.Placed, order.Status);
+        Assert.Equal("2026-001000", order.Number);
+        Assert.Equal(3, _lamp.Stock.Value);
+        Assert.True(basket.IsEmpty);
+        Assert.Equal(1, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task An_empty_basket_cannot_be_ordered()
+    {
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal(OrderErrors.BasketEmpty, result.Error);
+    }
+
+    [Fact]
+    public async Task A_hidden_product_in_the_basket_blocks_checkout()
+    {
+        BasketWith(1);
+        _lamp.Deactivate();
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal(OrderErrors.BasketHasProblems, result.Error);
+        Assert.Empty(_orders.Items);
+    }
+
+    [Fact]
+    public async Task Not_enough_stock_changes_nothing()
+    {
+        BasketWith(5);
+        _lamp.SetStock(2);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal("Basket.CannotPlace", result.Error.Code);
+        Assert.Equal(2, _lamp.Stock.Value);
+        Assert.Empty(_orders.Items);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task A_concurrency_conflict_on_save_becomes_stock_changed()
+    {
+        // Another customer bought the same product between loading and saving.
+        BasketWith(1);
+        _unitOfWork.NextResult = Result.Failure(CommonErrors.ConcurrencyConflict);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal(OrderErrors.StockChanged, result.Error);
+    }
+
+    [Fact]
+    public async Task An_invalid_address_is_rejected_before_anything_is_loaded()
+    {
+        BasketWith(1);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address with { Street = " " });
+
+        Assert.Equal("Address.FieldRequired", result.Error.Code);
+        Assert.Equal(5, _lamp.Stock.Value);
+    }
+}

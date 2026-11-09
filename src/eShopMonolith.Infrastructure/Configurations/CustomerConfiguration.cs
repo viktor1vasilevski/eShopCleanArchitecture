@@ -27,5 +27,10 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
             name.Property(n => n.Value).HasColumnName("DisplayName").HasMaxLength(DisplayName.MaxLength).IsRequired();
         });
         builder.Navigation(c => c.DisplayName).IsRequired();
+
+        // Read-only collections for queries (counts), backed by private lists. The relationships are configured
+        // in OrderConfiguration and ReviewConfiguration.
+        builder.Navigation(c => c.Orders).UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(c => c.Reviews).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

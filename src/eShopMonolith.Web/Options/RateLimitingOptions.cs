@@ -10,10 +10,14 @@ public sealed class RateLimitingOptions
 
     /// <summary>Review posts (create, edit, delete) per signed-in customer.</summary>
     public int ReviewPermitLimit { get; set; } = 10;
+
+    /// <summary>Checkout attempts per signed-in customer.</summary>
+    public int OrderPermitLimit { get; set; } = 10;
 }
 
 public static class RateLimitPolicies
 {
     public const string Auth = "auth";
     public const string Reviews = "reviews";
+    public const string Orders = "orders";
 }

@@ -1,0 +1,62 @@
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Application.Responses.Order.OrderDetailsResponse
+@{
+    ViewData["Title"] = $"Order {Model.Number}";
+}
+
+<partial name="_BackLink" model="@("All orders")" />
+
+<div class="row g-4">
+    <div class="col-12 col-xl-8">
+        <div class="admin-card">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                <h2 class="h5 mb-0">Order @Model.Number</h2>
+                <partial name="_OrderStatus" model="Model.Status" />
+            </div>
+            <p class="admin-card-text mb-3">
+                Placed @Model.PlacedAtUtc.ToString("d MMM yyyy HH:mm") UTC
+                @if (Model.UpdatedAtUtc is { } updated)
+                {
+                    <text> · last change @updated.ToString("d MMM yyyy HH:mm") UTC</text>
+                }
+                · pay on delivery
+            </p>
+            <partial name="_OrderItems" model="Model" />
+        </div>
+    </div>
+    <div class="col-12 col-xl-4">
+        <div class="admin-card mb-4">
+            <partial name="_DeliveryAddress" model="Model.DeliveryAddress" />
+            @if (Model.CustomerUserId is not null)
+            {
+                <a class="btn btn-sm btn-outline-secondary mt-3" asp-controller="Customers" asp-action="Details" asp-route-id="@Model.CustomerUserId">View customer</a>
+            }
+            else
+            {
+                <p class="admin-card-text mt-3 mb-0">The customer deleted their account.</p>
+            }
+        </div>
+        <div class="admin-card">
+            <div class="admin-card-title mb-3">Next step</div>
+            @switch (Model.Status)
+            {
+                case OrderStatus.Placed:
+                    <form method="post" asp-action="Ship" asp-route-id="@Model.Id" class="mb-2">
+                        <button type="submit" class="btn btn-primary w-100">Mark as shipped</button>
+                    </form>
+                    <form method="post" asp-action="Cancel" asp-route-id="@Model.Id" onsubmit="return confirm('Cancel this order and give its stock back?');">
+                        <button type="submit" class="btn btn-outline-danger w-100">Cancel order</button>
+                    </form>
+                    break;
+                case OrderStatus.Shipped:
+                    <form method="post" asp-action="Deliver" asp-route-id="@Model.Id">
+                        <button type="submit" class="btn btn-primary w-100">Mark as delivered</button>
+                    </form>
+                    break;
+                default:
+                    <p class="admin-card-text mb-0">This order is finished.</p>
+                    break;
+            }
+        </div>
+    </div>
+</div>

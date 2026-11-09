@@ -1,0 +1,12 @@
+@inject eShopMonolith.Web.Services.ShopTime ShopTime
+@model eShopMonolith.Domain.Services.PriceQuote
+@* The discount's name and, if it has an end date, until when it lasts. Nothing without a discount. *@
+@if (Model.HasDiscount)
+{
+    <div class="shop-discount-note">
+        @Model.DiscountName@if (Model.DiscountEndsAtUtc is { } endsAt)
+        {
+            <text> · @ShopTime.FormatUntil(endsAt)</text>
+        }
+    </div>
+}

@@ -6,6 +6,7 @@ using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -174,10 +175,31 @@ internal sealed class AccountService(
         if (!check.Succeeded)
             return Result.Failure(AccountErrors.IncorrectPassword);
 
-        // One DELETE: the database cascades it to the customer and their reviews.
-        var deleted = await userManager.DeleteAsync(user);
-        if (!deleted.Succeeded)
-            throw new InvalidOperationException(string.Join(" ", deleted.Errors.Select(e => e.Description)));
+        // An order on its way still needs the customer's address.
+        if (await db.Orders.AnyAsync(o => o.Customer != null && o.Customer.UserId == userId
+                && (o.Status == OrderStatus.Placed || o.Status == OrderStatus.Shipped), cancellationToken))
+        {
+            return Result.Failure(OrderErrors.HasOpenOrders);
+        }
+
+        // One transaction: anonymise the finished orders, then delete the user. The database cascades the delete
+        // to the customer, their basket and their reviews, and sets Orders.CustomerId to NULL.
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            var orders = await db.Orders.Where(o => o.Customer != null && o.Customer.UserId == userId).ToListAsync(cancellationToken);
+            foreach (var order in orders)
+                order.Anonymise();
+            await db.SaveChangesAsync(cancellationToken);
+
+            var deleted = await userManager.DeleteAsync(user);
+            if (!deleted.Succeeded)
+                throw new InvalidOperationException(string.Join(" ", deleted.Errors.Select(e => e.Description)));
+
+            await transaction.CommitAsync(cancellationToken);
+        });
 
         await signInManager.SignOutAsync();
         return Result.Success();

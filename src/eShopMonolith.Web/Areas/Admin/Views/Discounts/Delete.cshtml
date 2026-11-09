@@ -1,0 +1,22 @@
+@model eShopMonolith.Application.Responses.Discount.DiscountResponse
+@{
+    ViewData["Title"] = "Delete discount";
+}
+
+<partial name="_BackLink" model="@("All discounts")" />
+
+<div class="row">
+    <div class="col-12 col-lg-8 col-xl-6">
+        <div class="admin-card">
+            <h2 class="admin-card-title">Delete "@Model.Name"?</h2>
+            <p class="admin-card-text mb-4">
+                Prices go back to normal at once. Orders that were placed with this discount keep their prices.
+                This cannot be undone – to stop it for a while, switch it off instead.
+            </p>
+            <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="admin-form-actions mt-0">
+                <button type="submit" class="btn btn-danger px-4">Delete discount</button>
+                <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Cancel</a>
+            </form>
+        </div>
+    </div>
+</div>

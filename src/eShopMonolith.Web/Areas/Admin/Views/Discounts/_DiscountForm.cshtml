@@ -1,0 +1,83 @@
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Web.Areas.Admin.Models.Discounts.DiscountFormViewModel
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<div class="mb-3">
+    <label asp-for="Name" class="form-label"></label>
+    <input asp-for="Name" class="form-control" placeholder="e.g. Winter sale" autofocus />
+    <div class="form-text">Customers see it next to the price and on their order.</div>
+    <span asp-validation-for="Name" class="text-danger small"></span>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-12 col-sm-6">
+        <label asp-for="Type" class="form-label"></label>
+        <select asp-for="Type" class="form-select" id="discount-type">
+            <option value="@DiscountType.Percentage">Percentage (%)</option>
+            <option value="@DiscountType.FixedAmount">Fixed amount per unit</option>
+        </select>
+        <span asp-validation-for="Type" class="text-danger small"></span>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label asp-for="Value" class="form-label"></label>
+        @* type="text" + inputmode: a number input would format the value with the browser's locale. *@
+        <input asp-for="Value" type="text" inputmode="decimal" class="form-control" aria-describedby="value-help" />
+        <div id="value-help" class="form-text">
+            <span data-for-type="@DiscountType.Percentage">Whole number from 1 to @eShopMonolith.Domain.Entities.Discount.MaxPercentage.</span>
+            <span data-for-type="@DiscountType.FixedAmount">Taken off each unit. Products cheaper than this keep their price.</span>
+        </div>
+        <span asp-validation-for="Value" class="text-danger small"></span>
+    </div>
+</div>
+
+<fieldset class="mb-3">
+    <legend class="form-label fs-6">Applies to</legend>
+    <div class="d-flex gap-4 mb-2">
+        <div class="form-check">
+            <input class="form-check-input" type="radio" asp-for="Scope" value="@DiscountScope.Product" id="scope-product" />
+            <label class="form-check-label" for="scope-product">One product</label>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="radio" asp-for="Scope" value="@DiscountScope.Category" id="scope-category" />
+            <label class="form-check-label" for="scope-category">A whole category</label>
+        </div>
+    </div>
+    <span asp-validation-for="Scope" class="text-danger small"></span>
+
+    <div data-for-scope="@DiscountScope.Product">
+        <label asp-for="ProductId" class="visually-hidden"></label>
+        <select asp-for="ProductId" class="form-select">
+            <option value="">Choose a product…</option>
+            @foreach (var product in Model.Products)
+            {
+                <option value="@product.Id" selected="@(product.Id == Model.ProductId)">
+                    @product.Name (@product.CategoryName)@(product.IsActive ? "" : " – hidden")
+                </option>
+            }
+        </select>
+        <span asp-validation-for="ProductId" class="text-danger small"></span>
+    </div>
+    <div data-for-scope="@DiscountScope.Category">
+        <label asp-for="CategoryId" class="visually-hidden"></label>
+        <select asp-for="CategoryId" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))" class="form-select">
+            <option value="">Choose a category…</option>
+        </select>
+        <div class="form-text">Also products added to the category later.</div>
+        <span asp-validation-for="CategoryId" class="text-danger small"></span>
+    </div>
+</fieldset>
+
+<div class="row g-3 mb-0">
+    <div class="col-12 col-sm-6">
+        <label asp-for="StartsAt" class="form-label"></label>
+        <input asp-for="StartsAt" type="datetime-local" class="form-control" />
+        <span asp-validation-for="StartsAt" class="text-danger small"></span>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label asp-for="EndsAt" class="form-label"></label>
+        <input asp-for="EndsAt" type="datetime-local" class="form-control" />
+        <div class="form-text">Optional. The discount stops at this moment.</div>
+        <span asp-validation-for="EndsAt" class="text-danger small"></span>
+    </div>
+</div>
+<div class="form-text mt-2">Times are in the shop's time zone (@Model.TimeZoneName).</div>

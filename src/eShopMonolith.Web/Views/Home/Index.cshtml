@@ -73,8 +73,9 @@ else
                         {
                             <div class="shop-product-description">@product.Description</div>
                         }
+                        <partial name="_DiscountNote" model="product.Price" />
                         <div class="shop-product-footer">
-                            <span class="shop-price">@product.Price.ToString("N2")</span>
+                            <partial name="_Price" model="new PriceViewModel(product.Price)" />
                             @if (product.IsInStock)
                             {
                                 <span class="shop-stock shop-stock-in">In stock</span>

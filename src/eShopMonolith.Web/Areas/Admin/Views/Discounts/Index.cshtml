@@ -1,0 +1,94 @@
+@using eShopMonolith.Domain.Enums
+@inject eShopMonolith.Web.Services.ShopTime ShopTime
+@model eShopMonolith.Web.Areas.Admin.Models.Discounts.DiscountIndexViewModel
+@{
+    ViewData["Title"] = "Discounts";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+<div class="admin-toolbar">
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search discounts" aria-label="Search discounts" />
+        <select name="status" class="form-select" aria-label="Status">
+            <option value="">Any status</option>
+            @foreach (var status in Enum.GetValues<DiscountStatus>())
+            {
+                <option value="@status" selected="@(status == Model.Status)">@status</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-outline-secondary">Filter</button>
+        @if (Model.HasFilters)
+        {
+            <a asp-action="Index" class="btn btn-link">Clear</a>
+        }
+    </form>
+    <a asp-action="Create" class="btn btn-primary">+ New discount</a>
+</div>
+
+<div class="admin-card admin-table-card">
+    @if (Model.Discounts.Items.Count == 0)
+    {
+        <div class="admin-empty">
+            @if (Model.HasFilters)
+            {
+                <div class="admin-empty-title">No matches</div>
+                <p class="mb-0">No discount matches the current filters.</p>
+            }
+            else
+            {
+                <div class="admin-empty-title">No discounts yet</div>
+                <p class="mb-3">Lower the price of a product or a whole category for a while.</p>
+                <a asp-action="Create" class="btn btn-primary">+ New discount</a>
+            }
+        </div>
+    }
+    else
+    {
+        <table class="table admin-table admin-table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">Discount</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Valid</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var discount in Model.Discounts.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="admin-row-title" asp-action="Edit" asp-route-id="@discount.Id">@discount.Name</a>
+                            <div class="admin-row-subtitle">
+                                @(discount.Scope == DiscountScope.Category ? "Category" : "Product"): @discount.TargetName
+                            </div>
+                        </td>
+                        <td class="admin-cell-inline fw-semibold" data-label="Discount">@discount.Label</td>
+                        <td class="admin-cell-inline text-nowrap" data-label="Valid">
+                            @ShopTime.ToLocal(discount.StartsAtUtc).ToString("d MMM yyyy HH:mm")
+                            &ndash;
+                            @(discount.EndsAtUtc is { } end ? ShopTime.ToLocal(end).ToString("d MMM yyyy HH:mm") : "no end")
+                        </td>
+                        <td class="admin-cell-inline"><partial name="_DiscountStatus" model="discount.Status" /></td>
+                        <td>
+                            <div class="admin-actions">
+                                <a asp-action="Edit" asp-route-id="@discount.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                <form method="post" asp-action="@(discount.Status == DiscountStatus.Disabled ? "Enable" : "Disable")" asp-route-id="@discount.Id">
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">@(discount.Status == DiscountStatus.Disabled ? "Switch on" : "Switch off")</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<p class="form-text mt-2">
+    When several discounts apply to the same product, only the one that gives the lowest price is used.
+</p>
+
+<partial name="_Pager" model="Model.Pager" />

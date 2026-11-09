@@ -1,0 +1,109 @@
+@model eShopMonolith.Application.Responses.Order.CustomerDetailsResponse
+@{
+    var customer = Model.Customer;
+    ViewData["Title"] = customer.DisplayName;
+}
+
+<partial name="_BackLink" model="@("All customers")" />
+
+<div class="row g-4">
+    <div class="col-12 col-xl-4">
+        <div class="admin-card mb-4">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <span class="admin-card-title mb-0">@customer.DisplayName</span>
+                @if (customer.IsBlocked)
+                {
+                    <span class="admin-badge admin-badge-warning">Blocked</span>
+                }
+                else
+                {
+                    <span class="admin-badge admin-badge-success">Active</span>
+                }
+            </div>
+            <dl class="admin-facts mb-3">
+                <dt>Email</dt>
+                <dd>@customer.Email</dd>
+                <dt>Registered</dt>
+                <dd>@customer.RegisteredAtUtc.ToString("d MMM yyyy HH:mm")</dd>
+                <dt>Orders</dt>
+                <dd>@customer.OrderCount</dd>
+                <dt>Reviews</dt>
+                <dd>@customer.ReviewCount</dd>
+            </dl>
+            @if (customer.IsBlocked)
+            {
+                <form method="post" asp-action="Unblock" asp-route-id="@customer.UserId">
+                    <button type="submit" class="btn btn-outline-secondary w-100">Unblock</button>
+                </form>
+            }
+            else
+            {
+                <form method="post" asp-action="Block" asp-route-id="@customer.UserId"
+                      onsubmit="return confirm('Block this customer? They will be signed out and cannot log in until you unblock them.');">
+                    <button type="submit" class="btn btn-outline-danger w-100">Block</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-8">
+        <div class="admin-card admin-table-card mb-4">
+            <div class="admin-card-title px-3 pt-3">Orders</div>
+            @if (Model.Orders.Count == 0)
+            {
+                <p class="admin-card-text px-3 pb-3 mb-0">No orders yet.</p>
+            }
+            else
+            {
+                <table class="table admin-table admin-table-stack">
+                    <thead>
+                        <tr>
+                            <th scope="col">Order</th>
+                            <th scope="col" class="text-end">Items</th>
+                            <th scope="col" class="text-end">Total</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in Model.Orders)
+                        {
+                            <tr>
+                                <td>
+                                    <a class="admin-row-title" asp-controller="Orders" asp-action="Details" asp-route-id="@order.Id">@order.Number</a>
+                                    <div class="admin-row-subtitle">@order.PlacedAtUtc.ToString("d MMM yyyy")</div>
+                                </td>
+                                <td class="text-md-end admin-cell-inline" data-label="Items">@order.ItemCount</td>
+                                <td class="text-md-end admin-cell-inline" data-label="Total">@order.Total.ToString("N2")</td>
+                                <td class="admin-cell-inline"><partial name="_OrderStatus" model="order.Status" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+
+        <div class="admin-card">
+            <div class="admin-card-title mb-3">Reviews</div>
+            @if (Model.Reviews.Count == 0)
+            {
+                <p class="admin-card-text mb-0">No reviews yet.</p>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var review in Model.Reviews)
+                    {
+                        <div class="admin-review-mini">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span class="fw-semibold">@review.ProductName</span>
+                                <partial name="_ReviewStatus" model="review.Status" />
+                            </div>
+                            <partial name="_Stars" model="(double)review.Rating" />
+                            <p class="admin-review-text">@review.Text</p>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>

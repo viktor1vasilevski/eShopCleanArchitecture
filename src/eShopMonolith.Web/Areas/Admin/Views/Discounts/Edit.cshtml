@@ -1,0 +1,53 @@
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Web.Areas.Admin.Models.Discounts.DiscountFormViewModel
+@{
+    ViewData["Title"] = "Edit discount";
+    var id = ViewContext.RouteData.Values["id"];
+    var current = Model.Current!;
+    var isDisabled = current.Status == DiscountStatus.Disabled;
+}
+
+<partial name="_BackLink" model="@("All discounts")" />
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8 col-xl-7">
+        <form asp-action="Edit" asp-route-id="@id" method="post" class="admin-card">
+            <input type="hidden" asp-for="ConcurrencyToken" />
+            <partial name="_DiscountForm" model="Model" />
+            <p class="form-text mt-3 mb-0">Orders that were already placed keep the price they were placed with.</p>
+            <div class="admin-form-actions">
+                <button type="submit" class="btn btn-primary px-4">Save</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                <a asp-action="Edit" asp-route-id="@id" class="btn btn-link ms-sm-auto">Reload</a>
+            </div>
+        </form>
+    </div>
+    <div class="col-12 col-lg-4 col-xl-3">
+        <div class="admin-card mb-4">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <span class="admin-card-title mb-0">Status</span>
+                <partial name="_DiscountStatus" model="current.Status" />
+            </div>
+            <p class="admin-card-text mb-3">
+                @(isDisabled
+                    ? "Switched off: prices are not lowered, whatever the dates say."
+                    : "Switch it off to stop it at once without changing the dates.")
+            </p>
+            <form method="post" asp-action="@(isDisabled ? "Enable" : "Disable")" asp-route-id="@id">
+                <input type="hidden" name="returnUrl" value="@Url.Action("Edit", new { id })" />
+                <button type="submit" class="btn btn-outline-secondary w-100">@(isDisabled ? "Switch on" : "Switch off")</button>
+            </form>
+            <a asp-action="Delete" asp-route-id="@id" class="btn btn-outline-danger w-100 mt-2">Delete</a>
+        </div>
+        @if (Model.Audit is not null)
+        {
+            <div class="admin-card">
+                <partial name="_AuditInfo" model="Model.Audit" />
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_DiscountFormScript" />
+}

@@ -28,6 +28,26 @@ internal static class CustomerTestData
         return new TestCustomer(email, password, displayName, client);
     }
 
+    /// <summary>Puts units of a product in the customer's basket (through the product page's form).</summary>
+    public static Task<HttpResponseMessage> AddToBasketAsync(this TestCustomer customer, Guid productId, int quantity = 1) =>
+        customer.Client.SubmitFormAsync($"/Products/Details/{productId}", "/Basket/Add", new Dictionary<string, string>
+        {
+            ["productId"] = productId.ToString(),
+            ["quantity"] = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+
+    /// <summary>Posts the checkout form with a valid address. On success the response redirects to the new order.</summary>
+    public static Task<HttpResponseMessage> CheckoutAsync(this TestCustomer customer) =>
+        customer.Client.SubmitFormAsync("/Profile", "/Checkout", new Dictionary<string, string>
+        {
+            ["FullName"] = customer.DisplayName,
+            ["Street"] = "Main street 1",
+            ["City"] = "Skopje",
+            ["PostalCode"] = "1000",
+            ["Country"] = "North Macedonia",
+            ["Phone"] = "+389 70 000 000",
+        });
+
     /// <summary>Posts the review form for a product as the given customer.</summary>
     public static Task<HttpResponseMessage> WriteReviewAsync(
         this TestCustomer customer, Guid productId, int rating = 5, string text = "Very good.", string? title = null) =>

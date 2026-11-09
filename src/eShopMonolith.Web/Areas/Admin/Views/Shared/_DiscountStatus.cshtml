@@ -1,0 +1,12 @@
+@using eShopMonolith.Domain.Enums
+@model DiscountStatus
+@{
+    var (css, label) = Model switch
+    {
+        DiscountStatus.Active => ("admin-badge-success", "Active"),
+        DiscountStatus.Scheduled => ("admin-badge-info", "Scheduled"),
+        DiscountStatus.Expired => ("admin-badge-muted", "Expired"),
+        _ => ("admin-badge-warning", "Disabled"),
+    };
+}
+<span class="admin-badge @css">@label</span>

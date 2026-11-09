@@ -1,0 +1,12 @@
+@using eShopMonolith.Domain.Enums
+@model OrderStatus
+@{
+    var (css, label) = Model switch
+    {
+        OrderStatus.Shipped => ("order-status-shipped", "Shipped"),
+        OrderStatus.Delivered => ("order-status-delivered", "Delivered"),
+        OrderStatus.Cancelled => ("order-status-cancelled", "Cancelled"),
+        _ => ("order-status-placed", "Placed"),
+    };
+}
+<span class="order-status @css">@label</span>

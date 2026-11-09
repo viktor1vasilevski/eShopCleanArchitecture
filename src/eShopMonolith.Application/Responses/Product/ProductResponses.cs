@@ -28,6 +28,9 @@ public sealed record ProductResponse(
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc);
 
+/// <summary>A product for drop-downs (e.g. the discount form).</summary>
+public sealed record ProductOptionResponse(Guid Id, string Name, string CategoryName, bool IsActive);
+
 /// <summary>Counters for the admin dashboard.</summary>
 public sealed record CatalogStatsResponse(int CategoryCount, int ProductCount, int ActiveProductCount)
 {

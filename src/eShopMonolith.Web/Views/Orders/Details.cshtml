@@ -1,0 +1,30 @@
+@model eShopMonolith.Application.Responses.Order.OrderDetailsResponse
+@{
+    ViewData["Title"] = $"Order {Model.Number}";
+}
+
+<a class="shop-back" asp-action="Index">&lsaquo; My orders</a>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="shop-page-title mb-0">Order @Model.Number</h1>
+    <partial name="_OrderStatus" model="Model.Status" />
+</div>
+<p class="text-muted">Placed on @Model.PlacedAtUtc.ToString("d MMM yyyy, HH:mm") UTC · Pay on delivery</p>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8">
+        <partial name="_OrderItems" model="Model" />
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="shop-card">
+            <partial name="_DeliveryAddress" model="Model.DeliveryAddress" />
+            @if (Model.CanBeCancelled)
+            {
+                <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="mt-3"
+                      onsubmit="return confirm('Cancel this order?');">
+                    <button type="submit" class="btn btn-outline-danger w-100">Cancel order</button>
+                </form>
+                <p class="text-muted small mt-2 mb-0">You can cancel until the order is shipped.</p>
+            }
+        </div>
+    </div>
+</div>

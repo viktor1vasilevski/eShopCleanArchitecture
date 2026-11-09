@@ -22,7 +22,7 @@ internal sealed class ReviewConfiguration : IEntityTypeConfiguration<Review>
 
         // The customer's reviews go with the customer.
         builder.HasOne(r => r.Customer)
-            .WithMany()
+            .WithMany(c => c.Reviews)
             .HasForeignKey(r => r.CustomerId)
             .OnDelete(DeleteBehavior.Cascade);
 

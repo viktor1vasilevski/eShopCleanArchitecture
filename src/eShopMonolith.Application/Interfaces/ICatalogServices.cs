@@ -34,6 +34,9 @@ public interface IProductService
 
     Task<Result<ProductResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>All products (also hidden ones) ordered by name, for drop-downs.</summary>
+    Task<IReadOnlyList<ProductOptionResponse>> GetOptionsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Creates an active product and returns its id.</summary>
     Task<Result<Guid>> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken = default);
 

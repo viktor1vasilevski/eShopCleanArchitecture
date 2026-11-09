@@ -1,0 +1,11 @@
+@model (decimal Subtotal, decimal Savings)
+@* Subtotal and "You save" rows above a total (basket and checkout). Nothing without a discount. *@
+@if (Model.Savings > 0)
+{
+    <div class="d-flex justify-content-between mb-1">
+        <span>Subtotal</span><span>@Model.Subtotal.ToString("N2")</span>
+    </div>
+    <div class="d-flex justify-content-between mb-1 shop-savings">
+        <span>You save</span><span>-@Model.Savings.ToString("N2")</span>
+    </div>
+}

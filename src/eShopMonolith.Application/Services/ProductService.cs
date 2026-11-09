@@ -44,6 +44,12 @@ internal sealed class ProductService(
             : Result.Success(product);
     }
 
+    public Task<IReadOnlyList<ProductOptionResponse>> GetOptionsAsync(CancellationToken cancellationToken = default) =>
+        products.GetAsync(
+            p => new ProductOptionResponse(p.Id, p.Name.Value, p.Category.Name.Value, p.IsActive),
+            orderBy: q => q.OrderBy(p => p.Name.Value).ThenBy(p => p.Id),
+            cancellationToken: cancellationToken);
+
     public async Task<Result<Guid>> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken = default)
     {
         var category = await categories.GetByIdAsync(request.CategoryId, cancellationToken);
