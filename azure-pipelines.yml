@@ -1,7 +1,8 @@
-# eShopMonolith CI
-#   Every push / PR to main: restore -> build (0 warnings) -> unit tests -> integration tests.
-#   No deployment and no Azure resources yet: those come with the Azure phase (Phase 8).
-# Microsoft-hosted Ubuntu agents ship with Docker, which the integration tests (Testcontainers) need.
+# eShopMonolith CI/CD
+#   Every push / PR to main:  Build (restore, build, unit tests, integration tests, package).
+#   Push to main only:        Deploy_Dev, only if Build (incl. all tests) passed
+#                             (Bicep -> migration bundle -> SQL access -> app -> smoke test).
+# Microsoft-hosted Ubuntu agents ship with Docker (Testcontainers) and the Azure CLI.
 
 trigger:
   branches:
@@ -20,58 +21,179 @@ variables:
   buildConfiguration: Release
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # Azure DevOps service connection (Azure Resource Manager, workload identity federation),
+  # scoped to the resource group below. See docs/azure-setup.md.
+  azureServiceConnection: sc-eshopmonolith-dev
+  resourceGroup: rg-eshopmonolith
 
-jobs:
-  - job: Build
-    steps:
-      - task: UseDotNet@2
-        displayName: Install .NET SDK (from global.json)
-        inputs:
-          packageType: sdk
-          useGlobalJson: true
+stages:
+  - stage: Build
+    jobs:
+      - job: Build
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET SDK (from global.json)
+            inputs:
+              packageType: sdk
+              useGlobalJson: true
 
-      - script: dotnet restore eShopMonolith.slnx
-        displayName: Restore
+          - script: dotnet restore eShopMonolith.slnx
+            displayName: Restore
 
-      # Warnings are errors (Directory.Build.props), so a green build means 0 warnings.
-      - script: dotnet build eShopMonolith.slnx --configuration $(buildConfiguration) --no-restore
-        displayName: Build
+          # Warnings are errors (Directory.Build.props), so a green build means 0 warnings.
+          - script: dotnet build eShopMonolith.slnx --configuration $(buildConfiguration) --no-restore
+            displayName: Build
 
-      # Fast, no Docker: domain rules, validators and helpers.
-      - script: |
-          set -euo pipefail
-          for project in tests/eShopMonolith.Domain.Tests tests/eShopMonolith.Application.Tests; do
-            dotnet test "$project" \
-              --configuration $(buildConfiguration) \
-              --no-build \
-              --logger trx \
-              --results-directory $(Agent.TempDirectory)/UnitTestResults
-          done
-        displayName: Run unit tests
+          # Fast, no Docker: domain rules, validators and application services with fakes.
+          - script: |
+              set -euo pipefail
+              for project in tests/eShopMonolith.Domain.Tests tests/eShopMonolith.Application.Tests; do
+                dotnet test "$project" \
+                  --configuration $(buildConfiguration) \
+                  --no-build \
+                  --logger trx \
+                  --results-directory $(Agent.TempDirectory)/UnitTestResults
+              done
+            displayName: Run unit tests
 
-      - task: PublishTestResults@2
-        displayName: Publish unit test results
-        condition: succeededOrFailed()
-        inputs:
-          testResultsFormat: VSTest
-          testResultsFiles: '**/*.trx'
-          searchFolder: $(Agent.TempDirectory)/UnitTestResults
-          testRunTitle: Unit tests
+          - task: PublishTestResults@2
+            displayName: Publish unit test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '**/*.trx'
+              searchFolder: $(Agent.TempDirectory)/UnitTestResults
+              testRunTitle: Unit tests
 
-      # The real app against a throw-away SQL Server container (Testcontainers; the agent has Docker).
-      - script: >
-          dotnet test tests/eShopMonolith.IntegrationTests
-          --configuration $(buildConfiguration)
-          --no-build
-          --logger trx
-          --results-directory $(Agent.TempDirectory)/IntegrationTestResults
-        displayName: Run integration tests
+          # The real app against throw-away SQL Server and Azurite containers (Testcontainers; the agent has Docker).
+          - script: >
+              dotnet test tests/eShopMonolith.IntegrationTests
+              --configuration $(buildConfiguration)
+              --no-build
+              --logger trx
+              --results-directory $(Agent.TempDirectory)/IntegrationTestResults
+            displayName: Run integration tests
 
-      - task: PublishTestResults@2
-        displayName: Publish integration test results
-        condition: succeededOrFailed()
-        inputs:
-          testResultsFormat: VSTest
-          testResultsFiles: '**/*.trx'
-          searchFolder: $(Agent.TempDirectory)/IntegrationTestResults
-          testRunTitle: Integration tests
+          - task: PublishTestResults@2
+            displayName: Publish integration test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '**/*.trx'
+              searchFolder: $(Agent.TempDirectory)/IntegrationTestResults
+              testRunTitle: Integration tests
+
+          - script: >
+              dotnet publish src/eShopMonolith.Web/eShopMonolith.Web.csproj
+              --configuration $(buildConfiguration)
+              --no-build
+              --output $(Build.ArtifactStagingDirectory)/web
+            displayName: Publish web app
+
+          # A self-contained executable that applies pending EF Core migrations to a given database.
+          # One context, so one bundle (eShopAzure needs four).
+          - script: |
+              set -euo pipefail
+              dotnet tool restore
+              dotnet ef migrations bundle \
+                --project src/eShopMonolith.Infrastructure \
+                --startup-project src/eShopMonolith.Web \
+                --context AppDbContext \
+                --configuration $(buildConfiguration) \
+                --self-contained --target-runtime linux-x64 \
+                --output "$(Build.ArtifactStagingDirectory)/migrations/efbundle"
+            displayName: Build EF migration bundle
+
+          - publish: $(Build.ArtifactStagingDirectory)/web
+            artifact: web
+            displayName: Upload web artifact
+
+          - publish: $(Build.ArtifactStagingDirectory)/migrations
+            artifact: migrations
+            displayName: Upload migrations artifact
+
+  - stage: Deploy_Dev
+    displayName: Deploy to dev
+    # Only after Build passed, which includes all tests. The artifacts come from the Build stage.
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - deployment: Deploy
+        environment: eshopmonolith-dev # created automatically; approvals/checks can be added in Azure DevOps
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self # infra/ and scripts/ (artifacts web + migrations are downloaded automatically)
+
+                - task: UseDotNet@2
+                  displayName: Install .NET SDK (from global.json)
+                  inputs:
+                    packageType: sdk
+                    useGlobalJson: true
+
+                - task: AzureCLI@2
+                  displayName: Deploy infrastructure (Bicep)
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      outputs=$(az deployment group create \
+                        --resource-group "$(resourceGroup)" \
+                        --name "eshopmonolith-dev-$(Build.BuildId)" \
+                        --template-file infra/main.bicep \
+                        --parameters infra/main.dev.bicepparam \
+                        --query properties.outputs --output json)
+                      for key in webAppName webAppHostName sqlServerFqdn sqlDatabaseName identityName identityClientId keyVaultName; do
+                        value=$(echo "$outputs" | jq -r ".${key}.value")
+                        echo "$key = $value"
+                        echo "##vso[task.setvariable variable=${key}]${value}"
+                      done
+
+                - task: AzureCLI@2
+                  displayName: Apply EF Core migrations
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      # "Active Directory Default" picks up the service connection's az login. No password.
+                      connection="Server=tcp:$(sqlServerFqdn),1433;Database=$(sqlDatabaseName);Authentication=Active Directory Default;Encrypt=True;Connect Timeout=60"
+                      bundle="$(Pipeline.Workspace)/migrations/efbundle"
+                      chmod +x "$bundle"
+                      "$bundle" --connection "$connection"
+
+                - task: AzureCLI@2
+                  displayName: Grant the app identity access to the database
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: >
+                      dotnet run scripts/grant-sql-access.cs --
+                      "$(sqlServerFqdn)" "$(sqlDatabaseName)" "$(identityName)" "$(identityClientId)"
+
+                - task: AzureWebApp@1
+                  displayName: Deploy web app
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    appType: webAppLinux
+                    appName: $(webAppName)
+                    package: $(Pipeline.Workspace)/web
+                    runtimeStack: DOTNETCORE|10.0
+
+                - script: |
+                    set -u
+                    url="https://$(webAppHostName)/health"
+                    for i in $(seq 1 20); do
+                      code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+                      echo "Attempt $i: $url -> $code"
+                      [ "$code" = "200" ] && exit 0
+                      sleep 15
+                    done
+                    echo "##vso[task.logissue type=error]Smoke test failed: $url did not return 200."
+                    exit 1
+                  displayName: Smoke test /health

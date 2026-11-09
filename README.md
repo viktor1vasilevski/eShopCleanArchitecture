@@ -70,7 +70,7 @@ Images are served by the app at `/images/products/{productId}/{imageId}` (the co
 Placing, shipping and cancelling an order writes an e-mail to the outbox (`OutboxMessages`), in the same transaction as
 the order. A background service in the app sends it within a few seconds. Locally `Email:Endpoint` is not set, so the
 e-mail is only logged – the subject, never the address: `[log-only e-mail] "We received your order 2026-001000"`.
-Real e-mails (Azure Communication Services) come with the Azure phase.
+In Azure, `Email:Endpoint` is set by Bicep and the e-mails go out through Azure Communication Services.
 
 > Changing the secrets later does **not** change an existing admin. To start over locally, drop the database
 > (`dotnet ef database drop -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web`) and run again.
@@ -95,11 +95,17 @@ dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShop
 Or in Visual Studio's Package Manager Console (default project `eShopMonolith.Infrastructure`, startup project
 `eShopMonolith.Web`): `Add-Migration <Name>` and `Update-Database`.
 
-Locally (`Development`) the migrations are applied on startup. How other environments get them is decided in the
-Azure phase.
+Locally (`Development`) the migrations are applied on startup. In Azure the app never migrates: the pipeline builds
+one **migration bundle** and applies it before deploying the app.
 
-## CI
+## CI/CD and Azure
 
-`azure-pipelines.yml` runs on every push and pull request to `main`, in one job:
-restore → build (warnings are errors) → unit tests → integration tests. Unit and integration tests appear as two
-test runs under **Tests**. No deployment yet (Phase 8).
+`azure-pipelines.yml`:
+- **Build** (every push and pull request to `main`): restore → build (warnings are errors) → unit tests → integration
+  tests → publish the web app → EF migration bundle. Unit and integration tests appear as two test runs under **Tests**.
+- **Deploy_Dev** (push to `main` only, after Build): Bicep (`infra/main.bicep`) → migration bundle →
+  `scripts/grant-sql-access.cs` (the app identity's database user) → deploy the web app → smoke test `/health`.
+
+In Azure the app reads Key Vault (`KeyVault:Uri`) and seeds roles + the admin on startup from the Key Vault secrets
+`Seed--Admin--Email` / `Seed--Admin--Password`. No keys or passwords anywhere: managed identity + Entra auth.
+Bootstrap, costs (~0) and teardown: [`docs/azure-setup.md`](docs/azure-setup.md).

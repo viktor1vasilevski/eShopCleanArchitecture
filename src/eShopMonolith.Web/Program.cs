@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
+using Azure.Identity;
 using eShopMonolith.Application.Extensions;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
@@ -11,6 +12,15 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Key Vault only when KeyVault:Uri is set (in Azure, as an App Service setting). Locally it is absent, so User
+// Secrets keep working. Secret names use "--" for ":" (Seed--Admin--Password -> Seed:Admin:Password).
+var keyVaultUri = builder.Configuration["KeyVault:Uri"];
+if (!string.IsNullOrWhiteSpace(keyVaultUri))
+{
+    // DefaultAzureCredential: the managed identity in App Service (AZURE_CLIENT_ID picks it), `az login` locally.
+    builder.Configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
+}
 
 builder.Services
     .AddApplication()
@@ -70,11 +80,25 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     // Local only: create/upgrade the database and seed roles + admin from User Secrets.
-    // How other environments get their schema is decided in the Azure phase (Phase 8).
     await app.Services.MigrateAndSeedAsync(app.Lifetime.ApplicationStopping);
 }
 else
 {
+    if (app.Environment.IsProduction())
+    {
+        // Azure: the schema comes from the pipeline's migration bundle, never from startup. Seeding is idempotent,
+        // so it runs on every start (admin from Key Vault). A failure is logged instead of crashing the app, so
+        // /health and the logs stay reachable. ("Testing" skips this: the tests migrate and seed themselves.)
+        try
+        {
+            await app.Services.SeedIdentityAsync(app.Lifetime.ApplicationStopping);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogCritical(ex, "Identity seeding failed. Have the migrations been applied?");
+        }
+    }
+
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }

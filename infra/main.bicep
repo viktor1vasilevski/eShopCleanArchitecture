@@ -1,0 +1,381 @@
+// eShopMonolith – one environment in one resource group.
+// Deployed by azure-pipelines.yml with:
+//   az deployment group create -g rg-eshopmonolith -f infra/main.bicep -p infra/main.dev.bicepparam
+// Re-deploying is safe: Bicep is declarative, so unchanged resources are left as they are.
+// Compared with eShopAzure: no Service Bus, Functions app or Application Insights – the web app sends the
+// order e-mails itself from its outbox.
+
+targetScope = 'resourceGroup'
+
+@description('Short environment name, used in resource names and tags.')
+@allowed(['dev', 'test', 'prod'])
+param environmentName string
+
+@description('Azure region for all resources. Defaults to the resource group\'s region.')
+param location string = resourceGroup().location
+
+@description('Region for Azure SQL. Can differ from `location` when a region restricts new SQL servers (West Europe does).')
+param sqlLocation string = location
+
+@description('App Service plan SKU. F1 = free (60 CPU min/day, no Always On); B1 = ~$13/month.')
+@allowed(['F1', 'B1', 'B2', 'S1', 'P0v3'])
+param appServicePlanSku string = 'F1'
+
+@description('Display name of the Entra group that administers Azure SQL (the developer + the pipeline identity).')
+param sqlAdminGroupName string
+
+@description('Object ID of that Entra group.')
+param sqlAdminGroupObjectId string
+
+@description('Object ID of the developer: sets the Key Vault secret values (Key Vault Secrets Officer) and may browse the image blobs.')
+param developerUserObjectId string
+
+// ---------------------------------------------------------------------------------------------
+// Naming: some names must be globally unique (they become DNS names), so add a short stable
+// suffix derived from the resource group. Same RG + env => same names on every deployment.
+// ---------------------------------------------------------------------------------------------
+var suffix = take(uniqueString(resourceGroup().id, environmentName), 6)
+var names = {
+  identity: 'id-eshopmonolith-${environmentName}'
+  plan: 'plan-eshopmonolith-${environmentName}'
+  webApp: 'app-eshopmonolith-${environmentName}-${suffix}' // https://<name>.azurewebsites.net
+  // A SQL server can't move regions, so its suffix includes sqlLocation (another region => another name).
+  sqlServer: 'sql-eshopmonolith-${environmentName}-${take(uniqueString(resourceGroup().id, environmentName, sqlLocation), 6)}'
+  sqlDatabase: 'sqldb-eshopmonolith-${environmentName}'
+  keyVault: 'kv-eshopmono-${environmentName}-${suffix}' // max 24 chars
+  storage: 'steshopmono${environmentName}${suffix}' // 3-24 lowercase letters/digits
+  imagesContainer: 'product-images' // = BlobStorageOptions.ContainerName default
+  emailService: 'ecs-eshopmonolith-${environmentName}-${suffix}'
+  communicationService: 'acs-eshopmonolith-${environmentName}-${suffix}'
+}
+var tags = {
+  project: 'eShopMonolith'
+  environment: environmentName
+}
+var isFreeTier = contains(['F1', 'D1'], appServicePlanSku)
+
+// Built-in role definition IDs (the same in every tenant). The pipeline may assign ONLY these four
+// (ABAC condition on its "Role Based Access Control Administrator" assignment – docs/azure-setup.md).
+var roles = {
+  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6' // read secret values
+  keyVaultSecretsOfficer: 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7' // create/update/delete secrets
+  storageBlobDataContributor: 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' // read/write/delete blobs
+  // The only built-in role that allows sending e-mail with an Entra token. Broad (it also manages the resource),
+  // so it is assigned on the one Communication Services resource only.
+  communicationAndEmailServiceOwner: '09976791-48a7-449e-bb21-39d1a415f350'
+}
+
+// ---------------------------------------------------------------------------------------------
+// Managed identity (user-assigned): no password or secret exists. Its client ID is known here, so the
+// pipeline can create the SQL user without Microsoft Graph lookups, and it survives a re-created web app.
+// ---------------------------------------------------------------------------------------------
+resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: names.identity
+  location: location
+  tags: tags
+}
+
+// ---------------------------------------------------------------------------------------------
+// App Service plan (the compute) + the web app running on it.
+// ---------------------------------------------------------------------------------------------
+resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
+  name: names.plan
+  location: location
+  tags: tags
+  kind: 'linux'
+  sku: {
+    name: appServicePlanSku
+  }
+  properties: {
+    reserved: true // required for Linux plans
+  }
+}
+
+resource webApp 'Microsoft.Web/sites@2024-04-01' = {
+  name: names.webApp
+  location: location
+  tags: tags
+  kind: 'app,linux'
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${identity.id}': {}
+    }
+  }
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    keyVaultReferenceIdentity: identity.id
+    siteConfig: {
+      linuxFxVersion: 'DOTNETCORE|10.0'
+      alwaysOn: !isFreeTier // not available on F1 – the app sleeps when idle, so the outbox waits for the next request
+      minTlsVersion: '1.2'
+      ftpsState: 'Disabled'
+      http20Enabled: true
+      // Only non-secret values. The secrets live in Key Vault and are read by the app at startup.
+      appSettings: [
+        {
+          name: 'KeyVault__Uri' // "__" = ":" => KeyVault:Uri
+          value: keyVault.properties.vaultUri
+        }
+        {
+          name: 'AZURE_CLIENT_ID' // tells DefaultAzureCredential which managed identity to use
+          value: identity.properties.clientId
+        }
+        {
+          name: 'BlobStorage__ServiceUri' // no key: the app signs in with its managed identity
+          value: storage.properties.primaryEndpoints.blob
+        }
+        {
+          name: 'BlobStorage__ContainerName'
+          value: names.imagesContainer
+        }
+        {
+          name: 'Email__Endpoint' // set => real e-mails through Azure Communication Services (managed identity)
+          value: 'https://${communicationService.properties.hostName}'
+        }
+        {
+          name: 'Email__SenderAddress'
+          value: 'DoNotReply@${emailDomain.properties.mailFromSenderDomain}'
+        }
+      ]
+      connectionStrings: [
+        {
+          // = ConnectionStrings:eShopMonolith. No password: the app signs in with its managed identity.
+          name: 'eShopMonolith'
+          type: 'SQLAzure'
+          connectionString: 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${names.sqlDatabase};Authentication=Active Directory Default;User Id=${identity.properties.clientId};Encrypt=True;Connect Timeout=60'
+        }
+      ]
+    }
+  }
+}
+
+// No username/password (basic auth) publishing; deployments use Entra tokens.
+resource webAppFtp 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-04-01' = {
+  parent: webApp
+  name: 'ftp'
+  properties: {
+    allow: false
+  }
+}
+
+resource webAppScm 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-04-01' = {
+  parent: webApp
+  name: 'scm'
+  properties: {
+    allow: false
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Azure SQL: the logical server costs nothing; the database uses the free serverless offer.
+// Entra-only: SQL logins with passwords are disabled entirely.
+// ---------------------------------------------------------------------------------------------
+resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
+  name: names.sqlServer
+  location: sqlLocation
+  tags: tags
+  properties: {
+    minimalTlsVersion: '1.2'
+    publicNetworkAccess: 'Enabled' // still protected by the firewall + Entra-only auth
+    administrators: {
+      administratorType: 'ActiveDirectory'
+      principalType: 'Group'
+      login: sqlAdminGroupName
+      sid: sqlAdminGroupObjectId
+      tenantId: tenant().tenantId
+      azureADOnlyAuthentication: true
+    }
+  }
+}
+
+// 0.0.0.0 - 0.0.0.0 = "Allow Azure services": App Service and Microsoft-hosted pipeline agents may reach the
+// endpoint (they must still authenticate). Nothing from the public internet.
+resource sqlAllowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
+  parent: sqlServer
+  name: 'AllowAllWindowsAzureIps'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
+resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
+  parent: sqlServer
+  name: names.sqlDatabase
+  location: sqlLocation
+  tags: tags
+  sku: {
+    name: 'GP_S_Gen5' // General Purpose, Serverless
+    tier: 'GeneralPurpose'
+    family: 'Gen5'
+    capacity: 2
+  }
+  properties: {
+    useFreeLimit: true // free offer: 100,000 vCore-seconds + 32 GB per month
+    freeLimitExhaustionBehavior: 'AutoPause' // pause instead of billing when the free amount is used up
+    autoPauseDelay: 60 // minutes idle before pausing
+    minCapacity: json('0.5')
+    maxSizeBytes: 34359738368 // 32 GB
+    requestedBackupStorageRedundancy: 'Local'
+    zoneRedundant: false
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Key Vault (RBAC model). Holds Seed--Admin--Email and Seed--Admin--Password, set by the developer.
+// ---------------------------------------------------------------------------------------------
+resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: names.keyVault
+  location: location
+  tags: tags
+  properties: {
+    tenantId: tenant().tenantId
+    sku: {
+      family: 'A'
+      name: 'standard'
+    }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 7
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+// The app may READ secrets (nothing else).
+resource kvSecretsUserForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: keyVault
+  name: guid(keyVault.id, identity.id, roles.keyVaultSecretsUser)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// The developer may SET secret values (the pipeline never sees them).
+resource kvSecretsOfficerForDeveloper 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: keyVault
+  name: guid(keyVault.id, developerUserObjectId, roles.keyVaultSecretsOfficer)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsOfficer)
+    principalId: developerUserObjectId
+    principalType: 'User'
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Storage for product images. Private, no account keys at all: every request carries an Entra token.
+// Browsers get the images through the app (/images/products/...), not from storage directly.
+// ---------------------------------------------------------------------------------------------
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: names.storage
+  location: location
+  tags: tags
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    accessTier: 'Hot'
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    defaultToOAuthAuthentication: true
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+}
+
+resource imagesContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: names.imagesContainer
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+// The app may read, write and delete blobs in the images container only.
+resource blobContributorForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: imagesContainer
+  name: guid(imagesContainer.id, identity.id, roles.storageBlobDataContributor)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataContributor)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// The developer may browse the images in the portal (without keys even the owner needs a data role).
+resource blobContributorForDeveloper 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: storage
+  name: guid(storage.id, developerUserObjectId, roles.storageBlobDataContributor)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataContributor)
+    principalId: developerUserObjectId
+    principalType: 'User'
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// E-mail: Communication Services sends, the Email Communication Service owns the sender domain.
+// Azure-managed domain (<guid>.azurecomm.net): no DNS setup, low limits, may land in spam. Data stays in Europe.
+// ---------------------------------------------------------------------------------------------
+resource emailService 'Microsoft.Communication/emailServices@2023-04-01' = {
+  name: names.emailService
+  location: 'global'
+  tags: tags
+  properties: {
+    dataLocation: 'Europe'
+  }
+}
+
+resource emailDomain 'Microsoft.Communication/emailServices/domains@2023-04-01' = {
+  parent: emailService
+  name: 'AzureManagedDomain'
+  location: 'global'
+  tags: tags
+  properties: {
+    domainManagement: 'AzureManaged'
+    userEngagementTracking: 'Disabled'
+  }
+}
+
+resource communicationService 'Microsoft.Communication/communicationServices@2023-04-01' = {
+  name: names.communicationService
+  location: 'global'
+  tags: tags
+  properties: {
+    dataLocation: 'Europe'
+    linkedDomains: [
+      emailDomain.id
+    ]
+  }
+}
+
+// The app may send e-mail through this one Communication Services resource.
+resource emailSenderForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: communicationService
+  name: guid(communicationService.id, identity.id, roles.communicationAndEmailServiceOwner)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.communicationAndEmailServiceOwner)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Read by the pipeline's later steps (migrations, SQL user, app deploy).
+output webAppName string = webApp.name
+output webAppHostName string = webApp.properties.defaultHostName
+output sqlServerFqdn string = sqlServer.properties.fullyQualifiedDomainName
+output sqlDatabaseName string = sqlDatabase.name
+output identityName string = identity.name
+output identityClientId string = identity.properties.clientId
+output keyVaultName string = keyVault.name
+output storageAccountName string = storage.name

@@ -1,0 +1,103 @@
+# Azure setup (dev environment)
+
+Everything in Azure is created by `infra/main.bicep` through the pipeline (`azure-pipelines.yml`, stage `Deploy_Dev`).
+Only the one-time bootstrap below is done by hand, because the pipeline's own permissions come from it.
+Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
+
+## What gets created and what it costs
+| Resource | Name (dev) | Cost |
+|---|---|---|
+| Resource group | `rg-eshopmonolith` (West Europe) | free |
+| User-assigned managed identity | `id-eshopmonolith-dev` | free |
+| App Service plan **F1** (Linux) + web app | `plan-eshopmonolith-dev`, `app-eshopmonolith-dev-<suffix>` | free (60 CPU min/day, no Always On) |
+| Azure SQL server + serverless database (**free offer**) | `sql-eshopmonolith-dev-<suffix>` (Germany West Central), `sqldb-eshopmonolith-dev` | free (100k vCore-s + 32 GB/month, auto-pause at the limit) |
+| Key Vault (Standard, RBAC) | `kv-eshopmono-dev-<suffix>` | cents |
+| Storage account (Standard LRS) + container `product-images` | `steshopmonodev<suffix>` | cents |
+| Email Communication Service + Azure-managed domain + Communication Services | `ecs-…`, `acs-eshopmonolith-dev-<suffix>` | ~0.00025 USD per e-mail |
+
+Expected total: **0 to a few cents per month**. No Service Bus, Functions or Application Insights (eShopAzure has them).
+
+**F1 note**: the app sleeps after ~20 idle minutes. The outbox sender runs inside the app, so e-mails of an order wait
+until the app is awake again – nothing is lost (Phase 7).
+
+## No keys or passwords anywhere
+- The web app uses its **managed identity** for SQL (`Authentication=Active Directory Default`), Blob Storage, Key Vault
+  and Communication Services. SQL is Entra-only; the storage account has shared keys disabled.
+- The pipeline uses **workload identity federation** (no client secret).
+- The only secrets – the first admin's e-mail and password – are set by you in Key Vault and never leave it.
+
+## One-time bootstrap (done 2026-11-09)
+Run in your own PowerShell window, signed in with `az login` to *Subscription 2*.
+
+1. Resource group:
+   ```powershell
+   az group create -n rg-eshopmonolith -l westeurope
+   ```
+2. Entra group for the SQL admins, with you as a member:
+   ```powershell
+   $me = az ad signed-in-user show --query id -o tsv
+   az ad group create --display-name sg-eshopmonolith-sql-admins --mail-nickname sg-eshopmonolith-sql-admins
+   az ad group member add --group sg-eshopmonolith-sql-admins --member-id $me
+   ```
+3. Azure DevOps → project `E` → *Project settings* → *Service connections* → *New* → *Azure Resource Manager* →
+   *Workload identity federation (automatic)* → scope *Resource group* `rg-eshopmonolith`, name **`sc-eshopmonolith-dev`**.
+   This gives its service principal *Contributor* on the resource group.
+4. The service principal (object id `00d663ad-…`) needs two more things:
+   ```powershell
+   $sp = "00d663ad-4379-4243-b975-caac54e9ef24"
+   # (a) SQL admin: runs the migrations and creates the app's database user.
+   az ad group member add --group sg-eshopmonolith-sql-admins --member-id $sp
+   ```
+   (b) *Role Based Access Control Administrator* on the resource group, **limited by a condition** to the four roles
+   Bicep assigns. `az role assignment create --condition` fails in Windows PowerShell 5.1 (quoting), so the
+   assignment is created with `az rest` and a JSON body file:
+   ```powershell
+   $sub = "a8990ab2-16a8-4016-a646-453a78defa60"
+   $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
+   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350}"
+   $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles))"
+   @{ properties = @{
+        roleDefinitionId = "/subscriptions/$sub/providers/Microsoft.Authorization/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"
+        principalId = $sp; principalType = "ServicePrincipal"
+        condition = $condition; conditionVersion = "2.0" } } | ConvertTo-Json -Depth 5 | Out-File body.json -Encoding ascii
+   az rest --method put --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments/$([guid]::NewGuid())?api-version=2022-04-01" --body "@body.json"
+   Remove-Item body.json
+   ```
+   The four roles: Key Vault Secrets User (app reads secrets), Key Vault Secrets Officer (you set them), Storage Blob
+   Data Contributor (app + you), Communication and Email Service Owner (app sends e-mail).
+
+`Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
+`az provider register --namespace Microsoft.Communication`.
+
+## Preview a change before pushing
+```powershell
+az deployment group what-if -g rg-eshopmonolith -f infra/main.bicep -p infra/main.dev.bicepparam
+```
+
+## After the first green deployment: the admin account
+The app seeds the roles on every start, and the admin only when `Seed:Admin:Email` and `Seed:Admin:Password` exist.
+Set them in Key Vault (you have *Key Vault Secrets Officer*), then restart the app:
+```powershell
+$kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
+$app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
+az keyvault secret set --vault-name $kv --name Seed--Admin--Email --value "<your admin e-mail>"
+$pw = Read-Host "Admin password" -AsSecureString
+az keyvault secret set --vault-name $kv --name Seed--Admin--Password --value ([System.Net.NetworkCredential]::new('', $pw).Password)
+az webapp restart -g rg-eshopmonolith -n $app
+```
+(`Read-Host -AsSecureString` keeps the password out of the console history.) The password must meet the Identity
+policy (8+ characters, upper, lower, digit, symbol). After the admin exists, the secrets are no longer needed for
+login – changing the password happens in the app.
+
+## Check it
+- `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage.
+- Log in as admin, upload a product image, place an order → an e-mail from `DoNotReply@<guid>.azurecomm.net`
+  (check the spam folder).
+- Logs: `az webapp log tail -g rg-eshopmonolith -n <app>` (after `az webapp log config --application-logging filesystem`).
+
+## Delete the environment
+```powershell
+az group delete -n rg-eshopmonolith --yes
+az keyvault purge -n <kv-name> -l westeurope   # optional: soft-deleted vaults keep the name for 7 days
+```
+The Entra group `sg-eshopmonolith-sql-admins` and the service connection stay; delete them by hand if no longer needed.
