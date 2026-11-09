@@ -1,13 +1,87 @@
+@model eShopMonolith.Web.Models.Catalog.CatalogIndexViewModel
 @{
-    ViewData["Title"] = "Shop";
+    ViewData["Title"] = Model.SelectedCategory?.Name ?? "Shop";
 }
 
 <section class="shop-hero">
-    <h1>All products</h1>
-    <p>Browse the catalog and find what you need.</p>
+    <h1>@(Model.SelectedCategory?.Name ?? "All products")</h1>
+    <p>@(Model.SelectedCategory?.Description ?? "Browse the catalog and find what you need.")</p>
 </section>
 
-<div class="shop-card shop-empty">
-    <div class="shop-empty-title">The shop is being stocked</div>
-    <p class="mb-0">Products will appear here soon.</p>
-</div>
+<form method="get" asp-controller="Home" asp-action="Index" class="shop-search" role="search">
+    @if (Model.CategoryId is not null)
+    {
+        <input type="hidden" name="categoryId" value="@Model.CategoryId" />
+    }
+    <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search products" aria-label="Search products" />
+    <button type="submit" class="btn btn-primary px-4">Search</button>
+</form>
+
+@if (Model.Categories.Count > 0)
+{
+    <nav class="shop-chips" aria-label="Categories">
+        <a class="shop-chip @(Model.CategoryId is null ? "active" : null)"
+           aria-current="@(Model.CategoryId is null ? "page" : null)"
+           asp-controller="Home" asp-action="Index" asp-route-search="@Model.Search">All</a>
+        @foreach (var category in Model.Categories)
+        {
+            var isSelected = category.Id == Model.CategoryId;
+            <a class="shop-chip @(isSelected ? "active" : null)" aria-current="@(isSelected ? "page" : null)"
+               asp-controller="Home" asp-action="Index" asp-route-categoryId="@category.Id" asp-route-search="@Model.Search">
+                @category.Name
+                <span class="shop-chip-count">@category.ProductCount</span>
+            </a>
+        }
+    </nav>
+}
+
+@if (Model.Products.Items.Count == 0)
+{
+    <div class="shop-card shop-empty">
+        @if (Model.HasFilters)
+        {
+            <div class="shop-empty-title">Nothing found</div>
+            <p class="mb-3">No products match your search. Try another word or category.</p>
+            <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary">Show all products</a>
+        }
+        else
+        {
+            <div class="shop-empty-title">The shop is being stocked</div>
+            <p class="mb-0">Products will appear here soon.</p>
+        }
+    </div>
+}
+else
+{
+    <div class="row g-3 g-lg-4 row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4">
+        @foreach (var product in Model.Products.Items)
+        {
+            <div class="col">
+                <a class="shop-product" asp-controller="Products" asp-action="Details" asp-route-id="@product.Id">
+                    <partial name="_ProductImage" model="new ProductImageViewModel(product.Name)" />
+                    <div class="shop-product-body">
+                        <div class="shop-product-category">@product.CategoryName</div>
+                        <div class="shop-product-name">@product.Name</div>
+                        @if (product.Description is not null)
+                        {
+                            <div class="shop-product-description">@product.Description</div>
+                        }
+                        <div class="shop-product-footer">
+                            <span class="shop-price">@product.Price.ToString("N2")</span>
+                            @if (product.IsInStock)
+                            {
+                                <span class="shop-stock shop-stock-in">In stock</span>
+                            }
+                            else
+                            {
+                                <span class="shop-stock shop-stock-out">Out of stock</span>
+                            }
+                        </div>
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+
+    <partial name="_Pager" model="Model.Pager" />
+}

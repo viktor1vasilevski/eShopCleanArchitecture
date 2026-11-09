@@ -1,0 +1,22 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Categories.CategoryFormViewModel
+@{
+    ViewData["Title"] = "New category";
+}
+
+<partial name="_BackLink" model="@("All categories")" />
+
+<div class="row">
+    <div class="col-12 col-lg-8 col-xl-6">
+        <form asp-action="Create" method="post" class="admin-card">
+            <partial name="_CategoryForm" model="Model" />
+            <div class="admin-form-actions">
+                <button type="submit" class="btn btn-primary px-4">Create category</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

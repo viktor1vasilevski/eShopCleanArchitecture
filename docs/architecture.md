@@ -53,8 +53,10 @@ IUnitOfWork             ◄────────── AppDbContext
   A projection can follow navigations (`p => p.Category.Name`) without `Include`, is not tracked and fetches only
   the columns it needs. Default order is by `Id` (creation order); paging always has a stable order.
 - **Specific repository** only when an entity must be loaded **with** its children for a change
-  (`Include`/`ThenInclude`, e.g. an order with its lines) or needs a special query (e.g. a conditional stock update).
-  Expected for `Order`, `Basket`, `Product`. The `Include` stays in Infrastructure.
+  (`Include`/`ThenInclude`, e.g. an order with its lines) or needs EF Core directly. The first one is
+  `IProductRepository : IRepository<Product>` (Phase 2): it reads and sets the shadow `RowVersion` for optimistic
+  concurrency. Expected later for `Order` and `Basket`. The `Include` stays in Infrastructure.
+- `CountAsync` for counters (dashboard) without loading rows.
 - Filters and orderings are LINQ expressions (`System.Linq`), not EF Core – Application stays free of EF Core.
 
 ## 4. Domain model
@@ -64,8 +66,19 @@ IUnitOfWork             ◄────────── AppDbContext
   exposed read-only).
 - **Base class** `Primitives/Entity`: `Id` (`Guid.CreateVersion7()` – time-ordered, good for the clustered index,
   known before saving), `CreatedAtUtc`, `UpdatedAtUtc`. The timestamps have private setters and are filled by
-  `AuditInterceptor` using `TimeProvider`. All times are **UTC** (`UtcDateTimeConverter` on every `DateTime`).
-- Broken rules throw `DomainException(code, message)`.
+  `AuditInterceptor` using `TimeProvider` – also when only an owned value object was replaced (the owner itself
+  stays "Unchanged" for EF Core in that case). All times are **UTC** (`UtcDateTimeConverter` on every `DateTime`).
+- **Optimistic concurrency**: a shadow `RowVersion` on `Product`, round-tripped as base64 in a hidden form field.
+  Categories: last write wins.
+- **Value objects** (`ValueObject` base, equality by components): `CategoryName`, `ProductName`, `UnitPrice`,
+  `StockQuantity`. Validation lives in their `Create`; a change replaces the whole value.
+  Stored as EF **owned types** (`OwnsOne`) → plain columns of the owner's table (`Products.Name`, `Products.Price`).
+  Queries use `.Value` (`p.Name.Value.Contains(search)`). Value converters were rejected: EF Core cannot translate
+  `Contains`/`OrderBy` on `.Value` through a converter. Never share one value object instance between two entities.
+- **Navigations**: `Product.Category` + `CategoryId` (FK, `Restrict`). `Category.Products` is read-only and only for
+  queries (`c.Products.Count`); a product changes category through `Product.MoveToCategory(category)`.
+- Broken rules throw `DomainException(code, message)`; codes are constants in `DomainErrorCodes`.
+  `DomainResult.Try` turns one into a failed `Result` at the application boundary.
 - Enums never use `0` as a meaningful value.
 
 ## 5. Application layer
@@ -95,8 +108,8 @@ IUnitOfWork             ◄────────── AppDbContext
 ## 8. Folder conventions
 
 ```
-Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/
-Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Extensions/
+Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/  Helpers/
+Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Helpers/  Extensions/
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
                 Converters/  Options/  Seed/  Extensions/
 Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/

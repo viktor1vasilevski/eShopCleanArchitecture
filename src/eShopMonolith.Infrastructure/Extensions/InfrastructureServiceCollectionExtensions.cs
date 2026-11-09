@@ -35,6 +35,8 @@ public static class InfrastructureServiceCollectionExtensions
         // The context is the unit of work: same scoped instance, so every repository saves together.
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
+        // Specific repositories only where the generic one is not enough (decision 1 in docs/OVERVIEW.md).
+        services.AddScoped<IProductRepository, ProductRepository>();
 
         services
             .AddIdentity<AppUser, IdentityRole>(options =>

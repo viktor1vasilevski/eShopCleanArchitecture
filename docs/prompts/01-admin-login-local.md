@@ -90,6 +90,8 @@ Customer registration (Phase 4), catalog (Phase 2), anything in Azure (Phase 8).
 | No register link / customer pages; admin menu only Dashboard + View shop | Links to pages that do not exist yet would 404; the menu grows with the phases. |
 
 ### Not done yet (owner)
-- Visual check in the browser (`dotnet run` with your User Secrets).
-- Create the Azure DevOps repo, `git init`, first push; then create the pipeline from `azure-pipelines.yml`.
+- ~~Visual check in the browser~~ – done 2026-11-09: database, tables, roles and admin created on `dotnet run`; login works.
+- ~~Create the Azure DevOps repo, first push, pipeline~~ – done 2026-11-09: first pipeline run (#269) green in ~1.5 min.
+
+**Phase 1 is done.**
 - Tests of `Repository<T>` and `AuditInterceptor` come in Phase 2 with `Category` (as decided).

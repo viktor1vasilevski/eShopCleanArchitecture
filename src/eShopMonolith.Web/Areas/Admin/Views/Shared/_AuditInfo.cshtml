@@ -1,0 +1,17 @@
+@model eShopMonolith.Web.Areas.Admin.Models.AuditInfoViewModel
+@* Times are stored in UTC and shown in UTC, so every admin sees the same value. *@
+<dl class="admin-meta mb-0">
+    <dt>Created</dt>
+    <dd>@Model.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+    <dt>Last changed</dt>
+    <dd class="mb-0">
+        @if (Model.UpdatedAtUtc is { } updatedAt)
+        {
+            @updatedAt.ToString("yyyy-MM-dd HH:mm")<text> UTC</text>
+        }
+        else
+        {
+            <text>Never</text>
+        }
+    </dd>
+</dl>

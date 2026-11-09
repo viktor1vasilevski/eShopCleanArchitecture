@@ -38,7 +38,7 @@
                     data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Close menu"></button>
         </div>
 
-        @* The menu grows with the phases: Catalog (2), Reviews (4), Sales (5), Discounts (6). *@
+        @* The menu grows with the phases: Reviews (4), Sales (5), Discounts (6). *@
         <nav class="admin-nav" aria-label="Admin navigation">
             <div class="admin-nav-section">Overview</div>
             <a class="admin-nav-link @NavState("Dashboard")" aria-current="@AriaCurrent("Dashboard")"
@@ -50,7 +50,30 @@
                 Dashboard
             </a>
 
+            <div class="admin-nav-section">Catalog</div>
+            <a class="admin-nav-link @NavState("Categories")" aria-current="@AriaCurrent("Categories")"
+               asp-area="Admin" asp-controller="Categories" asp-action="Index">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                </svg>
+                Categories
+            </a>
+            <a class="admin-nav-link @NavState("Products")" aria-current="@AriaCurrent("Products")"
+               asp-area="Admin" asp-controller="Products" asp-action="Index">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 8l-9-5-9 5 9 5 9-5z" /><path d="M3 8v8l9 5 9-5V8" /><path d="M12 13v8" />
+                </svg>
+                Products
+            </a>
+
             <div class="admin-nav-section">Account</div>
+            <a class="admin-nav-link @NavState("Account", "ChangePassword")" aria-current="@AriaCurrent("Account", "ChangePassword")"
+               asp-area="Admin" asp-controller="Account" asp-action="ChangePassword">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="15" r="4" /><path d="M10.8 12.2L20 3" /><path d="M16 7l3 3" /><path d="M18 5l2 2" />
+                </svg>
+                Change password
+            </a>
             <a class="admin-nav-link" asp-area="" asp-controller="Home" asp-action="Index">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v11H3z" /><path d="M9 20v-6h6v6" />

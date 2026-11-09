@@ -1,0 +1,37 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Products.ProductFormViewModel
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<div class="mb-3">
+    <label asp-for="Name" class="form-label"></label>
+    <input asp-for="Name" class="form-control" autofocus />
+    <span asp-validation-for="Name" class="text-danger small"></span>
+</div>
+
+<div class="mb-3">
+    <label asp-for="CategoryId" class="form-label"></label>
+    <select asp-for="CategoryId" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))" class="form-select">
+        <option value="">Choose a category…</option>
+    </select>
+    <span asp-validation-for="CategoryId" class="text-danger small"></span>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-12 col-sm-6">
+        <label asp-for="Price" class="form-label"></label>
+        @* type="text" + inputmode: a number input would format the value with the browser's locale. *@
+        <input asp-for="Price" type="text" inputmode="decimal" class="form-control" placeholder="0.00" />
+        <span asp-validation-for="Price" class="text-danger small"></span>
+    </div>
+    <div class="col-12 col-sm-6">
+        <label asp-for="Stock" class="form-label"></label>
+        <input asp-for="Stock" type="number" min="0" step="1" inputmode="numeric" class="form-control" />
+        <span asp-validation-for="Stock" class="text-danger small"></span>
+    </div>
+</div>
+
+<div class="mb-0">
+    <label asp-for="Description" class="form-label"></label>
+    <textarea asp-for="Description" class="form-control" rows="6"></textarea>
+    <div class="form-text">Optional. Shown on the product page.</div>
+    <span asp-validation-for="Description" class="text-danger small"></span>
+</div>

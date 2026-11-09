@@ -17,6 +17,9 @@ internal sealed class AccountService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager) : IAccountService
 {
+    // Identity's error code for a wrong current password in ChangePasswordAsync.
+    private const string PasswordMismatchCode = nameof(IdentityErrorDescriber.PasswordMismatch);
+
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -43,5 +46,27 @@ internal sealed class AccountService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         return signInManager.SignOutAsync();
+    }
+
+    public async Task<Result> ChangePasswordAsync(string userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null)
+            return Result.Failure(AccountErrors.UserNotFound);
+
+        var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            return result.Errors.Any(e => e.Code == PasswordMismatchCode)
+                ? Result.Failure(AccountErrors.IncorrectCurrentPassword)
+                : Result.Failure(AccountErrors.PasswordRejected(result.Errors.Select(e => e.Description)));
+        }
+
+        // ChangePasswordAsync rotates the security stamp, which invalidates every existing cookie.
+        // Re-issue the cookie for this session so the user is not logged out of the current browser.
+        await signInManager.RefreshSignInAsync(user);
+        return Result.Success();
     }
 }

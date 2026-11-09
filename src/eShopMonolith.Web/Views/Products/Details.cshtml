@@ -1,0 +1,45 @@
+@model eShopMonolith.Application.Responses.Catalog.CatalogProductDetailsResponse
+@{
+    ViewData["Title"] = Model.Name;
+}
+
+<nav class="shop-breadcrumb" aria-label="Breadcrumb">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Shop</a></li>
+        <li class="breadcrumb-item">
+            <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@Model.CategoryId">@Model.CategoryName</a>
+        </li>
+        <li class="breadcrumb-item active text-truncate" aria-current="page">@Model.Name</li>
+    </ol>
+</nav>
+
+<div class="row g-4 g-lg-5">
+    <div class="col-12 col-md-6">
+        <partial name="_ProductImage" model='new ProductImageViewModel(Model.Name, "shop-detail-image")' />
+    </div>
+    <div class="col-12 col-md-6">
+        <div class="shop-product-category">@Model.CategoryName</div>
+        <h1 class="shop-detail-title">@Model.Name</h1>
+
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-3 mb-3">
+            <span class="shop-detail-price">@Model.Price.ToString("N2")</span>
+            @if (Model.IsInStock)
+            {
+                <span class="shop-stock shop-stock-in">In stock (@Model.Stock)</span>
+            }
+            else
+            {
+                <span class="shop-stock shop-stock-out">Out of stock</span>
+            }
+        </div>
+
+        @if (Model.Description is not null)
+        {
+            <div class="shop-detail-description mb-4">@Model.Description</div>
+        }
+
+        <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@Model.CategoryId" class="btn btn-outline-secondary">
+            More in @Model.CategoryName
+        </a>
+    </div>
+</div>

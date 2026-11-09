@@ -1,0 +1,34 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Products.ProductFormViewModel
+@{
+    ViewData["Title"] = "New product";
+}
+
+<partial name="_BackLink" model="@("All products")" />
+
+<div class="row">
+    <div class="col-12 col-lg-8 col-xl-7">
+        @if (Model.Categories.Count == 0)
+        {
+            <div class="admin-card admin-empty">
+                <div class="admin-empty-title">Create a category first</div>
+                <p class="mb-3">Every product belongs to a category.</p>
+                <a asp-controller="Categories" asp-action="Create" class="btn btn-primary">+ New category</a>
+            </div>
+        }
+        else
+        {
+            <form asp-action="Create" method="post" class="admin-card">
+                <partial name="_ProductForm" model="Model" />
+                <p class="form-text mt-3 mb-0">New products are visible in the shop right away. You can hide them later.</p>
+                <div class="admin-form-actions">
+                    <button type="submit" class="btn btn-primary px-4">Create product</button>
+                    <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </form>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

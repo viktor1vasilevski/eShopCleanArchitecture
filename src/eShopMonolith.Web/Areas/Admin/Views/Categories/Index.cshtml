@@ -1,0 +1,72 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Categories.CategoryIndexViewModel
+@{
+    ViewData["Title"] = "Categories";
+}
+
+<div class="admin-toolbar">
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search categories" aria-label="Search categories" />
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+        @if (Model.Search is not null)
+        {
+            <a asp-action="Index" class="btn btn-link">Clear</a>
+        }
+    </form>
+    <a asp-action="Create" class="btn btn-primary">+ New category</a>
+</div>
+
+<div class="admin-card admin-table-card">
+    @if (Model.Categories.Items.Count == 0)
+    {
+        <div class="admin-empty">
+            @if (Model.Search is null)
+            {
+                <div class="admin-empty-title">No categories yet</div>
+                <p class="mb-3">Products are grouped into categories. Create the first one.</p>
+                <a asp-action="Create" class="btn btn-primary">+ New category</a>
+            }
+            else
+            {
+                <div class="admin-empty-title">No matches</div>
+                <p class="mb-0">No category matches "@Model.Search".</p>
+            }
+        </div>
+    }
+    else
+    {
+        <table class="table admin-table admin-table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col" class="text-end">Products</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var category in Model.Categories.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="admin-row-title" asp-action="Edit" asp-route-id="@category.Id">@category.Name</a>
+                            @if (category.Description is not null)
+                            {
+                                <div class="admin-row-subtitle">@category.Description</div>
+                            }
+                        </td>
+                        <td class="text-md-end" data-label="Products">
+                            <a asp-controller="Products" asp-action="Index" asp-route-categoryId="@category.Id">@category.ProductCount</a>
+                        </td>
+                        <td>
+                            <div class="admin-actions">
+                                <a asp-action="Edit" asp-route-id="@category.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                <a asp-action="Delete" asp-route-id="@category.Id" class="btn btn-sm btn-outline-danger">Delete</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<partial name="_Pager" model="Model.Pager" />

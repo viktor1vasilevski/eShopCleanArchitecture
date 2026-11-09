@@ -50,6 +50,9 @@ internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
     public Task<bool> ExistsAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default) =>
         Set.AnyAsync(predicate, cancellationToken);
 
+    public Task<int> CountAsync(Expression<Func<T, bool>>? filter = null, CancellationToken cancellationToken = default) =>
+        filter is null ? Set.CountAsync(cancellationToken) : Set.CountAsync(filter, cancellationToken);
+
     public void Add(T entity) => Set.Add(entity);
 
     public void Remove(T entity) => Set.Remove(entity);

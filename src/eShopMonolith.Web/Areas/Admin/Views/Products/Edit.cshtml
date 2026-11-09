@@ -1,0 +1,53 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Products.ProductFormViewModel
+@{
+    ViewData["Title"] = "Edit product";
+    var id = ViewContext.RouteData.Values["id"];
+}
+
+<partial name="_BackLink" model="@("All products")" />
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8 col-xl-7">
+        <form asp-action="Edit" asp-route-id="@id" method="post" class="admin-card">
+            <input type="hidden" asp-for="ConcurrencyToken" />
+            <partial name="_ProductForm" model="Model" />
+            <div class="admin-form-actions">
+                <button type="submit" class="btn btn-primary px-4">Save</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                <a asp-action="Edit" asp-route-id="@id" class="btn btn-link ms-sm-auto">Reload</a>
+            </div>
+        </form>
+    </div>
+    <div class="col-12 col-lg-4 col-xl-3">
+        <div class="admin-card mb-4">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <span class="admin-card-title mb-0">Visibility</span>
+                @if (Model.IsActive)
+                {
+                    <span class="admin-badge admin-badge-success">Visible</span>
+                }
+                else
+                {
+                    <span class="admin-badge admin-badge-muted">Hidden</span>
+                }
+            </div>
+            <p class="admin-card-text mb-3">
+                @(Model.IsActive ? "Customers can see and find this product." : "Customers cannot see this product.")
+            </p>
+            <form method="post" asp-action="@(Model.IsActive ? "Deactivate" : "Activate")" asp-route-id="@id">
+                <input type="hidden" name="returnUrl" value="@Url.Action("Edit", new { id })" />
+                <button type="submit" class="btn btn-outline-secondary w-100">@(Model.IsActive ? "Hide from shop" : "Show in shop")</button>
+            </form>
+        </div>
+        @if (Model.Audit is not null)
+        {
+            <div class="admin-card">
+                <partial name="_AuditInfo" model="Model.Audit" />
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -47,6 +47,8 @@ factory and one database and run **one after another**. Consequences:
 | `factory.CreateClientWithoutRedirects()` | anonymous `HttpClient` that does not follow redirects |
 | `factory.CreateAdminClientAsync()` | `HttpClient` logged in as the seeded admin, no auto-redirects |
 | `factory.WithServiceAsync<TService, TResult>(...)` | use a service in its own DI scope, like a separate request |
+| `factory.CreateCategoryAsync()` / `CreateProductAsync(categoryId, ...)` | catalog data through the real services (`CatalogTestData`) |
+| `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
 | `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
 | `client.LoginAsync(email, password)` | posts the login form |
 
@@ -55,6 +57,10 @@ factory and one database and run **one after another**. Consequences:
   anti-forgery, form validation messages, redirects, what a page shows.
 - Call **services directly** for setup and for flows that do not need a page.
 - Razor HTML-encodes text. Use `WebUtility.HtmlDecode` before searching page content with special characters.
+- A page with a search box repeats the search text. To check that a product is *not* listed, look for its card
+  (`shop-product-name">{name}<`), not just the name.
+- Application tests use `FakeRepository<T>` (in-memory list; the services' expressions are compiled and run on it)
+  and `FakeUnitOfWork` (counts saves, can return a failure such as `CommonErrors.Duplicate`).
 
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.

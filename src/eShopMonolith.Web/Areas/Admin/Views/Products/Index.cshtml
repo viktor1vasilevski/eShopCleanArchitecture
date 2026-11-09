@@ -1,0 +1,122 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Products.ProductIndexViewModel
+@{
+    ViewData["Title"] = "Products";
+    // After show/hide, come back to the same filtered page.
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+
+<div class="admin-toolbar">
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search products" aria-label="Search products" />
+        <select name="categoryId" class="form-select" aria-label="Category">
+            <option value="">All categories</option>
+            @foreach (var category in Model.Categories)
+            {
+                <option value="@category.Id" selected="@(category.Id == Model.CategoryId)">@category.Name</option>
+            }
+        </select>
+        <select name="status" class="form-select" aria-label="Status">
+            <option value="">Any status</option>
+            <option value="@ProductsController.StatusActive" selected="@(Model.Status == ProductsController.StatusActive)">Visible</option>
+            <option value="@ProductsController.StatusInactive" selected="@(Model.Status == ProductsController.StatusInactive)">Hidden</option>
+        </select>
+        <button type="submit" class="btn btn-outline-secondary">Filter</button>
+        @if (Model.HasFilters)
+        {
+            <a asp-action="Index" class="btn btn-link">Clear</a>
+        }
+    </form>
+    @if (Model.Categories.Count > 0)
+    {
+        <a asp-action="Create" asp-route-categoryId="@Model.CategoryId" class="btn btn-primary">+ New product</a>
+    }
+</div>
+
+<div class="admin-card admin-table-card">
+    @if (Model.Categories.Count == 0)
+    {
+        <div class="admin-empty">
+            <div class="admin-empty-title">Create a category first</div>
+            <p class="mb-3">Every product belongs to a category.</p>
+            <a asp-controller="Categories" asp-action="Create" class="btn btn-primary">+ New category</a>
+        </div>
+    }
+    else if (Model.Products.Items.Count == 0)
+    {
+        <div class="admin-empty">
+            @if (Model.HasFilters)
+            {
+                <div class="admin-empty-title">No matches</div>
+                <p class="mb-0">No product matches the current filters.</p>
+            }
+            else
+            {
+                <div class="admin-empty-title">No products yet</div>
+                <p class="mb-3">Add the first product to the catalog.</p>
+                <a asp-action="Create" class="btn btn-primary">+ New product</a>
+            }
+        </div>
+    }
+    else
+    {
+        <table class="table admin-table admin-table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">Product</th>
+                    <th scope="col" class="text-end">Price</th>
+                    <th scope="col" class="text-end">Stock</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in Model.Products.Items)
+                {
+                    <tr>
+                        <td>
+                            <div class="admin-product-cell">
+                                <span class="admin-thumb admin-thumb-empty" aria-hidden="true">@product.Name[..1]</span>
+                                <div class="admin-product-cell-text">
+                                    <a class="admin-row-title" asp-action="Edit" asp-route-id="@product.Id">@product.Name</a>
+                                    <div class="admin-row-subtitle">@product.CategoryName</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-md-end admin-cell-inline" data-label="Price">@product.Price.ToString("N2")</td>
+                        <td class="text-md-end admin-cell-inline" data-label="Stock">
+                            @if (product.Stock == 0)
+                            {
+                                <span class="admin-badge admin-badge-warning">Out of stock</span>
+                            }
+                            else
+                            {
+                                @product.Stock
+                            }
+                        </td>
+                        <td class="admin-cell-inline">
+                            @if (product.IsActive)
+                            {
+                                <span class="admin-badge admin-badge-success">Visible</span>
+                            }
+                            else
+                            {
+                                <span class="admin-badge admin-badge-muted">Hidden</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="admin-actions">
+                                <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                <form method="post" asp-action="@(product.IsActive ? "Deactivate" : "Activate")" asp-route-id="@product.Id">
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">@(product.IsActive ? "Hide" : "Show")</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<partial name="_Pager" model="Model.Pager" />

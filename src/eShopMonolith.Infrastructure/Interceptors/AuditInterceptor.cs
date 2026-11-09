@@ -1,5 +1,6 @@
 using eShopMonolith.Domain.Primitives;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace eShopMonolith.Infrastructure.Interceptors;
@@ -36,7 +37,7 @@ internal sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesI
             {
                 entry.Property(e => e.CreatedAtUtc).CurrentValue = now;
             }
-            else if (entry.State == EntityState.Modified)
+            else if (entry.State == EntityState.Modified || HasChangedOwnedValue(entry))
             {
                 // Never let an update overwrite when the row was created.
                 entry.Property(e => e.CreatedAtUtc).IsModified = false;
@@ -44,4 +45,15 @@ internal sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesI
             }
         }
     }
+
+    /// <summary>
+    /// Value objects are owned types. Replacing one (<c>Category.Rename</c> sets a new <c>CategoryName</c>) marks only
+    /// the owned entry as changed; the owner stays Unchanged. It is still a change to the owner, so audit it.
+    /// (The older eShop project misses exactly this case.)
+    /// </summary>
+    private static bool HasChangedOwnedValue(EntityEntry entry) =>
+        entry.References.Any(reference =>
+            reference.TargetEntry is { } target
+            && target.Metadata.IsOwned()
+            && target.State is EntityState.Added or EntityState.Modified);
 }

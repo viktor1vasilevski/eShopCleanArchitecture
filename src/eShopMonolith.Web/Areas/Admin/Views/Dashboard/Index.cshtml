@@ -1,13 +1,64 @@
+@model eShopMonolith.Web.Areas.Admin.Models.DashboardViewModel
 @{
     ViewData["Title"] = "Dashboard";
+    var catalog = Model.Catalog;
 }
 
 <div class="admin-card admin-hero mb-4">
     <h2 class="h4 mb-1">Hello, @User.GetDisplayName()</h2>
-    <p class="admin-card-text mb-0">The catalog, orders and customers will show up here as the shop grows.</p>
+    <p class="admin-card-text mb-0">Here is a quick look at the shop.</p>
+</div>
+
+<div class="row g-3 g-lg-4 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Categories" asp-action="Index">
+            <div class="admin-card-text">Categories</div>
+            <div class="admin-stat-value">@catalog.CategoryCount</div>
+        </a>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Index">
+            <div class="admin-card-text">Products</div>
+            <div class="admin-stat-value">@catalog.ProductCount</div>
+        </a>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Index" asp-route-status="@ProductsController.StatusActive">
+            <div class="admin-card-text">Visible in shop</div>
+            <div class="admin-stat-value">@catalog.ActiveProductCount</div>
+        </a>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Index" asp-route-status="@ProductsController.StatusInactive">
+            <div class="admin-card-text">Hidden</div>
+            <div class="admin-stat-value">@catalog.HiddenProductCount</div>
+        </a>
+    </div>
 </div>
 
 <div class="row g-3 g-lg-4">
+    <div class="col-12 col-sm-6 col-xl-4">
+        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Create">
+            <span class="admin-card-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 8l-9-5-9 5 9 5 9-5z" /><path d="M3 8v8l9 5 9-5V8" /><path d="M12 13v8" />
+                </svg>
+            </span>
+            <div class="admin-card-title">Add a product</div>
+            <p class="admin-card-text">Name, price, stock and category.</p>
+        </a>
+    </div>
+    <div class="col-12 col-sm-6 col-xl-4">
+        <a class="admin-card admin-card-link" asp-controller="Categories" asp-action="Create">
+            <span class="admin-card-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                </svg>
+            </span>
+            <div class="admin-card-title">Add a category</div>
+            <p class="admin-card-text">Group products for easier browsing.</p>
+        </a>
+    </div>
     <div class="col-12 col-sm-6 col-xl-4">
         <a class="admin-card admin-card-link" asp-area="" asp-controller="Home" asp-action="Index">
             <span class="admin-card-icon" aria-hidden="true">

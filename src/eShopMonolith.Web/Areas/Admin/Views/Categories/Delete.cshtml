@@ -1,0 +1,34 @@
+@model eShopMonolith.Application.Responses.Category.CategoryResponse
+@{
+    ViewData["Title"] = "Delete category";
+}
+
+<partial name="_BackLink" model="@("All categories")" />
+
+<div class="row">
+    <div class="col-12 col-lg-8 col-xl-6">
+        <div class="admin-card">
+            @if (Model.ProductCount > 0)
+            {
+                <h2 class="admin-card-title">"@Model.Name" cannot be deleted</h2>
+                <p class="admin-card-text mb-4">
+                    It still has @Model.ProductCount product(s). Move them to another category first,
+                    or hide them from the shop instead.
+                </p>
+                <div class="admin-form-actions mt-0">
+                    <a asp-controller="Products" asp-action="Index" asp-route-categoryId="@Model.Id" class="btn btn-primary">View its products</a>
+                    <a asp-action="Index" class="btn btn-outline-secondary">Back</a>
+                </div>
+            }
+            else
+            {
+                <h2 class="admin-card-title">Delete "@Model.Name"?</h2>
+                <p class="admin-card-text mb-4">The category has no products. This cannot be undone.</p>
+                <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="admin-form-actions mt-0">
+                    <button type="submit" class="btn btn-danger px-4">Delete category</button>
+                    <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                </form>
+            }
+        </div>
+    </div>
+</div>

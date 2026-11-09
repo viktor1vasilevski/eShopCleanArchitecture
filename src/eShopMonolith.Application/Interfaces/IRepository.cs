@@ -41,6 +41,9 @@ public interface IRepository<T> where T : Entity
 
     Task<bool> ExistsAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default);
 
+    /// <summary>Counts the matching rows (all rows when <paramref name="filter"/> is <c>null</c>).</summary>
+    Task<int> CountAsync(Expression<Func<T, bool>>? filter = null, CancellationToken cancellationToken = default);
+
     /// <summary>Marks the entity for insert; it is written by <see cref="IUnitOfWork.SaveChangesAsync"/>.</summary>
     void Add(T entity);
 

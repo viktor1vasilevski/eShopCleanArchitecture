@@ -11,12 +11,12 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 
 | Project | Purpose |
 |---|---|
-| `src/eShopMonolith.Domain` | `Primitives/Entity` (id + audit timestamps), `Exceptions/DomainException` (with a code), `Constants/Roles`. Entities arrive from Phase 2. No dependencies. |
-| `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, `IUnitOfWork`, `IAccountService`), `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors). **No EF Core.** |
-| `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Repositories/Repository<T>`, `Interceptors/` (audit), `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
-| `src/eShopMonolith.Web` | MVC app: `/Account/Login`, `/Account/Logout`, `/Account/AccessDenied`, the `Admin` area (dashboard), `/health`, `/health/ready`. |
-| `tests/eShopMonolith.Domain.Tests` | Fast unit tests for the domain. |
-| `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and shared types. |
+| `src/eShopMonolith.Domain` | `Entities/` (`Category`, `Product`), `ValueObjects/`, `Primitives/` (`Entity`, `ValueObject`), `Exceptions/` (`DomainException` with codes), `Constants/Roles`. No dependencies. |
+| `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, `IProductRepository`, `IUnitOfWork`, services), `Services/`, `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors), `Helpers/`. **No EF Core.** |
+| `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Configurations/` (EF mappings), `Repositories/`, `Interceptors/` (audit), `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
+| `src/eShopMonolith.Web` | MVC app: the shop (catalog, product pages), `/Account/*`, the `Admin` area (dashboard, categories, products, change password), `/health`, `/health/ready`. |
+| `tests/eShopMonolith.Domain.Tests` | Fast unit tests for entities and value objects. |
+| `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and services (with in-memory fakes of the repositories). |
 | `tests/eShopMonolith.IntegrationTests` | xUnit + WebApplicationFactory + Testcontainers SQL Server: pages, Identity and EF end to end. |
 
 ## Prerequisites
@@ -70,6 +70,8 @@ One context (`AppDbContext`), one schema (`dbo`), one migrations folder:
 dotnet tool restore
 dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web -o Migrations
 ```
+Or in Visual Studio's Package Manager Console (default project `eShopMonolith.Infrastructure`, startup project
+`eShopMonolith.Web`): `Add-Migration <Name>` and `Update-Database`.
 
 Locally (`Development`) the migrations are applied on startup. How other environments get them is decided in the
 Azure phase.

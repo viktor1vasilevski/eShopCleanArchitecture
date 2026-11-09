@@ -1,0 +1,32 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Categories.CategoryFormViewModel
+@{
+    ViewData["Title"] = "Edit category";
+    var id = ViewContext.RouteData.Values["id"];
+}
+
+<partial name="_BackLink" model="@("All categories")" />
+
+<div class="row g-4">
+    <div class="col-12 col-lg-8 col-xl-6">
+        <form asp-action="Edit" asp-route-id="@id" method="post" class="admin-card">
+            <partial name="_CategoryForm" model="Model" />
+            <div class="admin-form-actions">
+                <button type="submit" class="btn btn-primary px-4">Save</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+                <a asp-action="Delete" asp-route-id="@id" class="btn btn-outline-danger ms-sm-auto">Delete</a>
+            </div>
+        </form>
+    </div>
+    @if (Model.Audit is not null)
+    {
+        <div class="col-12 col-lg-4 col-xl-3">
+            <div class="admin-card">
+                <partial name="_AuditInfo" model="Model.Audit" />
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
