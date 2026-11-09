@@ -1,0 +1,99 @@
+@functions {
+    // Returns "active" when the current page belongs to the given controller (and action, if given).
+    private string NavState(string controller, string? action = null)
+    {
+        var values = ViewContext.RouteData.Values;
+        var isCurrent = string.Equals(values["controller"] as string, controller, StringComparison.OrdinalIgnoreCase)
+            && (action is null || string.Equals(values["action"] as string, action, StringComparison.OrdinalIgnoreCase));
+        return isCurrent ? "active" : string.Empty;
+    }
+
+    // aria-current is omitted (null) for links that are not the current page.
+    private string? AriaCurrent(string controller, string? action = null) =>
+        NavState(controller, action) == "active" ? "page" : null;
+}
+@{
+    var userName = User.GetDisplayName() ?? string.Empty;
+    var initial = userName.Length > 0 ? userName[..1] : "?";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>@ViewData["Title"] - eShopMonolith Admin</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+</head>
+<body class="admin">
+    <aside class="offcanvas-lg offcanvas-start admin-sidebar" tabindex="-1" id="adminSidebar" aria-labelledby="adminSidebarLabel">
+        <div class="admin-sidebar-header">
+            <a class="admin-brand" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                <span class="admin-brand-mark" aria-hidden="true">e</span>
+                <span id="adminSidebarLabel">eShopMonolith</span>
+                <span class="admin-brand-badge">Admin</span>
+            </a>
+            <button type="button" class="btn-close btn-close-white d-lg-none"
+                    data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Close menu"></button>
+        </div>
+
+        @* The menu grows with the phases: Catalog (2), Reviews (4), Sales (5), Discounts (6). *@
+        <nav class="admin-nav" aria-label="Admin navigation">
+            <div class="admin-nav-section">Overview</div>
+            <a class="admin-nav-link @NavState("Dashboard")" aria-current="@AriaCurrent("Dashboard")"
+               asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" />
+                    <rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" />
+                </svg>
+                Dashboard
+            </a>
+
+            <div class="admin-nav-section">Account</div>
+            <a class="admin-nav-link" asp-area="" asp-controller="Home" asp-action="Index">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v11H3z" /><path d="M9 20v-6h6v6" />
+                </svg>
+                View shop
+            </a>
+        </nav>
+
+        <div class="admin-sidebar-footer">
+            <span class="admin-avatar" aria-hidden="true">@initial</span>
+            <div class="admin-user">
+                <div class="text-truncate text-white" title="@userName">@userName</div>
+                <div class="admin-user-role">Administrator</div>
+            </div>
+            <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="admin-icon-button" title="Log out" aria-label="Log out">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 8l-4 4 4 4" /><path d="M6 12h10" />
+                    </svg>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <header class="admin-topbar">
+            <button type="button" class="admin-burger d-lg-none"
+                    data-bs-toggle="offcanvas" data-bs-target="#adminSidebar" aria-controls="adminSidebar" aria-label="Open menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" />
+                </svg>
+            </button>
+            <h1 class="admin-page-title">@ViewData["Title"]</h1>
+        </header>
+
+        <main class="admin-content">
+            <partial name="_StatusMessages" />
+            @RenderBody()
+        </main>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

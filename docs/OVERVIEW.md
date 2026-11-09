@@ -1,0 +1,63 @@
+# eShopMonolith – Project Overview
+
+> Living document. Nothing here is set in stone – update it as the project evolves.
+
+## Why this project exists
+A learning project and a **comparison** with its sibling [eShopAzure](../../eShopAzure), a *modular* monolith.
+eShopMonolith builds the **same shop** as a **plain monolith**: same features, same layers, same rich domain
+models – but one database context, navigations between entities and one transaction per use case.
+Building both makes the trade-offs between the two styles concrete.
+
+## What we are building
+An ASP.NET Core MVC web shop (.NET 10) with two sides:
+- **Admin** (`Areas/Admin`, role `Admin`) – manages categories, products (with images), discounts, reviews,
+  orders and customers.
+- **Customer** (default area, role `Customer`) – browses products, writes reviews and buys (pay on delivery),
+  and gets an e-mail when an order is placed, shipped or cancelled.
+
+## Architecture in one paragraph
+**Clean Architecture** (Domain → Application → Infrastructure → Web, dependencies point inwards) with
+**DDD tactical patterns without aggregates**: rich entities (private setters, factories, intent-named methods,
+invariants inside the entity), value objects and domain exceptions – but no aggregate boundaries. Entities
+reference each other with **navigation properties**, there is **one `AppDbContext`**, and a use case saves
+everything it changed in **one `SaveChanges`** (one transaction). Details: [`architecture.md`](architecture.md)
+(written in Phase 1).
+
+## Decisions taken before Phase 1 (2026-11-09)
+| # | Topic | Decision | Why |
+|---|---|---|---|
+| 1 | Data access | **No EF Core or Dapper in Application.** A generic `IRepository<T>` (CRUD + reads projected with a `selector`, which need no `Include`) registered as an open generic. A **specific** repository (`IOrderRepository : IRepository<Order>`) only where an entity must be loaded with its children (`Include`/`ThenInclude`) or needs a special query – expected for `Order`, `Basket`, `Product`. `IUnitOfWork` = the `AppDbContext`. | Strict Clean Architecture: Application stays testable with fakes; `Include` lives in Infrastructure. Little code for the simple entities. |
+| 2 | Application layer | Plain **services** per area (`CheckoutService`, `ProductService`…). No CQRS/MediatR, no vertical slices. | Directly comparable with eShopAzure; the only difference is the monolith style. |
+| 3 | Features | Same as eShopAzure. Order e-mails: **outbox + `BackgroundService` in the web app** that sends the e-mail directly (no Service Bus, no Functions). Images: **Blob Storage** (Azurite locally). | The outbox keeps "order saved but e-mail lost" impossible without a distributed system. Blob Storage keeps the app cloud-ready. |
+| 4 | Azure | **Local first** (local SQL Server, Azurite, User Secrets, Testcontainers); Azure later as its own phase. Code is cloud-ready from the start (options classes, `DefaultAzureCredential`, no files on disk). | Focus on code and architecture; Azure was already learned in eShopAzure. |
+| 5 | Where | `E:\repos\eShopMonolith`, new repo in Azure DevOps org `viktorvasilevski2`, project `E`. | Same place and way of working as eShopAzure. |
+| 6 | Reuse | **Domain, Application, Infrastructure from scratch.** Views, CSS, layout and the admin menu copied from eShopAzure and adapted. Small helpers (`Result`/`Error`, `DomainException`, rate limiting, health checks, test factory) taken over as ideas. | The logic is the point of the project; the look is not. |
+
+## Plain vs modular – what will differ from eShopAzure
+| | eShopAzure (modular) | eShopMonolith (plain) |
+|---|---|---|
+| Database contexts | 4 (`identity`, `catalog`, `reviews`, `ordering` schemas) | **1** `AppDbContext` |
+| References between areas | ids only, no cross-module foreign keys | **navigations and foreign keys** (`OrderLine.Product`, `Review.Customer`) |
+| Reading another area | through contracts (`ICatalogProductLookup`) | **directly** (navigation / projection) |
+| Checkout | reserve stock → save order → compensate on failure | **one transaction** (stock, order, basket) |
+| Order e-mails | outbox → Service Bus → Azure Function | outbox → `BackgroundService` → e-mail |
+| Migrations | one set per context | one set |
+
+## Roadmap (same order as eShopAzure)
+1. **Admin login locally** – solution skeleton, `AppDbContext` with Identity, seeded admin, protected Admin area.
+2. Catalog – categories and products CRUD (admin), browsing (customer).
+3. Product images – Blob Storage (Azurite).
+4. Reviews – customer registration, reviews and ratings, admin moderation.
+5. Basket and orders – checkout (pay on delivery), order statuses, admin orders and customers.
+6. Discounts – percentage or fixed amount, product or category, date range, best one wins, frozen in orders.
+7. Order e-mails – outbox + background sender.
+8. Azure – App Service, Azure SQL, Blob Storage, Key Vault via Bicep and the pipeline.
+
+## Ground rules (same as eShopAzure)
+- No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
+- Registration can never create an admin.
+- All timestamps in UTC. Enums never use `0` as a meaningful value.
+- Result pattern for expected failures, FluentValidation for input.
+- async/await everywhere, always propagate `CancellationToken`.
+- Thin controllers – logic lives in the Application layer, rules in the Domain.
+- One phase at a time; each phase starts with a plan in `docs/prompts/` and code comes only after approval.

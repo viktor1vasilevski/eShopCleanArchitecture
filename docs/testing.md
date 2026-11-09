@@ -1,0 +1,65 @@
+# Testing
+
+Three test projects, from fast and narrow to slow and wide. All use **xUnit**.
+
+| Project | What | Speed | Needs |
+|---|---|---|---|
+| `tests/eShopMonolith.Domain.Tests` | Entities, value objects, domain rules | milliseconds | nothing |
+| `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
+| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server | ~30 s (first run pulls the image) | **Docker** |
+
+```powershell
+dotnet test tests/eShopMonolith.Domain.Tests
+dotnet test tests/eShopMonolith.Application.Tests
+dotnet test tests/eShopMonolith.IntegrationTests     # start Docker Desktop first
+```
+In the pipeline both kinds run as steps of one job (unit tests first), each with its own test run.
+
+## Which level?
+- A rule of an entity or value object → **Domain test** (no mocks needed).
+- Orchestration in a service (order of steps, "not found", a failed save) → **Application test** with small
+  hand-written fakes (no mocking library). `IRepository<T>` and `IUnitOfWork` make this easy.
+- Anything that depends on EF mapping, SQL behaviour (unique indexes, foreign keys, concurrency), the generic
+  repository, Identity, authorization, anti-forgery or views → **Integration test**.
+
+## How the integration tests work
+
+### One app, one container
+`Infrastructure/EShopWebApplicationFactory` (a `WebApplicationFactory<Program>`):
+1. starts a **SQL Server** container (`Testcontainers.MsSql`);
+2. boots the real app in environment **`Testing`** with settings injected via `UseSetting`: the connection string,
+   a generated admin e-mail/password (`Aa1!<guid>`) and a very high login rate limit (all tests share one IP);
+3. applies the migrations and seeds roles + admin (`MigrateAndSeedAsync`).
+
+Nothing secret is stored: the SQL `sa` password and the admin password are random per run, and the container is
+deleted at the end.
+
+### One shared database → unique data
+All integration test classes are in the collection `[Collection(WebAppCollection.Name)]`, so they share one
+factory and one database and run **one after another**. Consequences:
+- **Never assume an empty table.** Create your own data with unique names or e-mails (`Guid.NewGuid()`).
+- Search or filter for *your* data; never assert on totals of a whole table.
+- Do not change global state other tests rely on (e.g. the seeded admin's password); create a separate user instead.
+
+### Helpers (`tests/eShopMonolith.IntegrationTests/Infrastructure`)
+| Helper | Use |
+|---|---|
+| `factory.CreateClientWithoutRedirects()` | anonymous `HttpClient` that does not follow redirects |
+| `factory.CreateAdminClientAsync()` | `HttpClient` logged in as the seeded admin, no auto-redirects |
+| `factory.WithServiceAsync<TService, TResult>(...)` | use a service in its own DI scope, like a separate request |
+| `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
+| `client.LoginAsync(email, password)` | posts the login form |
+
+### Pages or services?
+- Test **through HTTP** when the behaviour is about the web: authorization (redirect to login / access denied),
+  anti-forgery, form validation messages, redirects, what a page shows.
+- Call **services directly** for setup and for flows that do not need a page.
+- Razor HTML-encodes text. Use `WebUtility.HtmlDecode` before searching page content with special characters.
+
+## Conventions
+- Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.
+- Arrange / Act / Assert separated by blank lines; one behaviour per test.
+- Assert on error **codes** or `Error` instances from `*Errors`, not on message text – except where the message
+  is what the user sees on a page.
+- No sleeps. No order dependence between tests. Run the integration tests **twice** before handing over a change.
+- A new external dependency needs a container or setting in `EShopWebApplicationFactory`.

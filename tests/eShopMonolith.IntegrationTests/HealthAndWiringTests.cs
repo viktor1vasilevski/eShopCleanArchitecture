@@ -1,0 +1,47 @@
+using System.Net;
+using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Infrastructure.Context;
+using eShopMonolith.IntegrationTests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace eShopMonolith.IntegrationTests;
+
+[Collection(WebAppCollection.Name)]
+public sealed class HealthAndWiringTests(EShopWebApplicationFactory factory)
+{
+    [Theory]
+    [InlineData("/health")]
+    [InlineData("/health/ready")]
+    public async Task Health_endpoints_report_healthy(string path)
+    {
+        using var client = factory.CreateClientWithoutRedirects();
+
+        var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Unit_of_work_is_the_same_context_the_repositories_use()
+    {
+        // One context per request is what makes "one SaveChanges = one transaction" true for every repository.
+        await using var scope = factory.Services.CreateAsyncScope();
+
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        Assert.Same(context, unitOfWork);
+    }
+
+    [Fact]
+    public async Task Unknown_page_shows_the_friendly_404()
+    {
+        using var client = factory.CreateClientWithoutRedirects();
+
+        var response = await client.GetAsync("/does-not-exist");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Contains("Page not found", await response.Content.ReadAsStringAsync());
+    }
+}

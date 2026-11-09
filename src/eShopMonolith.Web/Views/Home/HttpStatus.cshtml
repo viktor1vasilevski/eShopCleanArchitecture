@@ -1,0 +1,17 @@
+@model int
+@{
+    var (title, message) = Model switch
+    {
+        404 => ("Page not found", "The page you are looking for does not exist or is no longer available."),
+        429 => ("Too many requests", "You did that too often in a short time. Please wait a minute and try again."),
+        _ => ("Something went wrong", "The request could not be completed."),
+    };
+    ViewData["Title"] = title;
+}
+
+<div class="shop-card shop-empty mx-auto" style="max-width: 32rem;">
+    <div class="display-5 fw-bold mb-2">@Model</div>
+    <div class="shop-empty-title">@title</div>
+    <p class="mb-4">@message</p>
+    <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-primary">Back to the shop</a>
+</div>

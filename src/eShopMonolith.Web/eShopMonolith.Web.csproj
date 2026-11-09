@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\eShopMonolith.Infrastructure\eShopMonolith.Infrastructure.csproj" />
+    <ProjectReference Include="..\eShopMonolith.Application\eShopMonolith.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <PropertyGroup>
+    <UserSecretsId>5d0c6f0e-7b0a-4c8e-9a51-3e2f8b6d4a17</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

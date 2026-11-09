@@ -1,0 +1,81 @@
+# eShopMonolith
+
+A learning project: an ASP.NET Core MVC web shop (.NET 10) built as a **plain monolith** – one database context,
+navigations between entities, one transaction per use case – to compare with its modular sibling
+[eShopAzure](../eShopAzure). See [`docs/OVERVIEW.md`](docs/OVERVIEW.md) for the big picture and `docs/prompts/` for
+each phase. How we work: [`docs/ways-of-working.md`](docs/ways-of-working.md) · Architecture:
+[`docs/architecture.md`](docs/architecture.md) · Tests: [`docs/testing.md`](docs/testing.md) · Rules for AI
+assistants: [`CLAUDE.md`](CLAUDE.md).
+
+## Solution layout
+
+| Project | Purpose |
+|---|---|
+| `src/eShopMonolith.Domain` | `Primitives/Entity` (id + audit timestamps), `Exceptions/DomainException` (with a code), `Constants/Roles`. Entities arrive from Phase 2. No dependencies. |
+| `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, `IUnitOfWork`, `IAccountService`), `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors). **No EF Core.** |
+| `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Repositories/Repository<T>`, `Interceptors/` (audit), `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
+| `src/eShopMonolith.Web` | MVC app: `/Account/Login`, `/Account/Logout`, `/Account/AccessDenied`, the `Admin` area (dashboard), `/health`, `/health/ready`. |
+| `tests/eShopMonolith.Domain.Tests` | Fast unit tests for the domain. |
+| `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and shared types. |
+| `tests/eShopMonolith.IntegrationTests` | xUnit + WebApplicationFactory + Testcontainers SQL Server: pages, Identity and EF end to end. |
+
+## Prerequisites
+
+- .NET 10 SDK
+- SQL Server installed locally (default instance `.`), reachable with Windows authentication
+- Docker Desktop (only for running the integration tests)
+
+## Local setup
+
+The connection string lives in `src/eShopMonolith.Web/appsettings.Development.json`
+(`Server=.;Database=eShopMonolith;Trusted_Connection=True`, no password) – a separate database from eShopAzure's.
+Change `Server=` if your instance is named differently, e.g. `.\SQLEXPRESS`.
+
+Set the admin credentials in **User Secrets** (stored outside the repo, in your user profile):
+
+```powershell
+cd src/eShopMonolith.Web
+dotnet user-secrets set "Seed:Admin:Email" "<your email>"
+dotnet user-secrets set "Seed:Admin:Password" "<your password>"
+dotnet run
+```
+
+On startup in `Development` the app applies the EF migrations (creating the `eShopMonolith` database),
+creates the `Admin` and `Customer` roles, and creates the admin user **only if no admin exists yet**.
+If either secret is missing, a warning is logged and no admin is created – there is no default password.
+
+The password must satisfy the Identity policy: at least 8 characters, with an uppercase letter, a lowercase letter,
+a digit and a non-alphanumeric character. After 5 failed logins the account is locked for 15 minutes.
+
+Then open the URL printed by `dotnet run` (`http://localhost:5214`), click **Log in**, and you land on the admin
+dashboard (`/Admin`).
+
+> Changing the secrets later does **not** change an existing admin. To start over locally, drop the database
+> (`dotnet ef database drop -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web`) and run again.
+
+## Tests
+
+```powershell
+dotnet test eShopMonolith.slnx
+```
+
+Docker must be running: the integration tests start a disposable SQL Server container and generate a random admin
+password per run. Details: [`docs/testing.md`](docs/testing.md).
+
+## Migrations
+
+One context (`AppDbContext`), one schema (`dbo`), one migrations folder:
+
+```powershell
+dotnet tool restore
+dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web -o Migrations
+```
+
+Locally (`Development`) the migrations are applied on startup. How other environments get them is decided in the
+Azure phase.
+
+## CI
+
+`azure-pipelines.yml` runs on every push and pull request to `main`, in one job:
+restore → build (warnings are errors) → unit tests → integration tests. Unit and integration tests appear as two
+test runs under **Tests**. No deployment yet (Phase 8).

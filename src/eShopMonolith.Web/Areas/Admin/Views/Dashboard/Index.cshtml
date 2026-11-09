@@ -1,0 +1,22 @@
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="admin-card admin-hero mb-4">
+    <h2 class="h4 mb-1">Hello, @User.GetDisplayName()</h2>
+    <p class="admin-card-text mb-0">The catalog, orders and customers will show up here as the shop grows.</p>
+</div>
+
+<div class="row g-3 g-lg-4">
+    <div class="col-12 col-sm-6 col-xl-4">
+        <a class="admin-card admin-card-link" asp-area="" asp-controller="Home" asp-action="Index">
+            <span class="admin-card-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v11H3z" /><path d="M9 20v-6h6v6" />
+                </svg>
+            </span>
+            <div class="admin-card-title">View shop</div>
+            <p class="admin-card-text">See the shop the way customers see it.</p>
+        </a>
+    </div>
+</div>

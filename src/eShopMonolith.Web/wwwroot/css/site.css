@@ -1,0 +1,692 @@
+/* Customer-facing shop. The admin area has its own stylesheet (admin.css). */
+
+:root {
+  --shop-accent: #4f46e5;
+  --shop-accent-hover: #4338ca;
+  --shop-accent-soft: #eef2ff;
+  --shop-bg: #f8fafc;
+  --shop-surface: #ffffff;
+  --shop-border: #e2e8f0;
+  --shop-text: #0f172a;
+  --shop-text-muted: #64748b;
+  --shop-radius: 1rem;
+  --shop-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+html {
+  font-size: 15px;
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+body.shop {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--shop-bg);
+  color: var(--shop-text);
+}
+
+body.shop a {
+  color: var(--shop-accent);
+}
+
+body.shop .btn-primary {
+  --bs-btn-bg: var(--shop-accent);
+  --bs-btn-border-color: var(--shop-accent);
+  --bs-btn-hover-bg: var(--shop-accent-hover);
+  --bs-btn-hover-border-color: var(--shop-accent-hover);
+  --bs-btn-active-bg: #3730a3;
+  --bs-btn-active-border-color: #3730a3;
+}
+
+.btn:focus-visible,
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+  border-color: var(--shop-accent);
+  box-shadow: 0 0 0 0.2rem rgba(79, 70, 229, 0.2);
+}
+
+/* ---------- Header ---------- */
+
+.shop-header {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--shop-border);
+}
+
+.shop-header .navbar {
+  padding: 0.75rem 0;
+}
+
+.shop-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--shop-text) !important;
+  text-decoration: none;
+  margin-right: 1.5rem;
+}
+
+.shop-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff;
+}
+
+.shop-burger {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--shop-border);
+  border-radius: 0.625rem;
+  color: var(--shop-text);
+}
+
+.shop-burger:focus {
+  box-shadow: 0 0 0 0.2rem rgba(79, 70, 229, 0.2);
+}
+
+.shop-header .nav-link {
+  color: var(--shop-text);
+  font-weight: 500;
+}
+
+.shop-header .nav-link:hover {
+  color: var(--shop-accent);
+}
+
+.shop-user {
+  max-width: 16rem;
+}
+
+@media (max-width: 767.98px) {
+  .shop-header .navbar-collapse {
+    padding-top: 0.75rem;
+  }
+
+  .shop-login {
+    margin: 0.25rem 0 0.5rem;
+  }
+}
+
+/* ---------- Layout ---------- */
+
+.shop-main {
+  flex: 1 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+
+@media (min-width: 992px) {
+  .shop-main {
+    padding-top: 2.5rem;
+  }
+}
+
+.shop-footer {
+  flex-shrink: 0;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--shop-border);
+  background: var(--shop-surface);
+  color: var(--shop-text-muted);
+  font-size: 0.875rem;
+}
+
+.shop-card {
+  background: var(--shop-surface);
+  border: 1px solid var(--shop-border);
+  border-radius: var(--shop-radius);
+  box-shadow: var(--shop-shadow);
+  padding: 1.5rem;
+}
+
+/* ---------- Catalog ---------- */
+
+.shop-hero {
+  margin-bottom: 1.5rem;
+}
+
+.shop-hero h1 {
+  font-size: clamp(1.6rem, 4vw, 2.25rem);
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.shop-hero p {
+  color: var(--shop-text-muted);
+  margin-bottom: 0;
+}
+
+.shop-search {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  max-width: 36rem;
+}
+
+/* Category chips: wrap on large screens, scroll sideways on phones. */
+.shop-chips {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  scrollbar-width: thin;
+}
+
+@media (min-width: 768px) {
+  .shop-chips {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}
+
+.shop-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--shop-border);
+  border-radius: 999px;
+  background: var(--shop-surface);
+  color: var(--shop-text) !important;
+  text-decoration: none;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shop-chip:hover {
+  border-color: var(--shop-accent);
+}
+
+.shop-chip.active {
+  background: var(--shop-accent);
+  border-color: var(--shop-accent);
+  color: #fff !important;
+}
+
+.shop-chip-count {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.shop-product {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--shop-surface);
+  border: 1px solid var(--shop-border);
+  border-radius: var(--shop-radius);
+  overflow: hidden;
+  color: inherit !important;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.shop-product:hover,
+.shop-product:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+}
+
+/* Product picture frame; shows the first letter of the name when there is no image. */
+.shop-product-image {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  background: linear-gradient(135deg, #eef2ff, #f5f3ff);
+  color: #a5b4fc;
+  font-size: 3rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.shop-product-image.has-image {
+  overflow: hidden;
+  background: #fff;
+}
+
+.shop-product-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.shop-product-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  padding: 1rem 1.1rem 1.1rem;
+}
+
+.shop-product-category {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--shop-text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.shop-product-name {
+  font-weight: 600;
+  font-size: 1.05rem;
+  margin-bottom: 0.25rem;
+}
+
+.shop-product-description {
+  color: var(--shop-text-muted);
+  font-size: 0.9rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+}
+
+.shop-product-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.shop-price {
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.shop-stock {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.shop-stock-in { background: #dcfce7; color: #166534; }
+.shop-stock-out { background: #fee2e2; color: #991b1b; }
+
+.shop-empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--shop-text-muted);
+}
+
+.shop-empty-title {
+  color: var(--shop-text);
+  font-weight: 600;
+  font-size: 1.15rem;
+  margin-bottom: 0.25rem;
+}
+
+/* ---------- Product page ---------- */
+
+.shop-breadcrumb {
+  font-size: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+
+.shop-breadcrumb a {
+  text-decoration: none;
+}
+
+.shop-detail-image {
+  border-radius: var(--shop-radius);
+  font-size: 6rem;
+}
+
+.shop-detail-title {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-weight: 700;
+}
+
+.shop-detail-price {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.shop-detail-description {
+  white-space: pre-line;
+  color: #334155;
+  line-height: 1.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-product,
+  .shop-chip {
+    transition: none;
+  }
+}
+
+/* Kept from the template: placeholders in floating-label inputs. */
+.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
+  color: var(--bs-secondary-color);
+  text-align: end;
+}
+
+.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
+  text-align: start;
+}
+
+/* ---------- Stars (shared by the shop and the admin area) ---------- */
+/* Five star glyphs, filled from the left to --stars-fill (set inline, e.g. 86%). */
+.stars {
+  display: inline-block;
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  background: linear-gradient(90deg, #f59e0b var(--stars-fill, 0%), #d1d5db var(--stars-fill, 0%));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.shop-product-rating,
+.shop-rating-link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--shop-text-muted);
+  font-size: 0.85rem;
+}
+
+.shop-product-rating {
+  margin-top: 0.25rem;
+}
+
+.shop-rating-link {
+  margin-top: 0.5rem;
+  text-decoration: none;
+}
+
+.shop-rating-link:hover {
+  color: var(--shop-accent);
+}
+
+/* ---------- Reviews ---------- */
+.shop-reviews {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--shop-border);
+}
+
+.review-card {
+  padding: 1.25rem;
+}
+
+.review-card-mine {
+  border-color: var(--shop-accent);
+  background: var(--shop-accent-soft);
+}
+
+.review-author {
+  font-weight: 600;
+}
+
+.review-title {
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+.review-text {
+  margin-top: 0.35rem;
+  white-space: pre-line; /* keep the author's line breaks; the text itself is HTML-encoded */
+  overflow-wrap: anywhere;
+}
+
+.review-rejection {
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.9rem;
+}
+
+.review-status-pending { background: #fef3c7; color: #92400e; }
+.review-status-approved { background: #dcfce7; color: #166534; }
+.review-status-rejected { background: #fee2e2; color: #991b1b; }
+
+/* Star picker: radios in reverse order, so "this star and every star before it" is the ~ sibling selector. */
+.star-input {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  gap: 0.15rem;
+}
+
+.star-input label {
+  font-size: 2rem;
+  line-height: 1;
+  color: #d1d5db;
+  cursor: pointer;
+  transition: color 0.1s ease-in-out, transform 0.1s ease-in-out;
+}
+
+.star-input input:checked ~ label,
+.star-input label:hover,
+.star-input label:hover ~ label {
+  color: #f59e0b;
+}
+
+.star-input label:hover {
+  transform: scale(1.1);
+}
+
+.star-input input:focus-visible + label {
+  outline: 2px solid var(--shop-accent);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* ---------- Account pages ---------- */
+.shop-page-title {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.shop-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--shop-border);
+  scrollbar-width: none;
+}
+
+.shop-tab {
+  flex: none;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 2px solid transparent;
+  color: var(--shop-text-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.shop-tab:hover {
+  color: var(--shop-text);
+}
+
+.shop-tab.active {
+  color: var(--shop-accent);
+  border-bottom-color: var(--shop-accent);
+}
+
+.shop-back {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--shop-text-muted);
+  text-decoration: none;
+}
+
+.shop-back:hover {
+  color: var(--shop-accent);
+}
+
+.shop-card-danger {
+  border-color: #fecaca;
+}
+
+/* ---------- Order and review status pills (shared by the shop and the admin area) ---------- */
+.order-status,
+.review-status {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.order-status-placed { background: #e0e7ff; color: #3730a3; }
+.order-status-shipped { background: #fef3c7; color: #92400e; }
+.order-status-delivered { background: #dcfce7; color: #166534; }
+.order-status-cancelled { background: #f1f5f9; color: #475569; }
+
+/* ---------- Basket, checkout, orders ---------- */
+.shop-basket-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.shop-basket-count {
+  min-width: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--shop-accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.shop-buy {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.basket-qty {
+  width: 5rem;
+}
+
+.basket-line {
+  display: flex;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.basket-line-image {
+  flex: none;
+  width: 88px;
+}
+
+.basket-line-image .shop-product-image {
+  border-radius: 0.5rem;
+  font-size: 1.75rem;
+}
+
+.basket-line-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.basket-line-problem {
+  border-color: #fecaca;
+}
+
+.basket-problem {
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.5rem;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.85rem;
+}
+
+.basket-summary {
+  position: sticky;
+  top: 1rem;
+}
+
+.checkout-lines li {
+  padding: 0.35rem 0;
+}
+
+.order-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.order-row:hover {
+  border-color: var(--shop-accent);
+}
+
+@media (max-width: 575.98px) {
+  .basket-line-image {
+    width: 64px;
+  }
+}
+
+/* Discounts: current price, old price crossed out, badge and note */
+.shop-price-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+}
+
+.shop-price-sale { color: #b91c1c; }
+
+.shop-price-old {
+  color: var(--shop-text-muted);
+  font-size: 0.9em;
+}
+
+.shop-discount-badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.shop-discount-note {
+  color: #b91c1c;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.shop-savings { color: #15803d; font-weight: 600; }

@@ -1,0 +1,46 @@
+using System.Text.RegularExpressions;
+
+namespace eShopMonolith.IntegrationTests.Infrastructure;
+
+internal static partial class HttpClientExtensions
+{
+    /// <summary>Loads the login form (to get the anti-forgery cookie + token) and posts credentials.</summary>
+    public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, string email, string password) =>
+        client.SubmitFormAsync("/Account/Login", new Dictionary<string, string>
+        {
+            ["Email"] = email,
+            ["Password"] = password,
+            ["RememberMe"] = "false",
+        });
+
+    /// <summary>
+    /// GETs the page at <paramref name="path"/> to obtain the anti-forgery cookie and token,
+    /// then POSTs <paramref name="fields"/> back to the same path, like a browser submitting the form.
+    /// </summary>
+    public static Task<HttpResponseMessage> SubmitFormAsync(
+        this HttpClient client, string path, IReadOnlyDictionary<string, string> fields) =>
+        client.SubmitFormAsync(path, path, fields);
+
+    /// <summary>
+    /// GETs <paramref name="pagePath"/> (the page that contains the form) for the anti-forgery token,
+    /// then POSTs <paramref name="fields"/> to <paramref name="postPath"/>, e.g. the "Log out" button in the header.
+    /// </summary>
+    public static async Task<HttpResponseMessage> SubmitFormAsync(
+        this HttpClient client, string pagePath, string postPath, IReadOnlyDictionary<string, string> fields)
+    {
+        var page = await client.GetStringAsync(pagePath);
+        var token = AntiForgeryTokenRegex().Match(page).Groups[1].Value;
+        if (string.IsNullOrEmpty(token))
+            throw new InvalidOperationException($"Anti-forgery token not found on {pagePath}.");
+
+        var form = new FormUrlEncodedContent(new Dictionary<string, string>(fields)
+        {
+            ["__RequestVerificationToken"] = token,
+        });
+
+        return await client.PostAsync(postPath, form);
+    }
+
+    [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)" """)]
+    private static partial Regex AntiForgeryTokenRegex();
+}

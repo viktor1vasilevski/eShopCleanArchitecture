@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The core of the shop: no package references, no persistence, no framework. -->
+
+</Project>

@@ -1,0 +1,56 @@
+# Ways of working
+
+How the owner and the AI assistant work on eShopMonolith. The project is for **learning and comparison**
+(plain vs modular monolith), so understanding matters as much as working code.
+
+## 1. Phases
+- The work is split into phases (see the roadmap in [`OVERVIEW.md`](OVERVIEW.md)). One phase at a time.
+- Each phase starts with a **plan** in `docs/prompts/NN-name.md`:
+  goal, learning focus, decisions (table with *why*), build steps, out of scope, done when.
+- The owner reviews the plan. **No code before approval.** Open questions are decided before coding,
+  with a recommendation and its trade-offs.
+- During the phase, decisions that differ from the plan are recorded in the plan's **Status** section.
+- At the end: a summary of what was built, how it differs from eShopAzure, and what comes next.
+
+## 2. Roles
+| Who | Does |
+|---|---|
+| Owner | Decides scope and trade-offs, reviews plans and code, tests locally, **commits and pushes**, runs anything that changes permissions in Azure. |
+| Assistant | Writes plans, code, tests and docs; runs builds and tests; explains. Never commits or pushes unless asked. |
+
+## 3. A typical change
+1. Read the relevant code first (don't guess file names or APIs).
+2. Implement in layers: Domain → Application → Infrastructure → Web (see [`architecture.md`](architecture.md)).
+3. Add tests at the right level (see [`testing.md`](testing.md)).
+4. `dotnet build` (0 warnings – enforced, warnings are errors) and all tests green; integration tests twice.
+5. Update docs (README, the phase's Status).
+6. Hand over: summary, what the owner should try, what is not done.
+7. Owner tests locally → commits → pushes → the pipeline runs.
+
+## 4. Git and CI
+- Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Branch: `main`.
+- Commits are made by the owner. Messages in English, imperative ("Add catalog entities and admin pages").
+- Pipeline (`azure-pipelines.yml`) on every push and PR to `main`: restore → build → unit tests → integration tests.
+  One job; tests are steps, not separate stages. No deployment until the Azure phase.
+  The organisation has **1** free Microsoft-hosted parallel job (1,800 min/month); do not buy parallel jobs.
+
+## 5. Reuse from eShopAzure (decision 6)
+- **Copy and adapt**: views, CSS, layouts, the admin menu, small helpers (`Result`/`Error`, `DomainException`,
+  `TempDataKeys`, `ModelStateExtensions`, the test factory and HTTP helpers).
+- **Write from scratch**: Domain, Application, Infrastructure. Do not port modular patterns (cross-module contracts,
+  compensation, several contexts) – the difference is the point of the project.
+
+## 6. Security and privacy rules
+- No secrets, passwords or personal data in the repository – including tests and docs.
+  Tests generate random passwords; local secrets live in **User Secrets**.
+- No default or fallback passwords. The admin is seeded only from configuration, only if no admin exists.
+- Registration can never create an admin.
+- Every unsafe HTTP method carries an anti-forgery token (global filter). Redirects use `Url.IsLocalUrl`.
+- Login is rate limited.
+- Do not touch the owner's local databases or Azurite data; use throw-away containers for checks.
+
+## 7. Communication
+- The owner writes in Macedonian; answers are in Macedonian. Repository content is in English.
+- Lead with the result; then the details that matter. Tables for comparisons, short lists for steps.
+- Be honest about what was **not** verified (e.g. "not checked visually").
+- When something fails, show the real error and the cause before fixing it.

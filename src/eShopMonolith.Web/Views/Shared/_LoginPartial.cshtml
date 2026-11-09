@@ -1,0 +1,26 @@
+@using eShopMonolith.Domain.Constants
+<ul class="navbar-nav align-items-md-center gap-md-2">
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        @if (User.IsInRole(Roles.Admin))
+        {
+            <li class="nav-item">
+                <a class="nav-link" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Admin</a>
+            </li>
+        }
+        <li class="nav-item">
+            <span class="nav-link text-muted text-truncate shop-user">@User.GetDisplayName()</span>
+        </li>
+        <li class="nav-item">
+            <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                <button type="submit" class="nav-link btn btn-link">Log out</button>
+            </form>
+        </li>
+    }
+    else
+    {
+        <li class="nav-item">
+            <a class="btn btn-sm btn-outline-dark shop-login" asp-area="" asp-controller="Account" asp-action="Login">Log in</a>
+        </li>
+    }
+</ul>

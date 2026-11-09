@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/eShopMonolith.Domain/eShopMonolith.Domain.csproj" />
+    <Project Path="src/eShopMonolith.Application/eShopMonolith.Application.csproj" />
+    <Project Path="src/eShopMonolith.Infrastructure/eShopMonolith.Infrastructure.csproj" />
+    <Project Path="src/eShopMonolith.Web/eShopMonolith.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/eShopMonolith.Domain.Tests/eShopMonolith.Domain.Tests.csproj" />
+    <Project Path="tests/eShopMonolith.Application.Tests/eShopMonolith.Application.Tests.csproj" />
+    <Project Path="tests/eShopMonolith.IntegrationTests/eShopMonolith.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

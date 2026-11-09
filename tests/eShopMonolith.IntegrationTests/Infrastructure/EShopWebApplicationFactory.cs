@@ -1,0 +1,74 @@
+using System.Net;
+using eShopMonolith.Infrastructure.Extensions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.MsSql;
+
+namespace eShopMonolith.IntegrationTests.Infrastructure;
+
+/// <summary>
+/// Boots the real app against a throw-away SQL Server container (Docker required).
+/// Credentials are generated per run, so nothing secret lives in the repo.
+/// </summary>
+public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+
+    public string AdminEmail { get; } = "admin@test.local";
+    public string AdminPassword { get; } = $"Aa1!{Guid.NewGuid():N}";
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // "Testing" (not Development): Program.cs does not migrate; InitializeAsync does it explicitly.
+        builder.UseEnvironment("Testing");
+        builder.UseSetting($"ConnectionStrings:{InfrastructureServiceCollectionExtensions.ConnectionStringName}", BuildConnectionString());
+        builder.UseSetting("Seed:Admin:Email", AdminEmail);
+        builder.UseSetting("Seed:Admin:Password", AdminPassword);
+        // All tests share one client IP.
+        builder.UseSetting("RateLimiting:AuthPermitLimit", "10000");
+    }
+
+    /// <summary>A client that does not follow redirects, so tests can assert on them.</summary>
+    public HttpClient CreateClientWithoutRedirects() =>
+        CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+    /// <summary>A client without auto-redirects, already logged in as the seeded admin.</summary>
+    public async Task<HttpClient> CreateAdminClientAsync()
+    {
+        var client = CreateClientWithoutRedirects();
+        var login = await client.LoginAsync(AdminEmail, AdminPassword);
+        if (login.StatusCode != HttpStatusCode.Redirect)
+            throw new InvalidOperationException($"Admin login failed with status {login.StatusCode}.");
+
+        return client;
+    }
+
+    /// <summary>Resolves a scoped service in its own scope, like a separate request would.</summary>
+    public async Task<TResult> WithServiceAsync<TService, TResult>(Func<TService, Task<TResult>> action)
+        where TService : notnull
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<TService>());
+    }
+
+    public async Task InitializeAsync()
+    {
+        await _sql.StartAsync();
+        await Services.MigrateAndSeedAsync();
+    }
+
+    public new async Task DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await _sql.DisposeAsync();
+    }
+
+    private string BuildConnectionString() => _sql.GetConnectionString() + ";Database=eShopMonolithTests";
+}
+
+[CollectionDefinition(Name)]
+public sealed class WebAppCollection : ICollectionFixture<EShopWebApplicationFactory>
+{
+    public const string Name = "WebApp";
+}

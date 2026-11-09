@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Use cases. Deliberately no EF Core: data access goes through IRepository<T> and IUnitOfWork. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\eShopMonolith.Domain\eShopMonolith.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" Version="12.2.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="eShopMonolith.Application.Tests" />
+  </ItemGroup>
+
+</Project>

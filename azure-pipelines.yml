@@ -1,0 +1,77 @@
+# eShopMonolith CI
+#   Every push / PR to main: restore -> build (0 warnings) -> unit tests -> integration tests.
+#   No deployment and no Azure resources yet: those come with the Azure phase (Phase 8).
+# Microsoft-hosted Ubuntu agents ship with Docker, which the integration tests (Testcontainers) need.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  buildConfiguration: Release
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  - job: Build
+    steps:
+      - task: UseDotNet@2
+        displayName: Install .NET SDK (from global.json)
+        inputs:
+          packageType: sdk
+          useGlobalJson: true
+
+      - script: dotnet restore eShopMonolith.slnx
+        displayName: Restore
+
+      # Warnings are errors (Directory.Build.props), so a green build means 0 warnings.
+      - script: dotnet build eShopMonolith.slnx --configuration $(buildConfiguration) --no-restore
+        displayName: Build
+
+      # Fast, no Docker: domain rules, validators and helpers.
+      - script: |
+          set -euo pipefail
+          for project in tests/eShopMonolith.Domain.Tests tests/eShopMonolith.Application.Tests; do
+            dotnet test "$project" \
+              --configuration $(buildConfiguration) \
+              --no-build \
+              --logger trx \
+              --results-directory $(Agent.TempDirectory)/UnitTestResults
+          done
+        displayName: Run unit tests
+
+      - task: PublishTestResults@2
+        displayName: Publish unit test results
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: VSTest
+          testResultsFiles: '**/*.trx'
+          searchFolder: $(Agent.TempDirectory)/UnitTestResults
+          testRunTitle: Unit tests
+
+      # The real app against a throw-away SQL Server container (Testcontainers; the agent has Docker).
+      - script: >
+          dotnet test tests/eShopMonolith.IntegrationTests
+          --configuration $(buildConfiguration)
+          --no-build
+          --logger trx
+          --results-directory $(Agent.TempDirectory)/IntegrationTestResults
+        displayName: Run integration tests
+
+      - task: PublishTestResults@2
+        displayName: Publish integration test results
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: VSTest
+          testResultsFiles: '**/*.trx'
+          searchFolder: $(Agent.TempDirectory)/IntegrationTestResults
+          testRunTitle: Integration tests
