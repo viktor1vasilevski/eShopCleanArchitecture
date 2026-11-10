@@ -111,6 +111,9 @@ your local database or Azurite data) and generate a random admin password per ru
   dotnet restore eShopMonolith.slnx --force-evaluate   # 2. refresh the lock files
   # 3. commit Directory.Packages.props, the .csproj and the changed packages.lock.json files together
   ```
+  The file-based script `scripts/grant-sql-access.cs` (run by the pipeline) uses the same central versions; its lock
+  file is `scripts/grant-sql-access.packages.lock.json`, refreshed with
+  `dotnet restore scripts/grant-sql-access.cs --force-evaluate`. In the pipeline its restore is locked as well.
 - **NuGet Audit**: a package with a known vulnerability (also a transitive one) fails the build.
 - **Analyzers**: .NET analyzers (`latest-recommended`) and a few style rules from [`.editorconfig`](.editorconfig) run
   in every build; warnings are errors. Every rule that is switched off is commented there with the reason.

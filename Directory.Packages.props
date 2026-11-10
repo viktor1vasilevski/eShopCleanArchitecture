@@ -45,6 +45,12 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.SqlClient" Version="1.20.2" />
   </ItemGroup>
 
+  <!-- scripts/grant-sql-access.cs (file-based app run by the pipeline with SQL admin rights): its packages are
+       managed and audited here like the app's. Same SqlClient version as EF Core brings to the app. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.7" />
+  </ItemGroup>
+
   <!-- Application -->
   <ItemGroup>
     <PackageVersion Include="FluentValidation" Version="12.2.0" />

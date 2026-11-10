@@ -1,5 +1,11 @@
-#:package Microsoft.Data.SqlClient@6.1.7
-#:package System.Security.Cryptography.Pkcs@10.0.14
+#:package Microsoft.Data.SqlClient
+#:package System.Security.Cryptography.Pkcs
+// One lock file per script (several scripts may share this folder). In the pipeline (TF_BUILD=True) the restore
+// must match it exactly, like the solution's restore with --locked-mode.
+#:property NuGetLockFilePath=grant-sql-access.packages.lock.json
+#:property RestoreLockedMode=$(TF_BUILD)
+
+// Package versions: Directory.Packages.props (central package management applies to this script too).
 
 // Creates a contained database user for a managed identity and gives it minimal roles.
 // Idempotent: safe to run on every deployment.
