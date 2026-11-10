@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Catalog;
+using eShopMonolith.Domain.Exceptions;
 using eShopMonolith.Web.Models;
 using eShopMonolith.Web.Models.Catalog;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Controllers;
@@ -39,9 +41,34 @@ public sealed class HomeController(ICatalogService catalogService) : Controller
     [HttpGet]
     public IActionResult Privacy() => View();
 
+    /// <summary>
+    /// Rendered by the exception handler middleware after <c>GlobalExceptionHandler</c> has logged the exception and
+    /// set the status code. No HTTP method attribute and no anti-forgery check: the failed request is re-executed here
+    /// with its original method (a failed POST stays a POST).
+    /// </summary>
+    [IgnoreAntiforgeryToken]
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    public IActionResult Error() =>
-        View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+    public IActionResult Error()
+    {
+        var exception = HttpContext.Features.Get<IExceptionHandlerFeature>()?.Error;
+        var traceId = Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier;
+
+        return View(exception is DomainException domainException
+            ? new ErrorViewModel
+            {
+                StatusCode = Response.StatusCode,
+                Title = "This could not be done",
+                Message = domainException.Message,
+                TraceId = traceId,
+            }
+            : new ErrorViewModel
+            {
+                StatusCode = Response.StatusCode,
+                Title = "Something went wrong",
+                Message = "An unexpected error occurred while processing your request. Please try again.",
+                TraceId = traceId,
+            });
+    }
 
     /// <summary>Shown for 404 and other error status codes (see UseStatusCodePagesWithReExecute).</summary>
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

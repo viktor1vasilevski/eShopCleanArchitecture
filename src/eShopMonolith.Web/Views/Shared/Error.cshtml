@@ -1,15 +1,16 @@
 @model ErrorViewModel
 @{
-    ViewData["Title"] = "Error";
+    ViewData["Title"] = Model.Title;
 }
 
 <div class="shop-card shop-empty mx-auto" style="max-width: 32rem;">
-    <div class="shop-empty-title">Something went wrong</div>
-    <p class="mb-3">An unexpected error occurred while processing your request. Please try again.</p>
-    @if (Model.ShowRequestId)
+    <div class="display-5 fw-bold mb-2">@Model.StatusCode</div>
+    <div class="shop-empty-title">@Model.Title</div>
+    <p class="mb-3">@Model.Message</p>
+    @if (Model.ShowTraceId)
     {
-        @* Lets an admin find the matching entry in the logs. *@
-        <p class="small mb-4">Request ID: <code>@Model.RequestId</code></p>
+        @* The same id is on the log entry (and the trace in Application Insights): it finds this exact request. *@
+        <p class="small mb-4">Trace ID: <code>@Model.TraceId</code></p>
     }
     <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-primary">Back to the shop</a>
 </div>

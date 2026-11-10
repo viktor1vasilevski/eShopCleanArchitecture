@@ -4,6 +4,7 @@ using Azure.Identity;
 using eShopMonolith.Application.Extensions;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
+using eShopMonolith.Web.ErrorHandling;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Services;
@@ -43,6 +44,10 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
 });
+
+// Unhandled exceptions: classified, logged once and shown as an error page (Testing and Production; Development
+// keeps the developer exception page).
+builder.Services.AddErrorHandling();
 
 builder.Services.AddControllersWithViews(options =>
 {
@@ -99,7 +104,7 @@ else
         }
     }
 
-    app.UseExceptionHandler("/Home/Error");
+    app.UseErrorHandling();
     app.UseHsts();
 }
 

@@ -182,16 +182,36 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 - Global anti-forgery filter on every unsafe method; local-only redirects.
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429).
+- **Unhandled exceptions** (Phase 9): one `ErrorHandling/GlobalExceptionHandler : IExceptionHandler` decides status,
+  log level and page – escaped `DomainException` → 400, *Warning*, its message shown; anything else → 500, *Error*,
+  generic text. Each exception is logged **once**, with the path that failed (the middleware's own log entry is
+  suppressed). The error page shows the **trace id**, never exception internals. A request cancelled by the client is
+  answered by the framework itself (499, *Debug*) and never reaches the handler. Development keeps the developer
+  exception page.
 - Health: `/health` (liveness, no dependencies) and `/health/ready` (database + blob storage).
 - Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer).
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
-## 8. Folder conventions
+## 8. Rules enforced by tests
+Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolith.ArchitectureTests` fails the build
+(and the pipeline) when one is broken.
+
+| Rule (section) | Test |
+|---|---|
+| Layers point inwards; Domain without frameworks; Application without EF Core, Dapper, SqlClient, ASP.NET Core, `IConfiguration`, Azure (1) | `LayerDependencyTests` (NetArchTest, reads the IL) |
+| Rich entities: no public setters, no public constructors; immutable value objects; both sealed (4) | `DomainConventionTests` |
+| Implementations of `Application.Interfaces` are `internal` (DI only); validators end with `Validator` (5, 6) | `ImplementationVisibilityTests` |
+| Thin controllers: sealed, `*Controller` / `*ControllerBase`, no repositories, `IUnitOfWork` or Infrastructure types (7) | `WebConventionTests` |
+
+A justified exception goes into the test's allow-list **with a reason** (today: `AppDbContext` is public), never by
+weakening the rule.
+
+## 9. Folder conventions
 
 ```
 Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/  Helpers/
 Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Helpers/  Extensions/
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
                 Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/
-Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/
+Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/  ErrorHandling/
 ```

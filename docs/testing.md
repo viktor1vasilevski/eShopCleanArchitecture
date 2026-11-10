@@ -1,14 +1,16 @@
 # Testing
 
-Three test projects, from fast and narrow to slow and wide. All use **xUnit**.
+Four test projects, from fast and narrow to slow and wide. All use **xUnit**.
 
 | Project | What | Speed | Needs |
 |---|---|---|---|
+| `tests/eShopMonolith.ArchitectureTests` | The rules of `architecture.md` (section 8): layer dependencies, rich entities, internal implementations, thin controllers | milliseconds | nothing |
 | `tests/eShopMonolith.Domain.Tests` | Entities, value objects, domain rules | milliseconds | nothing |
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
 | `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~40 s (first run pulls the images) | **Docker** |
 
 ```powershell
+dotnet test tests/eShopMonolith.ArchitectureTests
 dotnet test tests/eShopMonolith.Domain.Tests
 dotnet test tests/eShopMonolith.Application.Tests
 dotnet test tests/eShopMonolith.IntegrationTests     # start Docker Desktop first
@@ -21,6 +23,10 @@ In the pipeline both kinds run as steps of one job (unit tests first), each with
   hand-written fakes (no mocking library). `IRepository<T>` and `IUnitOfWork` make this easy.
 - Anything that depends on EF mapping, SQL behaviour (unique indexes, foreign keys, concurrency), the generic
   repository, Identity, authorization, anti-forgery or views → **Integration test**.
+- A rule about the **structure** of the code (who may depend on whom, naming, visibility, "no public setters") →
+  **Architecture test**. Every rule has a comment with its *why*; a rule over an empty list proves nothing, so each
+  test class also checks that it found something to check, and `The_rules_can_fail_...` shows the scan really fails
+  on a real dependency. A justified exception goes into an allow-list with a reason.
 
 ## How the integration tests work
 
@@ -54,6 +60,8 @@ factory and one database and run **one after another**. Consequences:
 | `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client |
 | `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
 | `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync()` | basket and checkout through the real pages |
+| `factory.Logs.Entries` | every log entry of the app (`CapturingLoggerProvider`); filter by a marker unique to your test |
+| `/__test/throw/{unexpected,domain,slow}/{marker}` | `ThrowingTestController`, a test-only controller (application part added by the factory) that throws on purpose |
 
 **E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`) and runs the outbox every
 200 ms. Wait for an e-mail with `factory.Emails.WaitForAsync(subject)` (polls with a timeout); filter by the order number,

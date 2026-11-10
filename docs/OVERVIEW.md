@@ -53,6 +53,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 7. Order e-mails – outbox + background sender.
 8. Azure – App Service, Azure SQL, Blob Storage, Key Vault via Bicep and the pipeline.
 
+**Production-grade phases** (after the feature roadmap; goal: textbook quality and understanding the *why*):
+
+9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
+
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
 - Registration can never create an admin.

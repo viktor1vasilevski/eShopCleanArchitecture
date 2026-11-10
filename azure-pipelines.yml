@@ -44,10 +44,10 @@ stages:
           - script: dotnet build eShopMonolith.slnx --configuration $(buildConfiguration) --no-restore
             displayName: Build
 
-          # Fast, no Docker: domain rules, validators and application services with fakes.
+          # Fast, no Docker: architecture rules, domain rules, validators and application services with fakes.
           - script: |
               set -euo pipefail
-              for project in tests/eShopMonolith.Domain.Tests tests/eShopMonolith.Application.Tests; do
+              for project in tests/eShopMonolith.ArchitectureTests tests/eShopMonolith.Domain.Tests tests/eShopMonolith.Application.Tests; do
                 dotnet test "$project" \
                   --configuration $(buildConfiguration) \
                   --no-build \

@@ -15,6 +15,7 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 | `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, specific repositories, `IUnitOfWork`, services), `Services/`, `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors), `Helpers/`. **No EF Core.** |
 | `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Configurations/` (EF mappings), `Repositories/`, `Interceptors/` (audit), `Storage/` (Blob Storage for images), `HealthChecks/`, `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
 | `src/eShopMonolith.Web` | MVC app: the shop (catalog, product pages with reviews, basket, checkout, my orders), `/Account/*` (login, register), `/Profile` (name, password, my reviews, delete account), the `Admin` area (dashboard, categories, products, reviews, orders, customers, change password), `/health`, `/health/ready`. |
+| `tests/eShopMonolith.ArchitectureTests` | The architecture rules as tests (NetArchTest + reflection): layer dependencies, rich entities, internal implementations, thin controllers. |
 | `tests/eShopMonolith.Domain.Tests` | Fast unit tests for entities and value objects. |
 | `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and services (with in-memory fakes of the repositories). |
 | `tests/eShopMonolith.IntegrationTests` | xUnit + WebApplicationFactory + Testcontainers SQL Server: pages, Identity and EF end to end. |

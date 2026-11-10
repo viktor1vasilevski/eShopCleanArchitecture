@@ -6,6 +6,7 @@ using eShopMonolith.Application.Interfaces;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Testcontainers.Azurite;
 using Testcontainers.MsSql;
 
@@ -40,14 +41,25 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
         builder.UseSetting("RateLimiting:OrderPermitLimit", "10000");
         builder.UseSetting("Outbox:PollInterval", "00:00:00.200"); // tests should not wait 5 seconds per round
+        // ExceptionHandlingTests checks the framework's own "request aborted" entry, which is logged at Debug.
+        builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware", "Debug");
 
         // Capture the e-mails instead of only logging them.
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmailSender>();
             services.AddSingleton<IEmailSender>(Emails);
+
+            // Keep the log entries, so tests can check what was logged and how often.
+            services.AddSingleton<ILoggerProvider>(Logs);
+
+            // Test-only endpoints that throw on purpose (exception handling tests).
+            services.AddControllersWithViews().AddApplicationPart(typeof(ThrowingTestController).Assembly);
         });
     }
+
+    /// <summary>Every log entry the app wrote during the test run.</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
 
     /// <summary>Every e-mail the outbox processor sent during the test run.</summary>
     public CapturingEmailSender Emails { get; } = new();

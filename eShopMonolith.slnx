@@ -6,6 +6,7 @@
     <Project Path="src/eShopMonolith.Web/eShopMonolith.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/eShopMonolith.ArchitectureTests/eShopMonolith.ArchitectureTests.csproj" />
     <Project Path="tests/eShopMonolith.Domain.Tests/eShopMonolith.Domain.Tests.csproj" />
     <Project Path="tests/eShopMonolith.Application.Tests/eShopMonolith.Application.Tests.csproj" />
     <Project Path="tests/eShopMonolith.IntegrationTests/eShopMonolith.IntegrationTests.csproj" />
