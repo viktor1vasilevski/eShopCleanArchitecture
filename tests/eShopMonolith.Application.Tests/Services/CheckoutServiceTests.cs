@@ -11,7 +11,7 @@ using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Tests.Services;
 
-public sealed class CheckoutServiceTests
+public sealed class CheckoutServiceTests : IDisposable
 {
     private const string UserId = "user-ana";
     private static readonly CheckoutRequest Address = new("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
@@ -34,6 +34,8 @@ public sealed class CheckoutServiceTests
     }
 
     private readonly TestMeterFactory _meters = new();
+
+    public void Dispose() => _meters.Dispose();
 
     private CheckoutService CreateService() =>
         new(_baskets, _orders, _customers, new ProductPricing(_discounts, TimeProvider.System),

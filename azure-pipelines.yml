@@ -37,7 +37,9 @@ stages:
               packageType: sdk
               useGlobalJson: true
 
-          - script: dotnet restore eShopMonolith.slnx
+          # --locked-mode: restore exactly the committed packages.lock.json files; fail if a project's packages differ
+          # from them (someone changed Directory.Packages.props without refreshing the lock files).
+          - script: dotnet restore eShopMonolith.slnx --locked-mode
             displayName: Restore
 
           # Warnings are errors (Directory.Build.props), so a green build means 0 warnings.

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace eShopMonolith.Application.Tests.Services;
 
-public sealed class OutboxProcessorTests
+public sealed class OutboxProcessorTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 9, 12, 0, 0, TimeSpan.Zero);
 
@@ -19,6 +19,8 @@ public sealed class OutboxProcessorTests
     private readonly FakeTimeProvider _clock = new(Now);
 
     private readonly TestMeterFactory _meters = new();
+
+    public void Dispose() => _meters.Dispose();
 
     private OutboxProcessor CreateProcessor() =>
         new(_outbox, _sender, _unitOfWork, _clock, _meters.Metrics, NullLogger<OutboxProcessor>.Instance);

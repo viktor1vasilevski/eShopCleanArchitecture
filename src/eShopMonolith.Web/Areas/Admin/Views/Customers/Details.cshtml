@@ -39,7 +39,7 @@
             else
             {
                 <form method="post" asp-action="Block" asp-route-id="@customer.UserId"
-                      onsubmit="return confirm('Block this customer? They will be signed out and cannot log in until you unblock them.');">
+                      data-confirm="Block this customer? They will be signed out and cannot log in until you unblock them.">
                     <button type="submit" class="btn btn-outline-danger w-100">Block</button>
                 </form>
             }

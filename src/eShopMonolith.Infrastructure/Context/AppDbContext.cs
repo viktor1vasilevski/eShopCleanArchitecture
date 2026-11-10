@@ -36,7 +36,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.HasSequence<int>(Configurations.OrderConfiguration.NumberSequence).StartsAt(1000);
 
         // Entity configurations (IEntityTypeConfiguration<T>) live in Configurations/.
-        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);    }
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+        // The domain creates the id (Entity.Id = Guid.CreateVersion7()), so the database never generates one.
+        // EF Core's default for a Guid key is "generated on add", and with that default a NEW entity that already has
+        // an id and is found through a navigation (basket.AddItem -> basket.Items) is taken for an EXISTING row:
+        // EF sends an UPDATE, it hits 0 rows, and the save fails as a concurrency conflict. That was the bug "a second
+        // product cannot be added to the basket". With ValueGeneratedNever EF treats an entity it discovers through a
+        // navigation as new (Added) – which, with ids made by the domain, is always right.
+        foreach (var entityType in builder.Model.GetEntityTypes()
+                     .Where(t => !t.IsOwned() && typeof(Domain.Primitives.Entity).IsAssignableFrom(t.ClrType)))
+        {
+            builder.Entity(entityType.ClrType).Property(nameof(Domain.Primitives.Entity.Id)).ValueGeneratedNever();
+        }
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

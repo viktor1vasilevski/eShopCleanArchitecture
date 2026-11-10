@@ -1,0 +1,36 @@
+/* Stars: five star glyphs, filled from the left (shared by the shop and the admin area). */
+/* The fill comes from a class (stars-0 ... stars-100, steps of 5 %) instead of an inline style="--stars-fill: 86%":
+   the Content Security Policy (style-src 'self') does not allow style attributes. One star is 20 %, so a 5 % step
+   is invisible. */
+.stars {
+  display: inline-block;
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  background: linear-gradient(90deg, #f59e0b var(--stars-fill, 0%), #d1d5db var(--stars-fill, 0%));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.stars-0 { --stars-fill: 0%; }
+.stars-5 { --stars-fill: 5%; }
+.stars-10 { --stars-fill: 10%; }
+.stars-15 { --stars-fill: 15%; }
+.stars-20 { --stars-fill: 20%; }
+.stars-25 { --stars-fill: 25%; }
+.stars-30 { --stars-fill: 30%; }
+.stars-35 { --stars-fill: 35%; }
+.stars-40 { --stars-fill: 40%; }
+.stars-45 { --stars-fill: 45%; }
+.stars-50 { --stars-fill: 50%; }
+.stars-55 { --stars-fill: 55%; }
+.stars-60 { --stars-fill: 60%; }
+.stars-65 { --stars-fill: 65%; }
+.stars-70 { --stars-fill: 70%; }
+.stars-75 { --stars-fill: 75%; }
+.stars-80 { --stars-fill: 80%; }
+.stars-85 { --stars-fill: 85%; }
+.stars-90 { --stars-fill: 90%; }
+.stars-95 { --stars-fill: 95%; }
+.stars-100 { --stars-fill: 100%; }

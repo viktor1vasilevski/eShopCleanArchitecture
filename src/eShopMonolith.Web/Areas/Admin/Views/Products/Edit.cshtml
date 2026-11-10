@@ -40,7 +40,7 @@
             @if (imageUrl is not null)
             {
                 <form method="post" asp-action="RemoveImage" asp-route-id="@id" class="mt-2"
-                      onsubmit="return confirm('Remove the image of this product?');">
+                      data-confirm="Remove the image of this product?">
                     <button type="submit" class="btn btn-outline-danger w-100">Remove image</button>
                 </form>
             }
@@ -76,43 +76,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
-        // Convenience only: the server checks size and format again (by content, not by name).
-        (() => {
-            const form = document.getElementById('image-upload-form');
-            const input = document.getElementById('image-file');
-            const error = document.getElementById('image-error');
-            const preview = document.getElementById('image-preview');
-            const previewImage = preview.querySelector('img');
-            const previewEmpty = preview.querySelector('span');
-            const previewNote = document.getElementById('image-preview-note');
-            const savedSrc = previewImage.getAttribute('src');
-            const maxBytes = Number(input.dataset.maxBytes);
-            let previewUrl = null;
-
-            const check = () => {
-                const file = input.files[0];
-                const tooLarge = file !== undefined && file.size > maxBytes;
-                error.textContent = tooLarge ? `The image cannot be larger than ${maxBytes / 1024 / 1024} MB.` : '';
-                error.hidden = !tooLarge;
-                return !tooLarge;
-            };
-
-            // Show the chosen file right away (it is only saved when Upload is clicked).
-            const showPreview = () => {
-                if (previewUrl) URL.revokeObjectURL(previewUrl);
-                const file = input.files[0];
-                previewUrl = file ? URL.createObjectURL(file) : null;
-                const src = previewUrl ?? savedSrc;
-                previewImage.hidden = !src;
-                if (src) previewImage.src = src;
-                previewEmpty.hidden = !!src;
-                preview.classList.toggle('admin-image-empty', !src);
-                previewNote.hidden = !previewUrl;
-            };
-
-            input.addEventListener('change', () => { check(); showPreview(); });
-            form.addEventListener('submit', event => { if (!check()) event.preventDefault(); });
-        })();
-    </script>
+    <script src="~/js/admin/product-image.js" asp-append-version="true"></script>
 }

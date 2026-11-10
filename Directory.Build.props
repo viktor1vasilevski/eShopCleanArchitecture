@@ -9,4 +9,24 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- Code quality (Phase 10). Exceptions are in .editorconfig, each with the reason. -->
+  <PropertyGroup>
+    <!-- Microsoft's curated rule set ("recommended"); "all" is mostly noise. -->
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- The IDE style rules in .editorconfig are checked by the build too, not only shown in the editor. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+  <!-- Packages (Phase 10). Versions: Directory.Packages.props. -->
+  <PropertyGroup>
+    <!-- packages.lock.json per project: the exact package graph is committed, so the pipeline (restore with
+         locked mode) builds exactly what was built and tested locally – no silently different transitive version. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Known vulnerabilities (GitHub advisory database) in direct AND transitive packages fail the build
+         (warnings are errors). -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+
 </Project>

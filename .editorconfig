@@ -1,0 +1,45 @@
+# Code style and analyzer settings (Phase 10). Read by the editor AND by the build (EnforceCodeStyleInBuild in
+# Directory.Build.props); with TreatWarningsAsErrors every "warning" here fails the build.
+# Rule: only rules the code already follows are switched on, and every rule that is switched OFF says why.
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{cs,cshtml}]
+indent_size = 4
+
+[*.{json,xml,props,targets,csproj,slnx,yml,bicep,bicepparam}]
+indent_size = 2
+
+[*.cs]
+# --- Style the code already follows, now checked by the build ---
+# namespace X; (one indentation level less in every file)
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_diagnostic.IDE0161.severity = warning
+# Always write the accessibility (public/internal/private) – the reader should not need to know the defaults.
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:warning
+dotnet_diagnostic.IDE0040.severity = warning
+# One modifier order everywhere: public static readonly, not static public readonly.
+dotnet_diagnostic.IDE0036.severity = warning
+# System.* usings first.
+dotnet_sort_system_directives_first = true
+
+# --- Analyzer rules switched off, with the reason ---
+# CA1716 "identifier conflicts with a keyword" warns about names that are keywords in OTHER .NET languages
+# (VB: Shared, Error). These assemblies are used only by this C# solution; Requests.Shared and Result/Error are the
+# clearest names for what they are.
+dotnet_diagnostic.CA1716.severity = none
+
+[src/eShopMonolith.Infrastructure/Migrations/**.cs]
+# Written by the EF Core tools, never by hand (and regenerated in that style): analyzers and style rules skip
+# generated code, so a new migration never needs manual cleanup.
+generated_code = true
+
+[tests/**.cs]
+# Test names are sentences: Checkout_adds_the_order_received_email_to_the_outbox. Underscores make them readable in
+# the test explorer; CA1707 (no underscores in member names) is for public library APIs.
+dotnet_diagnostic.CA1707.severity = none

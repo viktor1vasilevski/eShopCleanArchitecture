@@ -1,7 +1,8 @@
 @model double
-@* A 0–5 rating as five stars, filled proportionally (e.g. 4.3 fills 86%). *@
+@* A 0–5 rating as five stars, filled proportionally (4.3 → 86 % → class stars-85, see stars.css). A class instead of
+   an inline style attribute: the Content Security Policy does not allow those. *@
 @{
-    var percent = Math.Clamp(Model / 5 * 100, 0, 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    var step = (int)(Math.Round(Math.Clamp(Model / 5 * 100, 0, 100) / 5, MidpointRounding.AwayFromZero) * 5);
     var label = $"{Model.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} out of 5 stars";
 }
-<span class="stars" style="--stars-fill: @(percent)%" role="img" aria-label="@label" title="@label">★★★★★</span>
+<span class="stars stars-@step" role="img" aria-label="@label" title="@label">★★★★★</span>

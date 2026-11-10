@@ -126,7 +126,7 @@
             <div class="d-flex flex-wrap gap-2 mt-3">
                 <a asp-controller="Reviews" asp-action="Edit" asp-route-id="@mine.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
                 <form asp-controller="Reviews" asp-action="Delete" asp-route-id="@mine.Id" method="post"
-                      onsubmit="return confirm('Delete your review?');">
+                      data-confirm="Delete your review?">
                     <input type="hidden" name="returnUrl" value="@productUrl" />
                     <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
                 </form>

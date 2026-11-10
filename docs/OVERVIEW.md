@@ -56,6 +56,7 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 **Production-grade phases** (after the feature roadmap; goal: textbook quality and understanding the *why*):
 
 9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
+10. Security headers + CSP, central package management + analyzers, audit trail.
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

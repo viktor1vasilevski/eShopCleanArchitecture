@@ -44,7 +44,7 @@
                     <form method="post" asp-action="Ship" asp-route-id="@Model.Id" class="mb-2">
                         <button type="submit" class="btn btn-primary w-100">Mark as shipped</button>
                     </form>
-                    <form method="post" asp-action="Cancel" asp-route-id="@Model.Id" onsubmit="return confirm('Cancel this order and give its stock back?');">
+                    <form method="post" asp-action="Cancel" asp-route-id="@Model.Id" data-confirm="Cancel this order and give its stock back?">
                         <button type="submit" class="btn btn-outline-danger w-100">Cancel order</button>
                     </form>
                     break;

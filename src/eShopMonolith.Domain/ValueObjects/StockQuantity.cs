@@ -55,5 +55,5 @@ public sealed class StockQuantity : ValueObject
         yield return Value;
     }
 
-    public override string ToString() => Value.ToString();
+    public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

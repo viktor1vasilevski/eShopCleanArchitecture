@@ -39,7 +39,7 @@ else
                     <span class="text-muted small me-auto">Written @review.CreatedAtUtc.ToString("d MMM yyyy")</span>
                     <a asp-controller="Reviews" asp-action="Edit" asp-route-id="@review.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
                     <form asp-controller="Reviews" asp-action="Delete" asp-route-id="@review.Id" method="post"
-                          onsubmit="return confirm('Delete this review?');">
+                          data-confirm="Delete this review?">
                         <input type="hidden" name="returnUrl" value="@Url.Action("Reviews", "Profile")" />
                         <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
                     </form>

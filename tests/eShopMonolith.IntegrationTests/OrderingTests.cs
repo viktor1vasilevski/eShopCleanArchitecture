@@ -41,6 +41,28 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task A_second_product_can_be_added_to_an_existing_basket_and_bought()
+    {
+        // Regression (found by the owner in Phase 10): the second line of an existing basket was taken for an existing
+        // row (domain-generated id) and the save failed as "changed by someone else". Every earlier test used one
+        // product per basket.
+        var first = await NewProductAsync(price: 10m);
+        var second = await NewProductAsync(price: 20m);
+        var customer = await factory.RegisterCustomerAsync();
+
+        var addFirst = await customer.AddToBasketAsync(first);
+        var addSecond = await customer.AddToBasketAsync(second);
+
+        // Success redirects to the basket; a failure goes back to the product page with an error message.
+        Assert.Equal("/Basket", addFirst.Headers.Location?.OriginalString);
+        Assert.Equal("/Basket", addSecond.Headers.Location?.OriginalString);
+
+        var order = await OrderAsync(OrderIdFrom(await customer.CheckoutAsync()));
+        Assert.Equal(2, order.Lines.Count);
+        Assert.Equal(30m, order.Total);
+    }
+
+    [Fact]
     public async Task Checkout_takes_the_stock_empties_the_basket_and_shows_the_order()
     {
         var productId = await NewProductAsync(stock: 5, price: 12.50m);

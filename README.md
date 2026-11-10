@@ -100,6 +100,29 @@ dotnet test eShopMonolith.slnx
 Docker must be running: the integration tests start disposable SQL Server and Azurite containers (they never touch
 your local database or Azurite data) and generate a random admin password per run. Details: [`docs/testing.md`](docs/testing.md).
 
+## Packages and code quality
+
+- **Versions live in one file**: [`Directory.Packages.props`](Directory.Packages.props) (Central Package Management).
+  A project only names the package: `<PackageReference Include="xunit" />`.
+- **Lock files** (`packages.lock.json`, one per project) record the exact package graph; the pipeline restores with
+  `--locked-mode` and fails if they are out of date. After adding or updating a package:
+  ```powershell
+  # 1. add/change the <PackageVersion> in Directory.Packages.props (and the <PackageReference> in the project)
+  dotnet restore eShopMonolith.slnx --force-evaluate   # 2. refresh the lock files
+  # 3. commit Directory.Packages.props, the .csproj and the changed packages.lock.json files together
+  ```
+- **NuGet Audit**: a package with a known vulnerability (also a transitive one) fails the build.
+- **Analyzers**: .NET analyzers (`latest-recommended`) and a few style rules from [`.editorconfig`](.editorconfig) run
+  in every build; warnings are errors. Every rule that is switched off is commented there with the reason.
+
+## Security headers
+
+Every response carries a strict **Content Security Policy** (only scripts and styles from our own files, no inline
+code) and the usual browser protections (`nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`,
+`Cross-Origin-Opener-Policy`) – `src/eShopMonolith.Web/Security/SecurityHeaders.cs`. So in views:
+JavaScript goes to `wwwroot/js`, styles to `wwwroot/css`, and a confirm dialog is `<form data-confirm="Sure?">`.
+An architecture test fails the build on `<script>` without `src`, `on…=` attributes or `style=`.
+
 ## Migrations
 
 One context (`AppDbContext`), one schema (`dbo`), one migrations folder:

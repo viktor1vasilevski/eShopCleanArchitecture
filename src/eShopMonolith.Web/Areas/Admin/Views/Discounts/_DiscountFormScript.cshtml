@@ -1,19 +1,2 @@
 <partial name="_ValidationScriptsPartial" />
-<script>
-    // Convenience only: shows the product or the category picker and the help text for the chosen type.
-    // Without JavaScript both pickers stay visible and the server uses the one the scope needs.
-    (() => {
-        const type = document.getElementById('discount-type');
-        const scopes = document.querySelectorAll('input[name="Scope"]');
-
-        const update = () => {
-            document.querySelectorAll('[data-for-type]').forEach(el => el.hidden = el.dataset.forType !== type.value);
-            const scope = [...scopes].find(s => s.checked)?.value;
-            document.querySelectorAll('[data-for-scope]').forEach(el => el.hidden = scope !== undefined && el.dataset.forScope !== scope);
-        };
-
-        type.addEventListener('change', update);
-        scopes.forEach(s => s.addEventListener('change', update));
-        update();
-    })();
-</script>
+<script src="~/js/admin/discount-form.js" asp-append-version="true"></script>

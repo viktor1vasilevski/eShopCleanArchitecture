@@ -389,18 +389,7 @@ body.shop .btn-primary {
   text-align: start;
 }
 
-/* ---------- Stars (shared by the shop and the admin area) ---------- */
-/* Five star glyphs, filled from the left to --stars-fill (set inline, e.g. 86%). */
-.stars {
-  display: inline-block;
-  font-size: 1rem;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  background: linear-gradient(90deg, #f59e0b var(--stars-fill, 0%), #d1d5db var(--stars-fill, 0%));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+/* ---------- Stars: see stars.css (shared by the shop and the admin area) ---------- */
 
 .shop-product-rating,
 .shop-rating-link {
@@ -690,3 +679,8 @@ body.shop .btn-primary {
 }
 
 .shop-savings { color: #15803d; font-weight: 600; }
+
+/* ---------- Narrow centred cards (error, status, privacy pages) ---------- */
+/* Classes instead of style="max-width: ...": the Content Security Policy does not allow style attributes. */
+.shop-narrow { max-width: 32rem; }
+.shop-medium { max-width: 48rem; }

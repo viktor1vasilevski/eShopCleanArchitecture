@@ -145,7 +145,9 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 - **No aggregates**, but an entity owns its child collections (`Order` adds its own lines; the collection is
   exposed read-only).
 - **Base class** `Primitives/Entity`: `Id` (`Guid.CreateVersion7()` – time-ordered, good for the clustered index,
-  known before saving), `CreatedAtUtc`, `UpdatedAtUtc`. The timestamps have private setters and are filled by
+  known before saving; mapped `ValueGeneratedNever` for every entity in `AppDbContext.OnModelCreating` – with EF's
+  default "generated on add", a new child found through a navigation, e.g. a second basket line, is taken for an
+  existing row and its INSERT becomes an UPDATE that fails as a concurrency conflict), `CreatedAtUtc`, `UpdatedAtUtc`. The timestamps have private setters and are filled by
   `AuditInterceptor` using `TimeProvider` – also when only an owned value object was replaced (the owner itself
   stays "Unchanged" for EF Core in that case). All times are **UTC** (`UtcDateTimeConverter` on every `DateTime`).
 - **Optimistic concurrency**: a shadow `RowVersion` on `Product`, round-tripped as base64 in a hidden form field.
@@ -180,6 +182,12 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 - Shop pages in the root; admin pages in `Areas/Admin` (`AdminControllerBase` requires the `Admin` role).
   The area route defaults to the dashboard, so `/Admin` and `/Admin/Dashboard` are the same page.
 - Global anti-forgery filter on every unsafe method; local-only redirects.
+- **Security headers** (Phase 10, `Security/SecurityHeaders`, first middleware, set in `OnStarting` so error pages and
+  static files get them too): a strict CSP (`'self'` only, no `'unsafe-inline'`; `img-src` also `data:` for
+  Bootstrap's icons and `blob:` for the image preview; Development adds local WebSockets for hot reload),
+  `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`;
+  no `Server` header. Views therefore have no inline code: `wwwroot/js/site.js` (`data-confirm`), `js/admin/*.js`,
+  CSS classes (`stars-0 … stars-100` in `css/stars.css`, `shop-narrow`).
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429).
 - **Unhandled exceptions** (Phase 9): one `ErrorHandling/GlobalExceptionHandler : IExceptionHandler` decides status,
@@ -223,6 +231,7 @@ Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolit
 | Rich entities: no public setters, no public constructors; immutable value objects; both sealed (4) | `DomainConventionTests` |
 | Implementations of `Application.Interfaces` are `internal` (DI only); validators end with `Validator` (5, 6) | `ImplementationVisibilityTests` |
 | Thin controllers: sealed, `*Controller` / `*ControllerBase`, no repositories, `IUnitOfWork` or Infrastructure types (7) | `WebConventionTests` |
+| Views have no inline `<script>`, `on…=` handlers or `style=` – the Content Security Policy would block them (7) | `RazorContentSecurityPolicyTests` |
 
 A justified exception goes into the test's allow-list **with a reason** (today: `AppDbContext` is public), never by
 weakening the rule.

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using eShopMonolith.Domain.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +10,8 @@ namespace eShopMonolith.IntegrationTests.Infrastructure;
 /// findable in the shared log.
 /// </summary>
 [Route("__test/throw")]
+[SuppressMessage("Performance", "CA1822:Mark members as static",
+    Justification = "MVC only discovers instance methods as actions; a static action would be a 404.")]
 public sealed class ThrowingTestController : Controller
 {
     public const string DomainErrorCode = "Test.RuleBroken";

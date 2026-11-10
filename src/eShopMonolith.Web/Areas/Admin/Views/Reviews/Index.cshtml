@@ -117,7 +117,7 @@ else
                         </details>
                     }
                     <form method="post" asp-action="Delete" asp-route-id="@review.Id" class="ms-auto"
-                          onsubmit="return confirm('Delete this review permanently?');">
+                          data-confirm="Delete this review permanently?">
                         <input type="hidden" name="returnUrl" value="@returnUrl" />
                         <button type="submit" class="btn btn-sm btn-link text-danger">Delete</button>
                     </form>

@@ -174,6 +174,14 @@ central package management (later phases from the roadmap discussion).
   2. EF Core logged every SQL command at *Information* in Production (only Development had it at *Warning*).
   Tests now: Architecture 15, Domain 99, Application 84, integration 92 – green, integration twice; 0 warnings.
   **Next push** deploys the fixes; then check that `SELECT [OutboxMessages]` no longer appears without a parent.
+- 2026-11-10: pushed as `e449240`; pipeline run **#279 green**. Checked in Log Analytics (KQL via the API):
+  - before the fix ~60 dependencies per 5 minutes (outbox poll); after the new instance started (17:02 UTC) **0** – the
+    last poll spans and "Executed DbCommand" logs all come from the old instance during the swap;
+  - requests still recorded, their SQL queries as **children** of the request (not roots);
+  - the only new EF entry is a real one: *Error* "Failed executing DbCommand (35,011 ms)" – the first outbox poll of
+    the new instance timed out (most likely the serverless database resuming from auto-pause); the next rounds
+    succeeded (no further errors). Exactly what telemetry should show: real errors, no noise.
+  **Phase done** (pending the owner's own look in the portal).
 
 ### Differences from the plan
 | What | Why |

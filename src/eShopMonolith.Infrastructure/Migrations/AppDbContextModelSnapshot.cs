@@ -161,7 +161,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Basket", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -184,7 +183,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.BasketItem", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BasketId")
@@ -216,7 +214,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Category", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -237,7 +234,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Customer", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -262,7 +258,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Discount", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("CategoryId")
@@ -320,7 +315,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Order", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -365,7 +359,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.OrderLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -401,7 +394,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Attempts")
@@ -456,7 +448,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Product", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("CategoryId")
@@ -492,7 +483,6 @@ namespace eShopMonolith.Infrastructure.Migrations
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Review", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")

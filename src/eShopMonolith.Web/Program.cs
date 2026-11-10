@@ -8,6 +8,7 @@ using eShopMonolith.Web.ErrorHandling;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Observability;
 using eShopMonolith.Web.Options;
+using eShopMonolith.Web.Security;
 using eShopMonolith.Web.Services;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Localization;
@@ -84,7 +85,13 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>(name: "database", tags: ["ready"])
     .AddBlobStorageCheck(name: "blob-storage", tags: ["ready"]);
 
+// No "Server: Kestrel" header: it tells an attacker nothing useful to us, but saves them a lookup.
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
+
 var app = builder.Build();
+
+// First in the pipeline, so every response – also static files and error pages – carries the browser protections.
+app.UseSecurityHeaders(app.Environment.IsDevelopment());
 
 if (app.Environment.IsDevelopment())
 {
@@ -104,7 +111,7 @@ else
         }
         catch (Exception ex)
         {
-            app.Logger.LogCritical(ex, "Identity seeding failed. Have the migrations been applied?");
+            ProgramLog.SeedingFailed(app.Logger, ex);
         }
     }
 
@@ -150,3 +157,10 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 await app.RunAsync();
+
+/// <summary>Log messages of the startup code (source-generated, like every other log message in the app).</summary>
+internal static partial class ProgramLog
+{
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Identity seeding failed. Have the migrations been applied?")]
+    public static partial void SeedingFailed(ILogger logger, Exception exception);
+}

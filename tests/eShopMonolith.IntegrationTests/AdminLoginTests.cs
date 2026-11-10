@@ -113,7 +113,7 @@ public sealed class AdminLoginTests(EShopWebApplicationFactory factory)
         Assert.Single(adminsAfter, email => email == factory.AdminEmail);
     }
 
-    private Task CreateUserAsync(string email, string password, string role) =>
+    private Task<bool> CreateUserAsync(string email, string password, string role) =>
         factory.WithServiceAsync<UserManager<AppUser>, bool>(async userManager =>
         {
             var user = new AppUser { UserName = email, Email = email, RegisteredAtUtc = DateTime.UtcNow };

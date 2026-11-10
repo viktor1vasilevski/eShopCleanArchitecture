@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- Everything from the root Directory.Build.props first (MSBuild only picks up the nearest file). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!--
+    The pipeline builds the EF migration bundle self-contained for linux-x64 (azure-pipelines.yml). Declaring the
+    runtime here makes the lock files (packages.lock.json) contain its packages too, so that restore is also checked
+    against the committed lock files instead of silently rewriting them in CI. Normal builds stay portable.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifiers>linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+</Project>
