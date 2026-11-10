@@ -4,6 +4,10 @@
 // must match it exactly, like the solution's restore with --locked-mode.
 #:property NuGetLockFilePath=grant-sql-access.packages.lock.json
 #:property RestoreLockedMode=$(TF_BUILD)
+// File-based apps are prepared for Native AOT by default, which adds the ILCompiler package and the CURRENT machine's
+// runtime to the restore - a lock file made on Windows then never matches the Linux agent (run #281). This script
+// is only run with dotnet run, so no AOT: the lock file is the same on every machine.
+#:property PublishAot=false
 
 // Package versions: Directory.Packages.props (central package management applies to this script too).
 
