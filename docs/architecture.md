@@ -192,13 +192,32 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 - Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer).
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
+### Observability (Phase 9)
+```
+Application  ShopTelemetry.ActivitySource ("Checkout", "Outbox.ProcessDue", "Outbox.Send")   System.Diagnostics only
+             ShopMetrics (IMeterFactory): shop.orders.placed, shop.orders.status_changes{status,changed_by},
+                                          shop.outbox.messages{outcome}
+Web          AddObservability(): OpenTelemetry SDK – ASP.NET Core, HttpClient, SqlClient, Azure SDK, runtime
+             └─ exporter by configuration: APPLICATIONINSIGHTS_CONNECTION_STRING → Azure Monitor (managed identity)
+                                           OTEL_EXPORTER_OTLP_ENDPOINT → OTLP (Aspire Dashboard locally) | none
+```
+- Instrumented once, exported anywhere: the code does not know Application Insights; the exporter is configuration.
+- Application uses only `System.Diagnostics` (part of .NET) – enforced by `LayerDependencyTests` ("no OpenTelemetry").
+- Metrics through `IMeterFactory` (DI-owned meters, isolated per test); counted only **after** a successful save.
+- A failed `Result` marks its span as an error with `shop.error.code` – a business failure is not an exception.
+- Noise and cost: `/health*` and static files are not traced; `DropParentlessClientSpansSampler` drops database/HTTP
+  calls that belong to no request (the outbox poll every few seconds); an empty outbox round creates no span.
+  Traces are sampled by `Observability:SamplingRatio` (default 1.0); logs and metrics are not sampled.
+- Privacy: no e-mail addresses or names in spans or logs; SQL spans carry the parameterised statement, never values.
+- The error page's trace id (Part A) is the `OperationId` in Application Insights.
+
 ## 8. Rules enforced by tests
 Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolith.ArchitectureTests` fails the build
 (and the pipeline) when one is broken.
 
 | Rule (section) | Test |
 |---|---|
-| Layers point inwards; Domain without frameworks; Application without EF Core, Dapper, SqlClient, ASP.NET Core, `IConfiguration`, Azure (1) | `LayerDependencyTests` (NetArchTest, reads the IL) |
+| Layers point inwards; Domain without frameworks; Application without EF Core, Dapper, SqlClient, ASP.NET Core, `IConfiguration`, Azure, OpenTelemetry (1) | `LayerDependencyTests` (NetArchTest, reads the IL) |
 | Rich entities: no public setters, no public constructors; immutable value objects; both sealed (4) | `DomainConventionTests` |
 | Implementations of `Application.Interfaces` are `internal` (DI only); validators end with `Validator` (5, 6) | `ImplementationVisibilityTests` |
 | Thin controllers: sealed, `*Controller` / `*ControllerBase`, no repositories, `IUnitOfWork` or Infrastructure types (7) | `WebConventionTests` |
@@ -210,8 +229,8 @@ weakening the rule.
 
 ```
 Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/  Helpers/
-Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Helpers/  Extensions/
+Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Helpers/  Extensions/  Diagnostics/
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
                 Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/
-Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/  ErrorHandling/
+Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/  ErrorHandling/  Observability/
 ```

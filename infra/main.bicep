@@ -2,8 +2,8 @@
 // Deployed by azure-pipelines.yml with:
 //   az deployment group create -g rg-eshopmonolith -f infra/main.bicep -p infra/main.dev.bicepparam
 // Re-deploying is safe: Bicep is declarative, so unchanged resources are left as they are.
-// Compared with eShopAzure: no Service Bus, Functions app or Application Insights – the web app sends the
-// order e-mails itself from its outbox.
+// Compared with eShopAzure: no Service Bus or Functions app – the web app sends the order e-mails itself from its
+// outbox. Telemetry (Phase 9): OpenTelemetry → workspace-based Application Insights, signed in with the managed identity.
 
 targetScope = 'resourceGroup'
 
@@ -47,6 +47,8 @@ var names = {
   imagesContainer: 'product-images' // = BlobStorageOptions.ContainerName default
   emailService: 'ecs-eshopmonolith-${environmentName}-${suffix}'
   communicationService: 'acs-eshopmonolith-${environmentName}-${suffix}'
+  logAnalytics: 'log-eshopmonolith-${environmentName}'
+  appInsights: 'appi-eshopmonolith-${environmentName}'
 }
 var tags = {
   project: 'eShopMonolith'
@@ -54,7 +56,7 @@ var tags = {
 }
 var isFreeTier = contains(['F1', 'D1'], appServicePlanSku)
 
-// Built-in role definition IDs (the same in every tenant). The pipeline may assign ONLY these four
+// Built-in role definition IDs (the same in every tenant). The pipeline may assign ONLY these five
 // (ABAC condition on its "Role Based Access Control Administrator" assignment – docs/azure-setup.md).
 var roles = {
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6' // read secret values
@@ -63,6 +65,8 @@ var roles = {
   // The only built-in role that allows sending e-mail with an Entra token. Broad (it also manages the resource),
   // so it is assigned on the one Communication Services resource only.
   communicationAndEmailServiceOwner: '09976791-48a7-449e-bb21-39d1a415f350'
+  // Send telemetry to Application Insights with an Entra token (its local, key-based auth is off).
+  monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -137,6 +141,12 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'Email__SenderAddress'
           value: 'DoNotReply@${emailDomain.properties.mailFromSenderDomain}'
+        }
+        {
+          // Only an address here (which resource, which endpoint): local auth is off, so sending needs the app's
+          // Entra token as well. The standard name, read by the OpenTelemetry setup in Program.cs.
+          name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+          value: appInsights.properties.ConnectionString
         }
       ]
       connectionStrings: [
@@ -365,6 +375,50 @@ resource emailSenderForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   name: guid(communicationService.id, identity.id, roles.communicationAndEmailServiceOwner)
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.communicationAndEmailServiceOwner)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Telemetry: Log Analytics stores it, Application Insights is the view on it (workspace-based).
+// Billed per GB ingested; the daily cap keeps dev within the free monthly amount (5 GB per billing account).
+// When the cap is reached, ingestion stops until the next day – acceptable for dev, never for prod.
+// ---------------------------------------------------------------------------------------------
+resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: names.logAnalytics
+  location: location
+  tags: tags
+  properties: {
+    sku: {
+      name: 'PerGB2018' // pay-as-you-go
+    }
+    retentionInDays: 30 // included in the price
+    workspaceCapping: {
+      dailyQuotaGb: json('0.1') // ~3 GB/month at most
+    }
+  }
+}
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: names.appInsights
+  location: location
+  tags: tags
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logAnalytics.id
+    IngestionMode: 'LogAnalytics'
+    DisableLocalAuth: true // no instrumentation-key-only ingestion: an Entra token is required
+  }
+}
+
+// The app may publish telemetry to this one Application Insights resource.
+resource telemetryPublisherForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: appInsights
+  name: guid(appInsights.id, identity.id, roles.monitoringMetricsPublisher)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringMetricsPublisher)
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
   }

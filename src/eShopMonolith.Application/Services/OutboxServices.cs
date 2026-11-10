@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Domain.Entities;
@@ -79,40 +80,70 @@ internal sealed partial class OutboxProcessor(
     IEmailSender emailSender,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
+    ShopMetrics metrics,
     ILogger<OutboxProcessor> logger) : IOutboxProcessor
 {
     public const int BatchSize = 20;
 
     public async Task<int> ProcessDueAsync(CancellationToken cancellationToken = default)
     {
+        // The query for due messages runs every few seconds and usually finds nothing: it gets no span of its own
+        // (the host drops such parentless database spans), otherwise the traces would be mostly empty polling.
         var due = await outbox.GetDueAsync(timeProvider.GetUtcNow().UtcDateTime, BatchSize, cancellationToken);
         if (due.Count == 0)
             return 0;
 
+        // Background work has no HTTP request: without this span the e-mails would be invisible in the traces.
+        using var batch = ShopTelemetry.ActivitySource.StartActivity("Outbox.ProcessDue");
+        batch?.SetTag(ShopTelemetry.Tags.BatchSize, due.Count);
+
         foreach (var message in due)
         {
+            using var send = ShopTelemetry.ActivitySource.StartActivity("Outbox.Send");
+            send?.SetTag(ShopTelemetry.Tags.MessageId, message.Id);
+            send?.SetTag(ShopTelemetry.Tags.MessageType, message.Type);
+
             try
             {
                 await emailSender.SendAsync(Compose(message), cancellationToken);
                 message.MarkSent(timeProvider.GetUtcNow().UtcDateTime);
+                Handled(send, ShopMetrics.OutboxOutcomes.Sent);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 message.MarkFailed($"{ex.GetType().Name}: {ex.Message}", timeProvider.GetUtcNow().UtcDateTime);
+                send?.AddException(ex);
                 // Only ids and types: the payload contains personal data.
                 if (message.FailedAtUtc is null)
+                {
                     LogSendFailed(ex, message.Id, message.Type, message.Attempts);
+                    Handled(send, ShopMetrics.OutboxOutcomes.Retry);
+                }
                 else
+                {
                     LogGivenUp(ex, message.Id, message.Type, message.Attempts);
+                    Handled(send, ShopMetrics.OutboxOutcomes.GivenUp);
+                }
+
+                send.RecordFailure(ex.GetType().Name);
             }
         }
 
         // CancellationToken.None: what was sent must be recorded, even while the app is shutting down.
         var saved = await unitOfWork.SaveChangesAsync(CancellationToken.None);
         if (saved.IsFailure)
+        {
             LogSaveFailed(saved.Error.Code);
+            batch.RecordFailure(saved.Error.Code);
+        }
 
         return due.Count;
+    }
+
+    private void Handled(System.Diagnostics.Activity? send, string outcome)
+    {
+        send?.SetTag(ShopTelemetry.Tags.Outcome, outcome);
+        metrics.OutboxMessageHandled(outcome);
     }
 
     private static EmailMessage Compose(OutboxMessage message) => message.Type switch

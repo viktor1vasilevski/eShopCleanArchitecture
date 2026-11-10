@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using eShopMonolith.Application.Constants;
+using eShopMonolith.Application.Diagnostics;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
@@ -30,9 +33,37 @@ public sealed class CheckoutServiceTests
         _directory.Contacts[_ana.Id] = new Interfaces.CustomerContact("ana@test.local", "Ana");
     }
 
+    private readonly TestMeterFactory _meters = new();
+
     private CheckoutService CreateService() =>
         new(_baskets, _orders, _customers, new ProductPricing(_discounts, TimeProvider.System),
-            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _unitOfWork);
+            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _unitOfWork, _meters.Metrics);
+
+    [Fact]
+    public async Task A_placed_order_is_counted()
+    {
+        using var placed = new MetricCollector<long>(_meters, ShopTelemetry.Name, "shop.orders.placed");
+        BasketWith(1);
+
+        await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal(1, Assert.Single(placed.GetMeasurementSnapshot()).Value);
+    }
+
+    [Fact]
+    public async Task A_failed_checkout_is_not_counted_and_marks_its_span_as_failed()
+    {
+        using var placed = new MetricCollector<long>(_meters, ShopTelemetry.Name, "shop.orders.placed");
+        using var spans = new ActivityCollector(ShopTelemetry.Name);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address); // empty basket
+
+        Assert.True(result.IsFailure);
+        Assert.Empty(placed.GetMeasurementSnapshot());
+        var span = Assert.Single(spans.Stopped, a => a.OperationName == "Checkout");
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        Assert.Equal(OrderErrors.BasketEmpty.Code, span.GetTagItem(ShopTelemetry.Tags.ErrorCode));
+    }
 
     [Fact]
     public async Task Checkout_adds_the_order_received_email_to_the_outbox_in_the_same_save()

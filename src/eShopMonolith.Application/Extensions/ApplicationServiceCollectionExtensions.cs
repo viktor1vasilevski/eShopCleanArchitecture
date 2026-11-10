@@ -1,3 +1,4 @@
+using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Validations.Account;
@@ -34,6 +35,9 @@ public static class ApplicationServiceCollectionExtensions
 
         services.AddScoped<OrderEventRecorder>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
+
+        // Business metrics; IMeterFactory comes from the host (registered by every .NET 8+ host builder).
+        services.AddSingleton<ShopMetrics>();
 
         return services;
     }

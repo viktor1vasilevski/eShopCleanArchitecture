@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using eShopMonolith.Application.Constants;
+using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
@@ -27,9 +29,31 @@ internal sealed class CheckoutService(
     IRepository<Customer> customers,
     IProductPricing pricing,
     OrderEventRecorder events,
-    IUnitOfWork unitOfWork) : ICheckoutService
+    IUnitOfWork unitOfWork,
+    ShopMetrics metrics) : ICheckoutService
 {
     public async Task<Result<Guid>> PlaceOrderAsync(string userId, CheckoutRequest request, CancellationToken cancellationToken = default)
+    {
+        // One span around the whole use case: in a trace, its SQL queries appear as its children.
+        using var activity = ShopTelemetry.ActivitySource.StartActivity("Checkout");
+
+        var result = await PlaceAsync(userId, request, activity, cancellationToken);
+        if (result.IsSuccess)
+        {
+            activity?.SetTag(ShopTelemetry.Tags.OrderId, result.Value);
+            metrics.OrderPlaced();
+        }
+        else
+        {
+            activity.RecordFailure(result.Error.Code);
+        }
+
+        return result;
+    }
+
+    // The activity is passed in (not Activity.Current): with nobody listening it is null, and the tags must then not
+    // land on the HTTP request's span instead.
+    private async Task<Result<Guid>> PlaceAsync(string userId, CheckoutRequest request, Activity? activity, CancellationToken cancellationToken)
     {
         var address = DomainResult.Try(() => DeliveryAddress.Create(
             request.FullName, request.Street, request.City, request.PostalCode, request.Country, request.Phone));
@@ -51,6 +75,8 @@ internal sealed class CheckoutService(
         var prices = await pricing.QuoteAsync(
             basket.Items.Select(i => new ProductPriceInput(i.ProductId, i.Product.CategoryId, i.Product.Price.Value)).ToList(),
             cancellationToken);
+
+        activity?.SetTag(ShopTelemetry.Tags.OrderLines, basket.Items.Count);
 
         var number = await orders.NextNumberAsync(cancellationToken);
         var lines = basket.Items.Select(i => (i.Product, i.Quantity.Value, prices[i.ProductId])).ToList();

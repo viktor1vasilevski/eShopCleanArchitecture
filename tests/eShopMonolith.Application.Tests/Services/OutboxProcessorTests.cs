@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Messaging;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
 using eShopMonolith.Domain.Entities;
@@ -15,8 +18,42 @@ public sealed class OutboxProcessorTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeTimeProvider _clock = new(Now);
 
+    private readonly TestMeterFactory _meters = new();
+
     private OutboxProcessor CreateProcessor() =>
-        new(_outbox, _sender, _unitOfWork, _clock, NullLogger<OutboxProcessor>.Instance);
+        new(_outbox, _sender, _unitOfWork, _clock, _meters.Metrics, NullLogger<OutboxProcessor>.Instance);
+
+    [Fact]
+    public async Task Each_message_is_counted_by_outcome_and_gets_its_own_span()
+    {
+        using var handled = new MetricCollector<long>(_meters, ShopTelemetry.Name, "shop.outbox.messages");
+        using var spans = new ActivityCollector(ShopTelemetry.Name);
+        Add(OrderEventType.Placed, "2026-001010");
+        Add(OrderEventType.Shipped, "2026-001011");
+        _sender.FailFor.Add("2026-001011");
+
+        await CreateProcessor().ProcessDueAsync();
+
+        var outcomes = handled.GetMeasurementSnapshot().Select(m => m.Tags["outcome"]).Order().ToList();
+        Assert.Equal(["retry", "sent"], outcomes);
+
+        var batch = Assert.Single(spans.Stopped, a => a.OperationName == "Outbox.ProcessDue");
+        var sends = spans.Stopped.Where(a => a.OperationName == "Outbox.Send").ToList();
+        Assert.Equal(2, sends.Count);
+        Assert.All(sends, s => Assert.Equal(batch.SpanId, s.ParentSpanId));
+        Assert.Single(sends, s => s.Status == ActivityStatusCode.Error);
+    }
+
+    [Fact]
+    public async Task An_empty_round_creates_no_span()
+    {
+        // The poll runs every few seconds; an empty round must not fill the traces.
+        using var spans = new ActivityCollector(ShopTelemetry.Name);
+
+        await CreateProcessor().ProcessDueAsync();
+
+        Assert.Empty(spans.Stopped);
+    }
 
     private OutboxMessage Add(OrderEventType type, string number)
     {

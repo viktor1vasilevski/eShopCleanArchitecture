@@ -6,6 +6,7 @@ using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Web.ErrorHandling;
 using eShopMonolith.Web.Extensions;
+using eShopMonolith.Web.Observability;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Services;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -44,6 +45,9 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
 });
+
+// Traces, metrics and logs (OpenTelemetry). Exported only where configured: Application Insights in Azure, OTLP locally.
+builder.Services.AddObservability(builder.Configuration);
 
 // Unhandled exceptions: classified, logged once and shown as an error page (Testing and Production; Development
 // keeps the developer exception page).

@@ -1,4 +1,5 @@
 using eShopMonolith.Application.Constants;
+using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
@@ -11,7 +12,7 @@ using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
 
-internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder events, IUnitOfWork unitOfWork) : IOrderService
+internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder events, IUnitOfWork unitOfWork, ShopMetrics metrics) : IOrderService
 {
     public const int OrdersPerPage = 10;
 
@@ -45,11 +46,16 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
             return cancelled;
 
         await events.RecordAsync(order, OrderEventType.Cancelled, cancellationToken);
-        return await unitOfWork.SaveChangesAsync(cancellationToken);
+        var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
+        // Counted only once it is really saved: a metric must not count what was rolled back.
+        if (saved.IsSuccess)
+            metrics.OrderStatusChanged(order.Status, ShopMetrics.ChangedBy.Customer);
+
+        return saved;
     }
 }
 
-internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecorder events, IUnitOfWork unitOfWork) : IOrderAdminService
+internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecorder events, IUnitOfWork unitOfWork, ShopMetrics metrics) : IOrderAdminService
 {
     public Task<PagedResult<OrderSummaryResponse>> GetPagedAsync(OrderListRequest request, CancellationToken cancellationToken = default)
     {
@@ -104,7 +110,11 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         if (e is { } eventType)
             await events.RecordAsync(order, eventType, cancellationToken);
 
-        return await unitOfWork.SaveChangesAsync(cancellationToken);
+        var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (saved.IsSuccess)
+            metrics.OrderStatusChanged(order.Status, ShopMetrics.ChangedBy.Admin);
+
+        return saved;
     }
 }
 

@@ -14,15 +14,18 @@ Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 | Key Vault (Standard, RBAC) | `kv-eshopmono-dev-<suffix>` | cents |
 | Storage account (Standard LRS) + container `product-images` | `steshopmonodev<suffix>` | cents |
 | Email Communication Service + Azure-managed domain + Communication Services | `ecs-…`, `acs-eshopmonolith-dev-<suffix>` | ~0.00025 USD per e-mail |
+| Log Analytics workspace (pay-as-you-go, **daily cap 0.1 GB**, 30 days) + workspace-based Application Insights (Phase 9) | `log-eshopmonolith-dev`, `appi-eshopmonolith-dev` | free within 5 GB/month per billing account; above that ~2.3 USD/GB (region-dependent). The cap allows ~3 GB/month at most. |
 
-Expected total: **0 to a few cents per month**. No Service Bus, Functions or Application Insights (eShopAzure has them).
+Expected total: **0 to a few cents per month**. No Service Bus or Functions (eShopAzure has them).
 
 **F1 note**: the app sleeps after ~20 idle minutes. The outbox sender runs inside the app, so e-mails of an order wait
 until the app is awake again – nothing is lost (Phase 7).
 
 ## No keys or passwords anywhere
 - The web app uses its **managed identity** for SQL (`Authentication=Active Directory Default`), Blob Storage, Key Vault
-  and Communication Services. SQL is Entra-only; the storage account has shared keys disabled.
+  and Communication Services, and to send telemetry to Application Insights. SQL is Entra-only; the storage account
+  has shared keys disabled; Application Insights has local (key) auth disabled, so its connection string is only an
+  address.
 - The pipeline uses **workload identity federation** (no client secret).
 - The only secrets – the first admin's e-mail and password – are set by you in Key Vault and never leave it.
 
@@ -48,13 +51,13 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    # (a) SQL admin: runs the migrations and creates the app's database user.
    az ad group member add --group sg-eshopmonolith-sql-admins --member-id $sp
    ```
-   (b) *Role Based Access Control Administrator* on the resource group, **limited by a condition** to the four roles
+   (b) *Role Based Access Control Administrator* on the resource group, **limited by a condition** to the five roles
    Bicep assigns. `az role assignment create --condition` fails in Windows PowerShell 5.1 (quoting), so the
    assignment is created with `az rest` and a JSON body file:
    ```powershell
    $sub = "a8990ab2-16a8-4016-a646-453a78defa60"
    $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
-   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350}"
+   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb}"
    $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles))"
    @{ properties = @{
         roleDefinitionId = "/subscriptions/$sub/providers/Microsoft.Authorization/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"
@@ -63,8 +66,31 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    az rest --method put --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments/$([guid]::NewGuid())?api-version=2022-04-01" --body "@body.json"
    Remove-Item body.json
    ```
-   The four roles: Key Vault Secrets User (app reads secrets), Key Vault Secrets Officer (you set them), Storage Blob
-   Data Contributor (app + you), Communication and Email Service Owner (app sends e-mail).
+   The five roles: Key Vault Secrets User (app reads secrets), Key Vault Secrets Officer (you set them), Storage Blob
+   Data Contributor (app + you), Communication and Email Service Owner (app sends e-mail), Monitoring Metrics
+   Publisher (app sends telemetry, Phase 9).
+
+   **Phase 9 – existing setup (done once, before the first push with telemetry):** the assignment from (b) was
+   created with four roles. Add the fifth by updating the **same** assignment's condition (a PUT on its existing
+   name replaces the condition; nothing else changes). Without this, the deployment fails with *AuthorizationFailed*
+   on `telemetryPublisherForApp`.
+   ```powershell
+   $sub = "a8990ab2-16a8-4016-a646-453a78defa60"
+   $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
+   $sp = "00d663ad-4379-4243-b975-caac54e9ef24"
+   # The existing "Role Based Access Control Administrator" assignment of the pipeline's service principal:
+   $name = az role assignment list --assignee $sp --scope $scope --role f58310d9-a9f6-439a-9e8d-f62e7b41a168 --query "[0].name" -o tsv
+   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb}"
+   $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles))"
+   @{ properties = @{
+        roleDefinitionId = "/subscriptions/$sub/providers/Microsoft.Authorization/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"
+        principalId = $sp; principalType = "ServicePrincipal"
+        condition = $condition; conditionVersion = "2.0" } } | ConvertTo-Json -Depth 5 | Out-File body.json -Encoding ascii
+   az rest --method put --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments/$($name)?api-version=2022-04-01" --body "@body.json"
+   Remove-Item body.json
+   # Check: the condition now lists five GUIDs.
+   az role assignment list --assignee $sp --scope $scope --role f58310d9-a9f6-439a-9e8d-f62e7b41a168 --query "[0].condition" -o tsv
+   ```
 
 5. Azure DevOps → *Pipelines* → *Environments* → *New environment* → name **`eshopmonolith-dev`**, resource *None*.
    It is **not** created automatically (run #274 failed without it). On the first run, *Permit* the pipeline to use the
@@ -99,6 +125,27 @@ login – changing the password happens in the app.
 - Log in as admin, upload a product image, place an order → an e-mail from `DoNotReply@<guid>.azurecomm.net`
   (check the spam folder).
 - Logs: `az webapp log tail -g rg-eshopmonolith -n <app>` (after `az webapp log config --application-logging filesystem`).
+
+## Telemetry (Application Insights, Phase 9)
+Portal → `appi-eshopmonolith-dev`. Data arrives 1–3 minutes after the request.
+- **Transaction search** / **Performance** → a request → *end-to-end transaction*: the request, its SQL queries,
+  Blob Storage calls and – for a checkout – the `Checkout` span, as one timeline.
+- **Failures** → exceptions with their log entry (`Unhandled exception in GET /…`).
+- **The trace id from the error page** ("Trace ID: …") finds that exact request. *Logs* (KQL):
+  ```kusto
+  union AppRequests, AppDependencies, AppTraces, AppExceptions
+  | where OperationId == "<trace id from the error page>"
+  | order by TimeGenerated asc
+  ```
+- Business metrics (*Metrics* → namespace *azure.applicationinsights* / custom, or KQL):
+  ```kusto
+  AppMetrics
+  | where Name in ("shop.orders.placed", "shop.orders.status_changes", "shop.outbox.messages")
+  | summarize sum(Sum) by Name, bin(TimeGenerated, 1h)
+  ```
+- Outbox e-mails: `Outbox.ProcessDue` → `Outbox.Send` spans (background work, no HTTP request).
+- Ingestion so far today (cost check): workspace `log-eshopmonolith-dev` → *Usage and estimated costs*. At the daily
+  cap (0.1 GB) ingestion stops until midnight UTC and a banner says so.
 
 ## Delete the environment
 ```powershell

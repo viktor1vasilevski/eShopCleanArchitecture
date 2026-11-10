@@ -73,6 +73,21 @@ the order. A background service in the app sends it within a few seconds. Locall
 e-mail is only logged – the subject, never the address: `[log-only e-mail] "We received your order 2026-001000"`.
 In Azure, `Email:Endpoint` is set by Bicep and the e-mails go out through Azure Communication Services.
 
+### Telemetry locally (optional)
+
+The app is instrumented with OpenTelemetry (traces, metrics, logs). Nothing is exported unless configured. To see
+the traces of your own clicks, start the **Aspire Dashboard** in a throw-away container and run the launch profile
+**`http + telemetry`** (it sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317`):
+
+```powershell
+docker run --rm -d --name aspire-dashboard -p 18888:18888 -p 4317:18889 `
+  -e DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true mcr.microsoft.com/dotnet/aspire-dashboard:latest
+dotnet run --project src/eShopMonolith.Web --launch-profile "http + telemetry"
+# http://localhost:18888 → Traces / Metrics / Structured logs.   Stop it: docker stop aspire-dashboard
+```
+Anonymous access is fine only on your own machine (the dashboard listens on localhost). In Azure the same data goes
+to Application Insights ([`docs/azure-setup.md`](docs/azure-setup.md#telemetry-application-insights-phase-9)).
+
 > Changing the secrets later does **not** change an existing admin. To start over locally, drop the database
 > (`dotnet ef database drop -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web`) and run again.
 
