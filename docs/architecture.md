@@ -207,6 +207,8 @@ Web          AddObservability(): OpenTelemetry SDK – ASP.NET Core, HttpClient,
 - A failed `Result` marks its span as an error with `shop.error.code` – a business failure is not an exception.
 - Noise and cost: `/health*` and static files are not traced; `DropParentlessClientSpansSampler` drops database/HTTP
   calls that belong to no request (the outbox poll every few seconds); an empty outbox round creates no span.
+  The sampler is set **after** the exporters: the Azure Monitor exporter installs its own sampler, and the last one wins.
+  EF Core's per-command log ("Executed DbCommand") is at *Warning* in every environment – the SQL span already has it.
   Traces are sampled by `Observability:SamplingRatio` (default 1.0); logs and metrics are not sampled.
 - Privacy: no e-mail addresses or names in spans or logs; SQL spans carry the parameterised statement, never values.
 - The error page's trace id (Part A) is the `OperationId` in Application Insights.

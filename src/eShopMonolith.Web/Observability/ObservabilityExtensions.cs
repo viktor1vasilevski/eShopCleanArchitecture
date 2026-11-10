@@ -37,8 +37,6 @@ public static class ObservabilityExtensions
             // service.name: how the app is called in every tool (Application Insights: "cloud role name").
             .ConfigureResource(resource => resource.AddService(ShopTelemetry.Name))
             .WithTracing(tracing => tracing
-                .SetSampler(new DropParentlessClientSpansSampler(
-                    new ParentBasedSampler(new TraceIdRatioBasedSampler(options.SamplingRatio))))
                 .AddSource(ShopTelemetry.Name)
                 .AddSource("Azure.*")
                 .AddAspNetCoreInstrumentation(aspNetCore => aspNetCore.Filter = IsWorthTracing)
@@ -65,6 +63,12 @@ public static class ObservabilityExtensions
 
         if (!string.IsNullOrWhiteSpace(configuration[OtlpEndpointKey]))
             builder.UseOtlpExporter(); // reads OTEL_EXPORTER_OTLP_ENDPOINT / _PROTOCOL itself
+
+        // The sampler is set LAST, on purpose: UseAzureMonitorExporter installs its own (rate-limited) sampler, and the
+        // last SetSampler wins. Set first (as in the first version), ours was silently replaced in Azure and the
+        // outbox poll query was recorded every 5 seconds (found in run #278; covered by ObservabilityTests).
+        builder.WithTracing(tracing => tracing.SetSampler(new DropParentlessClientSpansSampler(
+            new ParentBasedSampler(new TraceIdRatioBasedSampler(options.SamplingRatio)))));
 
         return services;
     }

@@ -3,6 +3,7 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.IntegrationTests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace eShopMonolith.IntegrationTests;
 
@@ -32,6 +33,19 @@ public sealed class HealthAndWiringTests(EShopWebApplicationFactory factory)
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         Assert.Same(context, unitOfWork);
+    }
+
+    [Fact]
+    public async Task Sql_commands_are_not_logged_outside_development()
+    {
+        // Every query is already a SQL span in the trace. Logging each one as well (EF Core's "Executed DbCommand" at
+        // Information) doubled the telemetry and its cost in Application Insights (found after run #278).
+        using var client = factory.CreateClientWithoutRedirects();
+
+        await client.GetAsync("/");
+
+        Assert.DoesNotContain(factory.Logs.Entries, e =>
+            e.Category == "Microsoft.EntityFrameworkCore.Database.Command" && e.Level < LogLevel.Warning);
     }
 
     [Fact]

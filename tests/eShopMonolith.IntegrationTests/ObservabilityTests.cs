@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Web.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,8 +34,7 @@ public sealed class ObservabilityTests
     [Theory]
     [InlineData(null, null)]
     [InlineData("http://localhost:4317", null)]
-    // A syntactically valid connection string (all zeros), not a real resource: nothing is sent while building.
-    [InlineData(null, "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://localhost/")]
+    [InlineData(null, AppInsightsTestConnectionString)]
     public void Host_starts_with_any_exporter_configuration(string? otlpEndpoint, string? appInsights)
     {
         using var provider = BuildProvider(new Dictionary<string, string?>
@@ -46,6 +46,41 @@ public sealed class ObservabilityTests
         Assert.NotNull(provider.GetService<TracerProvider>());
         Assert.NotNull(provider.GetService<MeterProvider>());
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AppInsightsTestConnectionString)]
+    public void Parentless_client_spans_are_dropped_with_every_exporter(string? appInsights)
+    {
+        // Found in Azure (run #278): with the Azure Monitor exporter the outbox poll query was recorded every 5 s.
+        // An exporter must never replace our sampler.
+        using var provider = BuildProvider(new Dictionary<string, string?>
+        {
+            [ObservabilityExtensions.AppInsightsConnectionStringKey] = appInsights,
+        });
+        provider.GetRequiredService<TracerProvider>();
+        var previous = Activity.Current;
+        Activity.Current = null; // a background loop: no request around it
+
+        try
+        {
+            // Each span ends before the next starts, as in the real loop (a dropped span still becomes
+            // Activity.Current while it is open, and would be the parent of the next one).
+            using (var poll = ShopTelemetry.ActivitySource.StartActivity("poll", ActivityKind.Client))
+                Assert.False(poll?.Recorded ?? false);
+
+            using (var checkout = ShopTelemetry.ActivitySource.StartActivity("Checkout"))
+                Assert.True(checkout?.Recorded);
+        }
+        finally
+        {
+            Activity.Current = previous;
+        }
+    }
+
+    // A syntactically valid connection string (all zeros), not a real resource: nothing is sent in these tests.
+    private const string AppInsightsTestConnectionString =
+        "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://localhost/";
 
     [Fact]
     public void An_invalid_sampling_ratio_stops_the_start()

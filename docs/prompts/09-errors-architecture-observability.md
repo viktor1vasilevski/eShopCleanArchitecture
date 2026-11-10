@@ -167,6 +167,13 @@ central package management (later phases from the roadmap discussion).
   **Before the push:** the owner extends the pipeline's ABAC condition with the fifth role (`azure-setup.md`).
 - 2026-11-10: ABAC condition extended by the owner (Azure Cloud Shell): write and delete both list the five roles,
   including Monitoring Metrics Publisher (`3913510d-…`). Next: commit, push, check the deployment.
+- 2026-11-10: pushed as `621be60`; pipeline run **#278 green**. Log Analytics + Application Insights created; telemetry
+  arrives with the managed identity (requests, SQL dependencies, traces, metrics – checked with KQL via the Log
+  Analytics API). Two problems found in the real data, both fixed (rows "after #278" below):
+  1. 112 of 115 dependencies were the outbox poll query – the sampler was replaced by the Azure Monitor exporter's.
+  2. EF Core logged every SQL command at *Information* in Production (only Development had it at *Warning*).
+  Tests now: Architecture 15, Domain 99, Application 84, integration 92 – green, integration twice; 0 warnings.
+  **Next push** deploys the fixes; then check that `SELECT [OutboxMessages]` no longer appears without a parent.
 
 ### Differences from the plan
 | What | Why |
@@ -177,6 +184,8 @@ central package management (later phases from the roadmap discussion).
 | C5: `DropParentlessClientSpansSampler` | Found while designing the outbox span: the poll query runs every 5 s outside any request and would create thousands of one-span traces a day. An empty outbox round creates no span at all (unit test). |
 | C5: Azure SDK spans enabled (`Azure.Experimental.EnableActivitySource`) | Blob Storage, Key Vault and e-mail calls appear inside the request's trace. |
 | C9: sampling ratio validated at startup (0–1) | A wrong value should stop the start, not silently drop all traces. |
+| After #278: the sampler is set **after** the exporters | `UseAzureMonitorExporter` installs its own `RateLimitedSampler`; the last `SetSampler` wins, so ours (set first) was silently replaced in Azure only – local runs and tests had no Azure exporter. Found in the real data (outbox poll every 5 s); diagnosed by reading the provider's sampler; covered by `Parentless_client_spans_are_dropped_with_every_exporter` (failed before the fix, with the Azure exporter only). |
+| After #278: `Microsoft.EntityFrameworkCore.Database.Command` at *Warning* in `appsettings.json` | It was only in `appsettings.Development.json`. Before Phase 9 Production's logs went nowhere persistent; now every query was a log record **and** a span. Covered by `Sql_commands_are_not_logged_outside_development`. |
 | Tests: `ObservabilityTests` (sampler decisions, the host builds with each exporter configuration, invalid ratio) live in the integration test project but need no containers | It is the only test project that references Web; the sampler is `public` for that reason. |
 | A: **no "cancelled request" case** in the handler | The plan's claim that a closed tab is logged as an error was **wrong**: since .NET 8 the exception handler middleware answers an aborted request itself (499, *Debug* log "The request was aborted by the client.") and never calls `IExceptionHandler`. Found by the failing test; the case was dead code and is removed. The test now documents the framework behaviour instead. |
 | A: the handler logs `IExceptionHandlerPathFeature.Path` | By the time `IExceptionHandler` runs, the middleware has already set `Request.Path` to `/Home/Error`, so the first version logged the wrong path. Found by a failing test; the test now asserts the original path. |
