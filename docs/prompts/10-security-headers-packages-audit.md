@@ -163,6 +163,14 @@ CSP violation reporting (A5), transitive pinning (B2), soft delete (C1, unless y
   `Entity.Id` is `ValueGeneratedNever` for all entities (`AppDbContext`); migration `DomainGeneratedIds` (no SQL, model
   snapshot only). Regression test `A_second_product_can_be_added_to_an_existing_basket_and_bought` – fails without
   the fix, passes with it. Every earlier test used one product per basket. Integration 101 tests green (twice).
+- 2026-11-10: a "dark frame" shop look was tried at the owner's request and **reverted** by the owner (not committed).
+- 2026-11-10: runs **#280** and **#281** failed at "Grant the app identity access to the database" (the file-based
+  script under CPM, then its machine-specific lock file – both rows below); the app was not deployed by them, Azure
+  kept running `e449240`. Pushed as `4f9ce8a`: run **#282 green** (locked restore, all tests, Bicep, migrations
+  incl. the empty `DomainGeneratedIds`, SQL access, deploy, smoke test). Checked on the deployed app: `/`, a static
+  file, the 404 page and the login page all carry CSP, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`,
+  `Permissions-Policy`, `Cross-Origin-Opener-Policy` and no `Server` header; the home page has no inline script or
+  style. **Parts A and B done.** Part C (audit) postponed.
 
 ### Differences from the plan
 | What | Why |
