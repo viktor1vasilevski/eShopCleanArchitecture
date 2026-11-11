@@ -17,7 +17,7 @@ eShopMonolith.Web ──► eShopMonolith.Infrastructure ──► eShopMonolith
 | `Domain` | Entities, value objects, enums, domain rules, `DomainException`. | nothing |
 | `Application` | Use cases (services), interfaces (`IRepository<T>`, specific repositories, `IUnitOfWork`), requests/responses, validators, errors. | Domain, FluentValidation. **No EF Core, no Dapper, no ASP.NET Core, no `IConfiguration`.** |
 | `Infrastructure` | `AppDbContext`, configurations, migrations, repositories, Identity, interceptors, seeding. | Application, Domain |
-| `Web` | Controllers, views, view models, Program.cs, rate limiting, health checks. | Application, Infrastructure (DI only) |
+| `Web` | Controllers, views, view models, MCP tools, Program.cs, rate limiting, health checks. | Application, Infrastructure (DI only) |
 
 Controllers are thin: map the form to a request, validate, call one service, map the `Result` to a view or redirect.
 
@@ -197,8 +197,45 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   answered by the framework itself (499, *Debug*) and never reaches the handler. Development keeps the developer
   exception page.
 - Health: `/health` (liveness, no dependencies) and `/health/ready` (database + blob storage).
-- Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer).
+- Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer), `mcp` (the MCP endpoint, per IP).
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
+
+### MCP server (Phase 11)
+```
+Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
+   Authorization: Bearer <key>        │ McpApiKeyAuthenticationHandler → the configured admin (IAdminLookup)
+                                      │ policy McpAdmin (scheme McpApiKey + role Admin) → rate limit "mcp"
+                                      ▼
+                         Web/Mcp/Tools/*Tools ──► IValidator<TRequest> ──► Application service ──► Result
+                                      ▲                                                              │
+                                      └────────── ToolResults: JSON | tool error (code: message) ◄───┘
+```
+- **A second user interface, not a second application.** A tool does what an admin controller action does: build the
+  request, validate it with the same FluentValidation validator, call **one** use case, map the `Result`. Rules,
+  transactions, the outbox e-mails and the metrics are untouched – `CancelOrder` from Claude and from the admin page
+  are the same `IOrderAdminService.CancelAsync`.
+- **Off unless configured.** Without `Mcp:ApiKey` no scheme, no MCP services and no endpoint are registered; `/mcp`
+  answers 404. A key shorter than 32 characters or a missing `Mcp:AdminUserEmail` also keeps it closed (*Critical* log).
+- **The key opens `/mcp` only.** `McpApiKey` is an *additional* authentication scheme; the default stays the Identity
+  cookie. Only the endpoint's policy names the scheme, so the key means nothing to MVC. Keys are compared in constant
+  time (SHA-256 of both, then `FixedTimeEquals`).
+- **Runs as a real admin.** `IAdminLookup` (Application; Infrastructure asks `UserManager`) resolves
+  `Mcp:AdminUserEmail` on every request: the user must exist, be in role `Admin` and not be locked out. The principal
+  carries the user id, the role and `auth_method = mcp`.
+- **Stateless**: no MCP session in memory, so any instance answers any request and a restart loses nothing.
+- **Failures are tool errors, not exceptions**: `isError` with "Validation failed …" or `Code: message` – text the
+  model can act on. The error code also travels in the result's `_meta` and into the log.
+- **Concurrency tokens** are part of the tools (`UpdateProduct`, `ApproveReview`, `RejectReview`): Claude changes
+  exactly what it read, like the hidden form field.
+- **Dates** are ISO 8601 with an offset, converted to UTC in the tool; the server instructions name `Shop:TimeZone`.
+- **Rate limit** `mcp` (per IP, `RateLimiting:McpPermitLimit`). The limiter runs after authorization (unchanged order),
+  so it limits calls with a valid key; a wrong key is answered 401 before it.
+- `/mcp` answers a program: no HTML status pages for it (401/404/429 stay bare status codes).
+- **Logging**: one entry per tool call (tool, outcome, error code, duration) from a call-tool filter. Never the key,
+  the arguments or the results. The SDK's spans and metrics (`Experimental.ModelContextProtocol`) are exported.
+- **Deliberately missing**: delete tools, blocking customers, product images, OAuth. Texts written by customers reach
+  the model through the read tools (prompt injection), so write tools are annotated `destructiveHint` and the docs
+  tell the owner to keep them on "ask every time".
 
 ### Observability (Phase 9)
 ```
@@ -232,6 +269,7 @@ Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolit
 | Implementations of `Application.Interfaces` are `internal` (DI only); validators end with `Validator` (5, 6) | `ImplementationVisibilityTests` |
 | Thin controllers: sealed, `*Controller` / `*ControllerBase`, no repositories, `IUnitOfWork` or Infrastructure types (7) | `WebConventionTests` |
 | Views have no inline `<script>`, `on…=` handlers or `style=` – the Content Security Policy would block them (7) | `RazorContentSecurityPolicyTests` |
+| MCP tools: in `Web.Mcp.Tools`, sealed, Application services only (no Infrastructure, EF Core, repositories, `IUnitOfWork`); every tool and parameter described; every tool says read-only or destructive; the tool list is exactly the agreed one (7) | `McpConventionTests` |
 
 A justified exception goes into the test's allow-list **with a reason** (today: `AppDbContext` is public), never by
 weakening the rule.
@@ -244,4 +282,5 @@ Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Val
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
                 Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/
 Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/  ErrorHandling/  Observability/
+                Security/  Mcp/  Mcp/Tools/
 ```
