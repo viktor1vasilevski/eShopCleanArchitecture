@@ -66,6 +66,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IdentitySeeder>();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ICustomerDirectory, CustomerDirectory>();
+        services.AddScoped<IAdminLookup, AdminLookup>();
 
         services.AddBlobStorage(configuration);
         services.AddOutbox(configuration);

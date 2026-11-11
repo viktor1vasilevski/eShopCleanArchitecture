@@ -6,6 +6,7 @@ using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Web.ErrorHandling;
 using eShopMonolith.Web.Extensions;
+using eShopMonolith.Web.Mcp;
 using eShopMonolith.Web.Observability;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Security;
@@ -79,7 +80,15 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(RateLimitPolicies.Orders, context => RateLimitPartition.GetFixedWindowLimiter(
         context.User.GetUserId() ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimits.OrderPermitLimit, Window = TimeSpan.FromMinutes(1) }));
+
+    // The MCP endpoint, per client IP. Runs after authorization, so it limits calls that carry the right API key.
+    options.AddPolicy(RateLimitPolicies.Mcp, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = rateLimits.McpPermitLimit, Window = TimeSpan.FromMinutes(1) }));
 });
+
+// The admin use cases as tools for an AI assistant (MCP, /mcp) – only when Mcp:ApiKey is configured.
+builder.Services.AddShopMcp(builder.Configuration);
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>(name: "database", tags: ["ready"])
@@ -122,6 +131,9 @@ else
 // Friendly page for 404 and other error status codes without a body (keeps the original status code).
 app.UseStatusCodePagesWithReExecute("/Home/HttpStatus", "?code={0}");
 
+// /mcp answers a program, not a person: bare status codes instead of the HTML status page; 404 when not configured.
+app.UseShopMcp();
+
 app.UseHttpsRedirection();
 
 // One fixed culture for parsing and formatting, so "999.99" means the same on every machine and server.
@@ -145,6 +157,9 @@ app.MapStaticAssets();
 app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
 // Readiness: can the app reach its database and blob storage?
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+
+// Remote MCP server: API key + rate limit. Not mapped (404) when Mcp:ApiKey is not configured.
+app.MapShopMcp();
 
 app.MapControllerRoute(
         name: "areas",

@@ -29,6 +29,9 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     public string AdminEmail { get; } = "admin@test.local";
     public string AdminPassword { get; } = $"Aa1!{Guid.NewGuid():N}";
 
+    /// <summary>The API key of the MCP endpoint (/mcp), generated per run. Valid calls run as the seeded admin.</summary>
+    public string McpApiKey { get; } = $"{Guid.NewGuid():N}{Guid.NewGuid():N}";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // "Testing" (not Development): Program.cs does not migrate; InitializeAsync does it explicitly.
@@ -41,6 +44,9 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("RateLimiting:AuthPermitLimit", "10000");
         builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
         builder.UseSetting("RateLimiting:OrderPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:McpPermitLimit", "10000");
+        builder.UseSetting("Mcp:ApiKey", McpApiKey);
+        builder.UseSetting("Mcp:AdminUserEmail", AdminEmail);
         builder.UseSetting("Outbox:PollInterval", "00:00:00.200"); // tests should not wait 5 seconds per round
         // ExceptionHandlingTests checks the framework's own "request aborted" entry, which is logged at Debug.
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware", "Debug");

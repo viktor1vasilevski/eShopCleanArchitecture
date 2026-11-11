@@ -1,0 +1,68 @@
+using System.ComponentModel;
+using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Domain.Enums;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace eShopMonolith.Web.Mcp.Tools;
+
+/// <summary>
+/// Orders for the MCP client. Shipping and cancelling go through <see cref="IOrderAdminService"/>, so the customer's
+/// e-mail is written to the outbox in the same transaction as the new status – exactly as from the admin page.
+/// </summary>
+[McpServerToolType]
+public sealed class OrderTools(IOrderAdminService orderService)
+{
+    [McpServerTool(Name = "ListOrders", Title = "List orders", ReadOnly = true, OpenWorld = false)]
+    [Description("Lists orders, newest first, with id, order number, placedAtUtc, status, total and number of items. "
+        + "The result's totalCount is the number of ALL orders that match the filters (not only this page), so "
+        + "\"how many orders this week\" needs one call with placedFrom/placedTo and pageSize=1.")]
+    public async Task<CallToolResult> ListOrdersAsync(
+        [Description("Optional: only orders in this status.")] OrderStatus? status = null,
+        [Description("Optional: only orders placed at or after this moment. ISO 8601 WITH a UTC offset, e.g. 2026-11-09T00:00:00+01:00.")] DateTimeOffset? placedFrom = null,
+        [Description("Optional: only orders placed BEFORE this moment (exclusive). ISO 8601 with a UTC offset.")] DateTimeOffset? placedTo = null,
+        [Description("Optional text the order number or the recipient's name must contain.")] string? search = null,
+        [Description("Page number, starting at 1.")] int page = 1,
+        [Description("Orders per page, 1-100.")] int pageSize = ToolDefaults.PageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new OrderListRequest
+        {
+            Status = status,
+            PlacedFromUtc = placedFrom?.UtcDateTime,
+            PlacedToUtc = placedTo?.UtcDateTime,
+            Search = search,
+            Page = page,
+            PageSize = pageSize,
+        };
+        return ToolResults.Ok(await orderService.GetPagedAsync(request, cancellationToken));
+    }
+
+    [McpServerTool(Name = "GetOrder", Title = "Get order", ReadOnly = true, OpenWorld = false)]
+    [Description("Returns one order with its delivery address and its lines (product, quantity, price paid, discount).")]
+    public async Task<CallToolResult> GetOrderAsync(
+        [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
+        CancellationToken cancellationToken = default) =>
+        ToolResults.From(await orderService.GetAsync(orderId, cancellationToken));
+
+    [McpServerTool(Name = "MarkOrderShipped", Title = "Mark order as shipped", Destructive = true, OpenWorld = false)]
+    [Description("Marks a Placed order as Shipped. The customer gets an e-mail that cannot be taken back, and the "
+        + "order can no longer be cancelled. Only an order in status Placed can be shipped.")]
+    public async Task<CallToolResult> MarkOrderShippedAsync(
+        [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
+        CancellationToken cancellationToken = default) =>
+        ToolResults.From(
+            await orderService.ShipAsync(orderId, cancellationToken),
+            "The order is marked as shipped. The customer will get an e-mail.");
+
+    [McpServerTool(Name = "CancelOrder", Title = "Cancel order", Destructive = true, OpenWorld = false)]
+    [Description("Cancels a Placed order and gives its stock back. This cannot be undone, and the customer gets an "
+        + "e-mail. Only an order in status Placed can be cancelled (not a shipped or delivered one).")]
+    public async Task<CallToolResult> CancelOrderAsync(
+        [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
+        CancellationToken cancellationToken = default) =>
+        ToolResults.From(
+            await orderService.CancelAsync(orderId, cancellationToken),
+            "The order was cancelled and its stock given back. The customer will get an e-mail.");
+}
