@@ -61,11 +61,16 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
     {
         var status = request.Status;
         var search = request.Search;
+        var from = request.PlacedFromUtc;
+        var to = request.PlacedToUtc;
         return orders.GetPagedAsync(
             request,
             OrderProjections.Summary,
             filter: o => (status == null || o.Status == status)
-                && (search == null || o.Number.Contains(search) || o.DeliveryAddress.FullName.Contains(search)),
+                && (search == null || o.Number.Contains(search) || o.DeliveryAddress.FullName.Contains(search))
+                // An order is placed when it is created. From is inclusive, to is exclusive.
+                && (from == null || o.CreatedAtUtc >= from)
+                && (to == null || o.CreatedAtUtc < to),
             orderBy: OrderProjections.NewestFirst,
             cancellationToken);
     }

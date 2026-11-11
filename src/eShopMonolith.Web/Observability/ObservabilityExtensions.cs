@@ -1,6 +1,7 @@
 using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.Exporter;
 using eShopMonolith.Application.Diagnostics;
+using eShopMonolith.Web.Mcp;
 using eShopMonolith.Web.Options;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
@@ -39,11 +40,14 @@ public static class ObservabilityExtensions
             .WithTracing(tracing => tracing
                 .AddSource(ShopTelemetry.Name)
                 .AddSource("Azure.*")
+                // One span per MCP request / tool call (Phase 11); silent when the MCP endpoint is not configured.
+                .AddSource(McpExtensions.SdkTelemetryName)
                 .AddAspNetCoreInstrumentation(aspNetCore => aspNetCore.Filter = IsWorthTracing)
                 .AddHttpClientInstrumentation()
                 .AddSqlClientInstrumentation())
             .WithMetrics(metrics => metrics
                 .AddMeter(ShopTelemetry.Name)
+                .AddMeter(McpExtensions.SdkTelemetryName)
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
