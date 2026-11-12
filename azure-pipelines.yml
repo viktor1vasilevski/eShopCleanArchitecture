@@ -1,7 +1,8 @@
 # eShopMonolith CI/CD
-#   Every push / PR to main:  Build (restore, build, unit tests, integration tests, package).
-#   Push to main only:        Deploy_Dev, only if Build (incl. all tests) passed
-#                             (Bicep -> migration bundle -> SQL access -> app -> smoke test).
+#   Every push to main and every PR to main:  Build (restore, build, unit tests, integration tests, package).
+#   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
+#                                             (Bicep what-if + deploy -> migration bundle -> SQL access -> app
+#                                             -> smoke test /health/ready).
 # Microsoft-hosted Ubuntu agents ship with Docker (Testcontainers) and the Azure CLI.
 
 trigger:
@@ -9,10 +10,9 @@ trigger:
     include:
       - main
 
-pr:
-  branches:
-    include:
-      - main
+# No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). PR builds come from the
+# build-validation branch policy on main (docs/azure-setup.md, "Branch policies on main"), which also blocks the
+# merge when the build fails.
 
 pool:
   vmImage: ubuntu-latest
@@ -121,7 +121,9 @@ stages:
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: Deploy
-        environment: eshopmonolith-dev # created automatically; approvals/checks can be added in Azure DevOps
+        # Created by hand (docs/azure-setup.md). Its "Exclusive lock" check lets only one run deploy at a time, so two
+        # quick pushes never run migrations or deployments in parallel.
+        environment: eshopmonolith-dev
         strategy:
           runOnce:
             deploy:
@@ -133,6 +135,24 @@ stages:
                   inputs:
                     packageType: sdk
                     useGlobalJson: true
+
+                # A preview in the log of what the deployment below will create, change or delete. Not blocking:
+                # what-if sometimes reports noise (properties Azure fills in itself); the real deployment decides.
+                - task: AzureCLI@2
+                  displayName: Preview infrastructure changes (what-if)
+                  continueOnError: true
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      az deployment group what-if \
+                        --resource-group "$(resourceGroup)" \
+                        --name "eshopmonolith-dev-$(Build.BuildId)-whatif" \
+                        --template-file infra/main.bicep \
+                        --parameters infra/main.dev.bicepparam \
+                        --result-format FullResourcePayloads
 
                 - task: AzureCLI@2
                   displayName: Deploy infrastructure (Bicep)
@@ -187,15 +207,18 @@ stages:
                     package: $(Pipeline.Workspace)/web
                     runtimeStack: DOTNETCORE|10.0
 
+                # Readiness, not liveness: /health only proves that the process runs; /health/ready proves that the new
+                # version reaches its database and blob storage with its managed identity. 20 x 15 s because a paused
+                # serverless database needs up to a minute to resume (and an F1 app a cold start).
                 - script: |
                     set -u
-                    url="https://$(webAppHostName)/health"
+                    url="https://$(webAppHostName)/health/ready"
                     for i in $(seq 1 20); do
-                      code=$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)
+                      code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$url" || true)
                       echo "Attempt $i: $url -> $code"
                       [ "$code" = "200" ] && exit 0
                       sleep 15
                     done
                     echo "##vso[task.logissue type=error]Smoke test failed: $url did not return 200."
                     exit 1
-                  displayName: Smoke test /health
+                  displayName: Smoke test /health/ready

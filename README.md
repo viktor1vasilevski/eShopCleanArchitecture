@@ -220,10 +220,15 @@ to a minute and may time out in the Claude app – the second one works.
 ## CI/CD and Azure
 
 `azure-pipelines.yml`:
-- **Build** (every push and pull request to `main`): restore → build (warnings are errors) → unit tests → integration
-  tests → publish the web app → EF migration bundle. Unit and integration tests appear as two test runs under **Tests**.
-- **Deploy_Dev** (push to `main` only, after Build): Bicep (`infra/main.bicep`) → migration bundle →
-  `scripts/grant-sql-access.cs` (the app identity's database user) → deploy the web app → smoke test `/health`.
+- **Build** (every push to `main`, and every pull request to `main` through the build-validation branch policy –
+  Azure Repos ignores a YAML `pr:` block): restore → build (warnings are errors) → unit tests → integration tests →
+  publish the web app → EF migration bundle. Unit and integration tests appear as two test runs under **Tests**.
+  A PR whose build fails cannot be merged.
+- **Deploy_Dev** (push to `main` only, after Build; one run at a time – *Exclusive lock* on the environment): Bicep
+  what-if (preview in the log) → Bicep (`infra/main.bicep`) → migration bundle → `scripts/grant-sql-access.cs` (the
+  app identity's database user) → deploy the web app → smoke test `/health/ready` (database + blob storage).
+
+Work on a branch and merge through a pull request; `main` requires one (branch policies: `docs/azure-setup.md`).
 
 In Azure the app reads Key Vault (`KeyVault:Uri`) and seeds roles + the admin on startup from the Key Vault secrets
 `Seed--Admin--Email` / `Seed--Admin--Password`. No keys or passwords anywhere: managed identity + Entra auth.
