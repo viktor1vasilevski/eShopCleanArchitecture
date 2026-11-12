@@ -109,10 +109,19 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
+    // The app keeps no state in memory per user (no session); the auth/anti-forgery cookies can be read on any instance
+    // because App Service stores the Data Protection keys in the shared /home folder. So no ARRAffinity cookie that
+    // pins a browser to one instance.
+    clientAffinityEnabled: false
     keyVaultReferenceIdentity: identity.id
     siteConfig: {
       linuxFxVersion: 'DOTNETCORE|10.0'
       alwaysOn: !isFreeTier // not available on F1 – the app sleeps when idle, so the outbox waits for the next request
+      // App Service pings this path every minute; an instance that stays unhealthy leaves the load balancer and is
+      // replaced after an hour. Liveness, not readiness: a paused SQL database must not make the platform restart a
+      // healthy app. Only on paid tiers: F1 can enable it, but never replaces an instance (no scale-out), and the
+      // ping every minute would keep the free app – and with its outbox polling, the serverless database – awake.
+      healthCheckPath: isFreeTier ? null : '/health'
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
       http20Enabled: true

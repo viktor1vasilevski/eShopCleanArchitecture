@@ -96,6 +96,28 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    It is **not** created automatically (run #274 failed without it). On the first run, *Permit* the pipeline to use the
    environment and the service connection.
 
+6. Environment `eshopmonolith-dev` → *Approvals and checks* → *+* → **Exclusive lock** → *Create*. Only one run
+   deploys at a time; a second quick push waits instead of running migrations and a deployment in parallel. Cost: 0.
+
+7. Branch policies on `main` (Phase 12). Azure Repos Git ignores the YAML `pr:` block, so PR builds need a
+   build-validation policy. Run in a separate PowerShell window; take the two ids from the first two commands:
+   ```powershell
+   az repos show --repository eShopMonolith --org https://dev.azure.com/viktorvasilevski2 --project E --query id -o tsv
+   az pipelines show --name eShopMonolith --org https://dev.azure.com/viktorvasilevski2 --project E --query id -o tsv
+   az repos policy build create --org https://dev.azure.com/viktorvasilevski2 --project E `
+     --repository-id <repoId> --branch main --build-definition-id <pipelineId> `
+     --blocking true --enabled true --queue-on-source-update-only false --manual-queue-only false `
+     --display-name "Build" --valid-duration 0
+   az repos policy approver-count create --org https://dev.azure.com/viktorvasilevski2 --project E `
+     --repository-id <repoId> --branch main --blocking true --enabled true `
+     --minimum-approver-count 1 --creator-vote-counts true --allow-downvotes false --reset-on-source-push false
+   # Check: two policies.
+   az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E --query "[].type.displayName" -o tsv
+   ```
+   "Require a pull request" (1 approver, own vote counts) makes every change go through a PR – so the build runs
+   *before* the merge – without needing a second person. From then on: branch → push → PR → green build → approve →
+   complete. Direct pushes to `main` are refused. Cost: 0.
+
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.
 
@@ -103,6 +125,7 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
 ```powershell
 az deployment group what-if -g rg-eshopmonolith -f infra/main.bicep -p infra/main.dev.bicepparam
 ```
+The pipeline runs the same what-if before every deployment (step *Preview infrastructure changes*, not blocking).
 
 ## After the first green deployment: the admin account
 The app seeds the roles on every start, and the admin only when `Seed:Admin:Email` and `Seed:Admin:Password` exist.
@@ -146,7 +169,10 @@ without a key → 401 (before the secrets: 404).
   **"ask every time"** (prompt injection through review texts and names – README, section MCP).
 
 ## Check it
-- `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage.
+- `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage (the
+  pipeline's smoke test asks this one, so a deployment that cannot reach its data fails).
+- App Service *Health check* (`healthCheckPath: /health`) is set only on paid plans (B1+). On F1 it cannot replace an
+  instance, and its ping every minute would keep the free app and the serverless database awake.
 - Log in as admin, upload a product image, place an order → an e-mail from `DoNotReply@<guid>.azurecomm.net`
   (check the spam folder).
 - Logs: `az webapp log tail -g rg-eshopmonolith -n <app>` (after `az webapp log config --application-logging filesystem`).

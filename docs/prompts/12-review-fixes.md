@@ -143,3 +143,17 @@ Migration: `AddChecksAndOrderDateIndex`.
 
 ## Status
 - 2026-11-12: plan written, waiting for approval. Open decisions: **B1 (a/b)**, E4 (throw is recommended), A3 (only if F1 supports it).
+- 2026-11-12: **Part A done in code** (owner steps A1 and A6 still open):
+  - A1: `pr:` block removed from `azure-pipelines.yml` with a comment why; README, `ways-of-working.md` corrected;
+    the owner commands are in `azure-setup.md` (step 7). **Owner:** run them, then check `az repos policy list`.
+  - A2: smoke test asks `/health/ready` (20 × 15 s, `curl --max-time 60` per attempt).
+  - A3: Microsoft Learn ("Monitor App Service instances", Limitations): Free/Shared *can* enable Health check, but only
+    for metrics/alerts – no scale-out, so no instance is ever replaced. In addition the ping every minute would keep
+    the F1 app awake and, through the outbox polling, the serverless database (it would no longer auto-pause and use
+    up the free vCore-seconds). So `healthCheckPath: '/health'` is set **only when the plan is not F1/D1**
+    (`isFreeTier`, like `alwaysOn`); on today's F1 it stays off.
+  - A4: `clientAffinityEnabled: false`.
+  - A5: step *Preview infrastructure changes (what-if)* before the Bicep deployment, `continueOnError: true`.
+  - A6: **Owner:** add the *Exclusive lock* check to environment `eshopmonolith-dev` (`azure-setup.md`, step 6).
+  - Checked: `az bicep build` without warnings. The pipeline itself is proven only by the first run (what-if output,
+    smoke test against `/health/ready`).
