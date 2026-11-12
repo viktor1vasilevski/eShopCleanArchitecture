@@ -8,6 +8,7 @@ using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Application.Services;
@@ -64,6 +65,14 @@ internal sealed class CheckoutService(
         var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
         if (customer is null)
             return Result.Failure<Guid>(AccountErrors.NotACustomer);
+
+        // Before the basket and the prices are loaded: a customer at the limit gets the answer cheaply. Two checkouts
+        // of the same customer at the same moment could both pass this count; the rate limit on checkout keeps that
+        // to a handful – the rule is a brake on abuse, not an accounting invariant.
+        var placedCount = await orders.CountAsync(
+            o => o.CustomerId == customer.Id && o.Status == OrderStatus.Placed, cancellationToken);
+        if (placedCount >= Order.MaxPlacedOrdersPerCustomer)
+            return Result.Failure<Guid>(OrderErrors.TooManyPlacedOrders);
 
         var basket = await baskets.GetForCustomerAsync(userId, cancellationToken);
         if (basket is null || basket.IsEmpty)

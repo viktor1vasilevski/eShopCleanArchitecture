@@ -23,6 +23,13 @@ public sealed class Order : Entity
 {
     public const int NumberMaxLength = 20;
 
+    /// <summary>
+    /// How many orders a customer may have waiting to be shipped. Pay on delivery means an order costs nothing until
+    /// it arrives, yet it takes the stock at once: without a limit, one account could block the whole stock with orders
+    /// nobody pays for. A rule over many orders needs the database, so the checkout checks it (like a unique name).
+    /// </summary>
+    public const int MaxPlacedOrdersPerCustomer = 3;
+
     private readonly List<OrderLine> _lines = [];
 
     /// <summary>Readable number for people, e.g. "2026-001042". The id stays the technical key.</summary>

@@ -98,3 +98,10 @@ sentences. This phase fixes items 1–6 of that review's priority list in **six 
   can use 100 ms. Tests: Application `No_send_starts_when_the_lease_would_run_out_during_it` (checked: **fails without
   the check**), `A_send_that_hangs_is_cancelled_and_counts_as_a_failed_attempt`; `FakeEmailSender.BeforeSend`. Docs:
   `architecture.md` outbox section. Build 0 warnings; 26 + 108 + 186 unit tests, 136 integration tests twice – green.
+- 2026-11-12: **Part D done.** **Name differs from the plan:** `Order.MaxPlacedOrdersPerCustomer` (= 3) and
+  `OrderErrors.TooManyPlacedOrders` (`Order.TooManyPlacedOrders`) instead of "open" – in `Order`, `IsOpen` already
+  means Placed **or** Shipped, and the limit counts only Placed. `CheckoutService` counts right after finding the
+  customer, before the basket is loaded. The error code does not start with `Basket.`, so the checkout page shows it
+  (the basket is fine). Tests: Application (the 4th is refused, nothing saved; shipped and cancelled orders do not
+  count), integration through the checkout page. Docs: `architecture.md` §3. Build 0 warnings; 26 + 108 + 188 unit
+  tests, 137 integration tests twice – green.

@@ -149,6 +149,26 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task A_customer_with_three_orders_waiting_to_be_shipped_cannot_order_a_fourth()
+    {
+        var productId = await NewProductAsync(stock: 10);
+        var customer = await factory.RegisterCustomerAsync();
+        for (var i = 0; i < Order.MaxPlacedOrdersPerCustomer; i++)
+        {
+            await customer.AddToBasketAsync(productId);
+            OrderIdFrom(await customer.CheckoutAsync());
+        }
+
+        await customer.AddToBasketAsync(productId);
+        var refused = await customer.CheckoutAsync();
+
+        // The checkout page again, with the reason; the stock is untouched by the refused order.
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Contains("orders waiting to be shipped", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(10 - Order.MaxPlacedOrdersPerCustomer, await StockOfAsync(productId));
+    }
+
+    [Fact]
     public async Task Cancelling_gives_the_stock_back()
     {
         var productId = await NewProductAsync(stock: 4);

@@ -89,6 +89,10 @@ CheckoutService:  basket (+ items + products, Include) ──► Order.Place(...
   give stock back on failure" across two modules.
 - Two buyers for the last unit: the product's `RowVersion` lets only one save win; the other gets
   `OrderErrors.StockChanged`. No conditional SQL `UPDATE`, no reservation table.
+- At most `Order.MaxPlacedOrdersPerCustomer` (3) orders per customer may wait to be shipped (Phase 13): pay on delivery
+  costs nothing until delivery, but an order takes the stock at once. Checked by `CheckoutService` with a count
+  (a rule over many orders needs the database) – a brake on abuse, not a hard invariant (two simultaneous checkouts
+  of one customer could both pass).
 - `Order.Cancel()` gives the stock back through `OrderLine.Product`, in the same save as the new status. `Order` has its
   own `RowVersion`, so a customer's cancel and an admin's ship at the same time cannot both succeed.
 - `Basket` owns `BasketItem`, `Order` owns `OrderLine` (removed from the collection = deleted). Loading them with their
