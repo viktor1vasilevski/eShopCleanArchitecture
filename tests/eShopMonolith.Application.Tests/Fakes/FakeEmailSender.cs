@@ -10,12 +10,17 @@ internal sealed class FakeEmailSender : IEmailSender
 
     public HashSet<string> FailFor { get; } = [];
 
-    public Task SendAsync(EmailMessage email, CancellationToken cancellationToken = default)
+    /// <summary>Runs before each send, e.g. to move the clock or to hang like a slow e-mail service.</summary>
+    public Func<EmailMessage, CancellationToken, Task>? BeforeSend { get; set; }
+
+    public async Task SendAsync(EmailMessage email, CancellationToken cancellationToken = default)
     {
+        if (BeforeSend is not null)
+            await BeforeSend(email, cancellationToken);
+
         if (FailFor.Any(email.Subject.Contains))
             throw new InvalidOperationException("The e-mail service is down.");
 
         Sent.Add(email);
-        return Task.CompletedTask;
     }
 }

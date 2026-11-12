@@ -22,8 +22,11 @@ public sealed class OutboxProcessorTests : IDisposable
 
     public void Dispose() => _meters.Dispose();
 
-    private OutboxProcessor CreateProcessor() =>
-        new(_outbox, _sender, _unitOfWork, _clock, _meters.Metrics, NullLogger<OutboxProcessor>.Instance);
+    private OutboxProcessor CreateProcessor(TimeSpan? sendTimeout = null) =>
+        new(_outbox, _sender, _unitOfWork, _clock, _meters.Metrics, NullLogger<OutboxProcessor>.Instance)
+        {
+            SendTimeout = sendTimeout ?? OutboxProcessor.DefaultSendTimeout,
+        };
 
     [Fact]
     public async Task Each_message_is_counted_by_outcome_and_gets_its_own_span()
@@ -143,6 +146,43 @@ public sealed class OutboxProcessorTests : IDisposable
         _clock.Now = _clock.Now + OutboxProcessor.Lease + TimeSpan.FromSeconds(1);
         Assert.Equal(1, await CreateProcessor().ProcessDueAsync());
         Assert.True(taken.IsSent);
+    }
+
+    [Fact]
+    public async Task No_send_starts_when_the_lease_would_run_out_during_it()
+    {
+        var first = Add(OrderEventType.Placed, "2026-001050");
+        var second = Add(OrderEventType.Placed, "2026-001051");
+        // The first send is very slow: afterwards less than SendTimeout is left of the lease.
+        _sender.BeforeSend = (_, _) =>
+        {
+            _clock.Now += OutboxProcessor.Lease - OutboxProcessor.DefaultSendTimeout + TimeSpan.FromSeconds(1);
+            return Task.CompletedTask;
+        };
+
+        var handled = await CreateProcessor().ProcessDueAsync();
+
+        // The second one is not sent: another instance may claim it once the lease is over.
+        Assert.Equal(1, handled);
+        Assert.True(first.IsSent);
+        Assert.False(second.IsSent);
+        Assert.Equal(0, second.Attempts);
+        Assert.NotNull(second.LockedUntilUtc);
+    }
+
+    [Fact]
+    public async Task A_send_that_hangs_is_cancelled_and_counts_as_a_failed_attempt()
+    {
+        var message = Add(OrderEventType.Placed, "2026-001060");
+        _sender.BeforeSend = (_, cancellationToken) => Task.Delay(Timeout.Infinite, cancellationToken);
+
+        var handled = await CreateProcessor(sendTimeout: TimeSpan.FromMilliseconds(100)).ProcessDueAsync();
+
+        Assert.Equal(1, handled);
+        Assert.False(message.IsSent);
+        Assert.Equal(1, message.Attempts);
+        Assert.StartsWith("Timeout:", message.LastError, StringComparison.Ordinal);
+        Assert.Null(message.LockedUntilUtc); // released: the back-off decides when it is tried again
     }
 
     [Fact]

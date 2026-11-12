@@ -91,3 +91,10 @@ sentences. This phase fixes items 1–6 of that review's priority list in **six 
   checks the owner's row version itself when an owned value in the same row changes. It **fails** with the row version
   switched off (`IsConcurrencyToken(false)`, pending-model warning suppressed for the experiment only). Build 0
   warnings; 26 + 108 + 184 unit tests, 136 integration tests twice – green.
+- 2026-11-12: **Part C done.** `OutboxProcessor`: `BatchSize` 20 → 5, `DefaultSendTimeout` 30 s per send (a timeout is
+  a failed attempt with `LastError` "Timeout: …"), no send starts with less than that left of the lease (the rest of
+  the batch waits for its lease, logged as a warning). `ProcessDueAsync` returns the number handled. The background
+  service opens a new scope per batch (and for retention). `SendTimeout` is an `internal init` property so the test
+  can use 100 ms. Tests: Application `No_send_starts_when_the_lease_would_run_out_during_it` (checked: **fails without
+  the check**), `A_send_that_hangs_is_cancelled_and_counts_as_a_failed_attempt`; `FakeEmailSender.BeforeSend`. Docs:
+  `architecture.md` outbox section. Build 0 warnings; 26 + 108 + 186 unit tests, 136 integration tests twice – green.

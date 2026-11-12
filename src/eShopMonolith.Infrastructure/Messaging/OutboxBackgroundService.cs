@@ -9,7 +9,7 @@ namespace eShopMonolith.Infrastructure.Messaging;
 
 /// <summary>
 /// Runs inside the web app for its whole lifetime and works through the outbox every few seconds.
-/// Each round gets its own DI scope (and so its own DbContext), like a separate request.
+/// Each batch gets its own DI scope (and so its own DbContext), like a separate request.
 /// An error in one round is logged and the next round tries again: the loop never stops on its own.
 /// </summary>
 internal sealed partial class OutboxBackgroundService(
@@ -28,11 +28,10 @@ internal sealed partial class OutboxBackgroundService(
         {
             try
             {
-                await using var scope = scopeFactory.CreateAsyncScope();
-                var processor = scope.ServiceProvider.GetRequiredService<IOutboxProcessor>();
-
-                // Keep going while full batches come back (a backlog after an outage), then wait for the timer.
-                while (await processor.ProcessDueAsync(stoppingToken) > 0 && !stoppingToken.IsCancellationRequested)
+                // Keep going while messages come back (a backlog after an outage), then wait for the timer. Every batch
+                // gets a new scope: a DbContext kept from an earlier batch would hand back its own tracked copy of a
+                // message the claim returns again, with the values of back then instead of the database's.
+                while (await WithProcessorAsync(p => p.ProcessDueAsync(stoppingToken)) > 0 && !stoppingToken.IsCancellationRequested)
                 {
                 }
 
@@ -40,7 +39,7 @@ internal sealed partial class OutboxBackgroundService(
                 var now = timeProvider.GetUtcNow();
                 if (now - lastCleanup >= settings.RetentionInterval)
                 {
-                    await processor.DeleteFinishedAsync(settings.SentRetention, settings.FailedRetention, stoppingToken);
+                    await WithProcessorAsync(p => p.DeleteFinishedAsync(settings.SentRetention, settings.FailedRetention, stoppingToken));
                     lastCleanup = now;
                 }
             }
@@ -55,6 +54,13 @@ internal sealed partial class OutboxBackgroundService(
             }
         }
         while (await WaitAsync(timer, stoppingToken));
+    }
+
+    /// <summary>Runs <paramref name="work"/> in its own DI scope (and so its own DbContext), like a separate request.</summary>
+    private async Task<int> WithProcessorAsync(Func<IOutboxProcessor, Task<int>> work)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await work(scope.ServiceProvider.GetRequiredService<IOutboxProcessor>());
     }
 
     private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken stoppingToken)

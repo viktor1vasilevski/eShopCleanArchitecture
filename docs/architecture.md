@@ -125,6 +125,9 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   skipped, not waited for. So two app instances (scale-out, or old and new instance during a restart) never send the
   same e-mail; a crashed instance's messages are due again when the lease runs out. Proven by
   `OutboxTests.Processors_running_at_the_same_time_send_every_message_exactly_once` (fails without the claim).
+- **Never send past the lease** (Phase 13): 5 messages per batch, each send at most 30 s (`OutboxProcessor.SendTimeout`,
+  then it counts as a failed attempt), and a send starts only while at least that much of the lease is left – so no
+  other instance can claim a message while it is still being sent. Each batch has its own DI scope (fresh `DbContext`).
 - At-least-once: the state is saved **after each message**, so a crash between "sent" and "saved as sent" repeats one
   e-mail, not the whole round. A failure waits longer each time (2, 4, 8 … s, max 5 min) and releases the lease; it is
   given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.
