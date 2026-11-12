@@ -15,11 +15,15 @@ namespace eShopMonolith.Infrastructure.Messaging;
 internal sealed partial class OutboxBackgroundService(
     IServiceScopeFactory scopeFactory,
     IOptions<OutboxOptions> options,
+    TimeProvider timeProvider,
     ILogger<OutboxBackgroundService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(options.Value.PollInterval);
+        var settings = options.Value;
+        using var timer = new PeriodicTimer(settings.PollInterval);
+        // MinValue: the first round also cleans up (e.g. after the app slept on F1 for a while).
+        var lastCleanup = DateTimeOffset.MinValue;
         do
         {
             try
@@ -30,6 +34,14 @@ internal sealed partial class OutboxBackgroundService(
                 // Keep going while full batches come back (a backlog after an outage), then wait for the timer.
                 while (await processor.ProcessDueAsync(stoppingToken) > 0 && !stoppingToken.IsCancellationRequested)
                 {
+                }
+
+                // Retention: every instance may do it; deleting what is already gone deletes nothing.
+                var now = timeProvider.GetUtcNow();
+                if (now - lastCleanup >= settings.RetentionInterval)
+                {
+                    await processor.DeleteFinishedAsync(settings.SentRetention, settings.FailedRetention, stoppingToken);
+                    lastCleanup = now;
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

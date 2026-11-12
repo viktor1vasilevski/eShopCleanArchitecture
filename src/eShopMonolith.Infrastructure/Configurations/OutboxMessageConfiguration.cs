@@ -23,8 +23,18 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
 
         // The processor asks "not sent, not given up, due – oldest first" every few seconds. Finished rows are not in
         // the index, so it stays small however many messages were sent.
+        // LockedUntilUtc is included, so the claim decides "nobody holds it" from the index alone.
         builder.HasIndex(m => new { m.NextAttemptAtUtc, m.OccurredAtUtc })
             .HasFilter("[SentAtUtc] IS NULL AND [FailedAtUtc] IS NULL")
+            .IncludeProperties(m => m.LockedUntilUtc)
             .HasDatabaseName("IX_OutboxMessages_Due");
+
+        // Retention deletes finished rows by age; each index holds only the rows it is about.
+        builder.HasIndex(m => m.SentAtUtc)
+            .HasFilter("[SentAtUtc] IS NOT NULL")
+            .HasDatabaseName("IX_OutboxMessages_Sent");
+        builder.HasIndex(m => m.FailedAtUtc)
+            .HasFilter("[FailedAtUtc] IS NOT NULL")
+            .HasDatabaseName("IX_OutboxMessages_Failed");
     }
 }

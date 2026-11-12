@@ -57,4 +57,48 @@ public sealed class OutboxMessageTests
         Assert.True(message.IsSent);
         Assert.Null(message.LastError);
     }
+
+    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
+
+    [Fact]
+    public void A_claimed_message_is_not_due_for_anyone_else_until_the_lease_runs_out()
+    {
+        var message = NewMessage();
+
+        message.Claim(Now, Lease);
+
+        Assert.Equal(Now + Lease, message.LockedUntilUtc);
+        Assert.False(message.IsDueAt(Now.AddMinutes(1)));
+        Assert.Throws<InvalidOperationException>(() => message.Claim(Now.AddMinutes(1), Lease));
+        // The processor that held it died: after the lease the message is due again.
+        Assert.True(message.IsDueAt(Now + Lease + TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void Sending_or_failing_releases_the_claim()
+    {
+        var sent = NewMessage();
+        var failed = NewMessage();
+        sent.Claim(Now, Lease);
+        failed.Claim(Now, Lease);
+
+        sent.MarkSent(Now);
+        failed.MarkFailed("down", Now);
+
+        Assert.Null(sent.LockedUntilUtc);
+        Assert.Null(failed.LockedUntilUtc);
+        Assert.False(sent.IsDueAt(Now.AddDays(1)));
+        // The back-off decides when a failed message is tried again, not the lease.
+        Assert.True(failed.IsDueAt(failed.NextAttemptAtUtc));
+    }
+
+    [Fact]
+    public void A_given_up_message_is_never_due_again()
+    {
+        var message = NewMessage();
+        for (var i = 0; i < OutboxMessage.MaxAttempts; i++)
+            message.MarkFailed("down", Now);
+
+        Assert.False(message.IsDueAt(Now.AddYears(1)));
+    }
 }

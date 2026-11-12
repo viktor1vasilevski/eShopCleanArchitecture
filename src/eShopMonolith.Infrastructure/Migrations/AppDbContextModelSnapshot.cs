@@ -412,6 +412,9 @@ namespace eShopMonolith.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("NextAttemptAtUtc")
                         .HasColumnType("datetime2");
 
@@ -438,9 +441,19 @@ namespace eShopMonolith.Infrastructure.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("FailedAtUtc")
+                        .HasDatabaseName("IX_OutboxMessages_Failed")
+                        .HasFilter("[FailedAtUtc] IS NOT NULL");
+
+                    b.HasIndex("SentAtUtc")
+                        .HasDatabaseName("IX_OutboxMessages_Sent")
+                        .HasFilter("[SentAtUtc] IS NOT NULL");
+
                     b.HasIndex("NextAttemptAtUtc", "OccurredAtUtc")
                         .HasDatabaseName("IX_OutboxMessages_Due")
                         .HasFilter("[SentAtUtc] IS NULL AND [FailedAtUtc] IS NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("NextAttemptAtUtc", "OccurredAtUtc"), new[] { "LockedUntilUtc" });
 
                     b.ToTable("OutboxMessages", (string)null);
                 });

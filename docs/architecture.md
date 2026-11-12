@@ -118,12 +118,21 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 ```
 - `OrderEventRecorder` adds the message in the same unit of work as the order change: never an order without its
   e-mail, never an e-mail for an order that was not saved. No message for *Delivered*.
-- At-least-once: a crash between "sent" and "saved as sent" sends the e-mail again. A failure waits longer each time
-  (2, 4, 8 … s, max 5 min) and is given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.
+- **Claim before send** (Phase 12): `IOutboxRepository.ClaimDueAsync` picks the due rows and writes a 2-minute lease
+  (`LockedUntilUtc`) in **one** SQL statement with `UPDLOCK, READPAST, ROWLOCK` – a row another processor holds is
+  skipped, not waited for. So two app instances (scale-out, or old and new instance during a restart) never send the
+  same e-mail; a crashed instance's messages are due again when the lease runs out. Proven by
+  `OutboxTests.Processors_running_at_the_same_time_send_every_message_exactly_once` (fails without the claim).
+- At-least-once: the state is saved **after each message**, so a crash between "sent" and "saved as sent" repeats one
+  e-mail, not the whole round. A failure waits longer each time (2, 4, 8 … s, max 5 min) and releases the lease; it is
+  given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.
+- **Retention**: once an hour the background service deletes messages sent more than `Outbox:SentRetention` (30 days)
+  and given up more than `Outbox:FailedRetention` (90 days) ago, 500 per statement (`ExecuteDeleteAsync`). Waiting
+  messages are never deleted. Filtered indexes `IX_OutboxMessages_Sent` / `_Failed` keep it a seek.
 - eShopAzure: outbox → Service Bus → Azure Function → e-mail. Here the web app sends the e-mail itself – same guarantee,
   no distributed system.
 - The payload contains the e-mail address: never logged (`ToString()` of the message types leaves it out); the messages
-  go with the customer's account (FK cascade).
+  go with the customer's account (FK cascade) and, at the latest, with the retention above.
 
 ### Product images (Blob Storage)
 - `Product.Image` is an optional value object (`ProductImage`: `ImageId`, `BlobName`, `ContentType`, `SizeInBytes`),
