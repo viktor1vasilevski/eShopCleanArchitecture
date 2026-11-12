@@ -31,6 +31,26 @@ stages:
     jobs:
       - job: Build
         steps:
+          # The Runs list shows "PR automated for 5" for PR builds: put the source branch into the run name and add it
+          # as a tag, so every run says what it was built from and runs can be filtered by branch. The branch comes in
+          # through env variables (never pasted into the script), because a branch name is chosen by whoever pushes it.
+          - pwsh: |
+              $source = if ($env:BUILD_REASON -eq 'PullRequest') { $env:PR_SOURCE_BRANCH } else { $env:SOURCE_BRANCH }
+              $branch = $source -replace '^refs/heads/', ''
+              $safe = $branch -replace '[/\\:<>''"|?@*]', '-'
+              $name = "$env:BUILD_NUMBER - $safe"
+              # A re-run of the job must not append the branch a second time.
+              if (-not $env:BUILD_NUMBER.EndsWith(" - $safe")) {
+                Write-Host "##vso[build.updatebuildnumber]$name"
+              }
+              Write-Host "##vso[build.addbuildtag]$branch"
+            displayName: Show the branch in the run name
+            env:
+              BUILD_REASON: $(Build.Reason)
+              PR_SOURCE_BRANCH: $(System.PullRequest.SourceBranch)
+              SOURCE_BRANCH: $(Build.SourceBranch)
+              BUILD_NUMBER: $(Build.BuildNumber)
+
           - task: UseDotNet@2
             displayName: Install .NET SDK (from global.json)
             inputs:
