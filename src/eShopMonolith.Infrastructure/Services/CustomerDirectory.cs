@@ -66,7 +66,7 @@ internal sealed class CustomerDirectory(
 
         if (blocked)
         {
-            // A new security stamp invalidates the customer's sign-in cookies (checked every 30 minutes at the latest).
+            // A new security stamp invalidates the customer's sign-in cookies (checked every 5 minutes at the latest, InfrastructureServiceCollectionExtensions.SecurityStampInterval).
             await userManager.UpdateSecurityStampAsync(user);
         }
         else

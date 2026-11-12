@@ -1,4 +1,4 @@
-using Azure.Identity;
+using eShopMonolith.Infrastructure.Extensions;
 
 namespace eShopMonolith.Web.Extensions;
 
@@ -14,8 +14,8 @@ public static class KeyVaultExtensions
         var keyVaultUri = configuration["KeyVault:Uri"];
         if (!string.IsNullOrWhiteSpace(keyVaultUri))
         {
-            // DefaultAzureCredential: the managed identity in App Service (AZURE_CLIENT_ID picks it), `az login` locally.
-            configuration.AddAzureKeyVault(new Uri(keyVaultUri), new DefaultAzureCredential());
+            // The managed identity in App Service, `az login` locally (AzureCredentialExtensions).
+            configuration.AddAzureKeyVault(new Uri(keyVaultUri), configuration.CreateAzureCredential());
         }
 
         return configuration;

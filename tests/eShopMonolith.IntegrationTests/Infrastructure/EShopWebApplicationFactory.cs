@@ -31,6 +31,14 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     /// <summary>The API key of the MCP endpoint (/mcp), generated per run. Valid calls run as the seeded admin.</summary>
     public string McpApiKey { get; } = $"{Guid.NewGuid():N}{Guid.NewGuid():N}";
 
+    /// <summary>
+    /// Every client talks https, like a browser in Azure: outside Development the cookies are <c>Secure</c>, and an
+    /// HttpClient (like a browser) does not send a Secure cookie over plain http.
+    /// </summary>
+    public static readonly Uri BaseAddress = new("https://localhost");
+
+    public EShopWebApplicationFactory() => ClientOptions.BaseAddress = BaseAddress;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // "Testing" (not Development): Program.cs does not migrate; InitializeAsync does it explicitly.
@@ -72,7 +80,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
     /// <summary>A client that does not follow redirects, so tests can assert on them.</summary>
     public HttpClient CreateClientWithoutRedirects() =>
-        CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = BaseAddress });
 
     /// <summary>A client without auto-redirects, already logged in as the seeded admin.</summary>
     public async Task<HttpClient> CreateAdminClientAsync()

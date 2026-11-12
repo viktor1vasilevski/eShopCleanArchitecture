@@ -52,7 +52,7 @@ factory and one database and run **one after another**. Consequences:
 ### Helpers (`tests/eShopMonolith.IntegrationTests/Infrastructure`)
 | Helper | Use |
 |---|---|
-| `factory.CreateClientWithoutRedirects()` | anonymous `HttpClient` that does not follow redirects |
+| `factory.CreateClientWithoutRedirects()` | anonymous `HttpClient` that does not follow redirects. Every client uses `https://localhost` (`EShopWebApplicationFactory.BaseAddress`): outside Development the cookies are `Secure` and would not be sent over http – a client you build with your own `WebApplicationFactoryClientOptions` needs `BaseAddress` too |
 | `factory.CreateAdminClientAsync()` | `HttpClient` logged in as the seeded admin, no auto-redirects |
 | `factory.WithServiceAsync<TService, TResult>(...)` | use a service in its own DI scope, like a separate request |
 | `factory.CreateCategoryAsync()` / `CreateProductAsync(categoryId, ...)` | catalog data through the real services (`CatalogTestData`) |

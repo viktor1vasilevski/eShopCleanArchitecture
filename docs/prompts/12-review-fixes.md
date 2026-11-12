@@ -193,3 +193,24 @@ Migration: `AddChecksAndOrderDateIndex`.
     in parallel → every message sent exactly once – checked that it **fails 3 of 3 runs with the old unlocked
     `SELECT`**; retention deletes only old finished rows).
   - Build 0 warnings; 26 + 106 + 179 unit tests, 122 integration tests twice – green.
+- 2026-11-12: Part C merged (PR 4), run 295 on `main` green (migration `AddOutboxLease` applied in Azure).
+- 2026-11-12: **Part D done** (branch `feature/web-hardening`):
+  - D1 measured from outside, without a code change: `GET /Account/Login` in Azure returns
+    `Strict-Transport-Security` – `UseHsts` sends it only when the app sees https, so App Service on Linux already
+    runs the forwarded-headers middleware (`ASPNETCORE_FORWARDEDHEADERS_ENABLED`). Phase 11's "one shared bucket" was
+    not true. Also measured: the anti-forgery cookie had **no `Secure` flag**.
+  - **D2 differs from the plan:** no `UseForwardedHeaders` in code – with the platform's middleware the header would be
+    read twice and the second pass would take the client's own value. Instead `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`
+    in Bicep (explicit, same middleware) and an integration test with the same setting: per-client limits, and a fake
+    address in front of the real one does not help. Checked that it **fails without the setting** (one shared bucket).
+  - D3: `AddShopCookies` – sign-in, anti-forgery, TempData `Secure` outside Development; the test clients now use
+    `https://localhost` (and prove it: an http client would lose its cookies).
+  - D4: `AllowedHosts` = `<app>.azurewebsites.net` (Bicep). A custom domain must be added there.
+  - D5: `AzureCredentialExtensions.CreateAzureCredential` for Key Vault, Blob, e-mail, Azure Monitor.
+  - **D6 differs from the plan:** instead of "only 400–599" (500 is in that range, so it would not stop fake 500s) the
+    status page answers 404 unless the status-code-pages middleware re-executed it (`IStatusCodeReExecuteFeature`).
+  - D7: security stamp every 5 minutes (`SecurityStampInterval`), tested through the options.
+  - Found while testing: a POST without a valid anti-forgery token is refused before the rate limiter (does not count).
+  - Build 0 warnings; 26 + 106 + 179 unit tests, 126 integration tests twice – green; `az bicep build` OK.
+  - **After the deploy, owner check** (or I do it read-only): `curl -I` the login page → every `Set-Cookie` has
+    `secure`; a request with another `Host` header → 400.

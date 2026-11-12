@@ -132,8 +132,22 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           value: keyVault.properties.vaultUri
         }
         {
-          name: 'AZURE_CLIENT_ID' // tells DefaultAzureCredential which managed identity to use
+          name: 'AZURE_CLIENT_ID' // the app signs in as this managed identity (AzureCredentialExtensions)
           value: identity.properties.clientId
+        }
+        {
+          // TLS ends at App Service's front end; the app gets plain HTTP plus X-Forwarded-For / -Proto. This makes
+          // ASP.NET Core read them (client IP for the rate limits, https for HSTS and Secure cookies). App Service on
+          // Linux sets it by itself today (measured in Phase 12: HSTS is sent); written here so the app does not depend
+          // on an undocumented default. Never add UseForwardedHeaders in code as well: the header would be read twice,
+          // and the second time the client's own (fake) value would win.
+          name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED'
+          value: 'true'
+        }
+        {
+          // Host filtering: a request for any other host name is refused (400). Add a custom domain here as well.
+          name: 'AllowedHosts'
+          value: '${names.webApp}.azurewebsites.net'
         }
         {
           name: 'BlobStorage__ServiceUri' // no key: the app signs in with its managed identity

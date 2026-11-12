@@ -74,6 +74,11 @@ public sealed class HomeController(ICatalogService catalogService) : Controller
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult HttpStatus(int code)
     {
+        // Only the status-code-pages middleware may choose the code (it re-executes this action for an error response).
+        // Called directly, "?code=500" would let anyone produce 500s in the logs and the monitoring: that is a 404.
+        if (HttpContext.Features.Get<IStatusCodeReExecuteFeature>() is null)
+            code = StatusCodes.Status404NotFound;
+
         Response.StatusCode = code;
         return View(code);
     }
