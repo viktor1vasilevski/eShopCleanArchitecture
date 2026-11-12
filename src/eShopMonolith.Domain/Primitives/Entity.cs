@@ -7,10 +7,11 @@ namespace eShopMonolith.Domain.Primitives;
 public abstract class Entity
 {
     /// <summary>
-    /// Generated in the domain, so an entity has its identity before it is saved.
-    /// Version 7 GUIDs are time-ordered, which keeps SQL Server's clustered index from fragmenting.
+    /// Generated in the domain, so an entity has its identity before it is saved. <see cref="SequentialGuid"/> puts the
+    /// time where SQL Server compares first: new rows go to the end of the clustered index (no page splits) and
+    /// ordering by <c>Id</c> in SQL is creation order.
     /// </summary>
-    public Guid Id { get; private init; } = Guid.CreateVersion7();
+    public Guid Id { get; private init; } = SequentialGuid.New();
 
     /// <summary>When the row was first saved (UTC). Set by the persistence layer, never by domain code.</summary>
     public DateTime CreatedAtUtc { get; private set; }

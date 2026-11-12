@@ -54,6 +54,7 @@ internal class FakeRepository<T> : IRepository<T> where T : Entity
         var query = Items.AsQueryable();
         if (filter is not null)
             query = query.Where(filter);
-        return orderBy is not null ? orderBy(query) : query.OrderBy(e => e.Id);
+        // Same default order as SQL Server: the ids compared the way it compares them (= creation order).
+        return orderBy is not null ? orderBy(query) : query.OrderBy(e => e.Id, SequentialGuid.CreationOrder);
     }
 }

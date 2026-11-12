@@ -38,7 +38,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         // Entity configurations (IEntityTypeConfiguration<T>) live in Configurations/.
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
-        // The domain creates the id (Entity.Id = Guid.CreateVersion7()), so the database never generates one.
+        // The domain creates the id (Entity.Id = SequentialGuid.New()), so the database never generates one.
         // EF Core's default for a Guid key is "generated on add", and with that default a NEW entity that already has
         // an id and is found through a navigation (basket.AddItem -> basket.Items) is taken for an EXISTING row:
         // EF sends an UPDATE, it hits 0 rows, and the save fails as a concurrency conflict. That was the bug "a second

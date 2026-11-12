@@ -52,7 +52,7 @@ IUnitOfWork             ◄────────── AppDbContext
   New entities: `Add`; deletes: `Remove`.
 - **Reads**: `GetAsync` / `GetPagedAsync` with a `selector` that projects straight into a response.
   A projection can follow navigations (`p => p.Category.Name`) without `Include`, is not tracked and fetches only
-  the columns it needs. Default order is by `Id` (creation order); paging always has a stable order.
+  the columns it needs. Default order is by `Id` (creation order, see `SequentialGuid` in section 4); paging always has a stable order.
 - **Specific repository** only when an entity must be loaded **with** its children for a change
   (`Include`/`ThenInclude`, e.g. an order with its lines) or needs EF Core directly. The first one is
   `IProductRepository : IRepository<Product>` (Phase 2): it reads and sets the shadow `RowVersion` for optimistic
@@ -144,8 +144,11 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   intent-named methods (`ChangePrice`, `Ship`). An entity is never in an invalid state.
 - **No aggregates**, but an entity owns its child collections (`Order` adds its own lines; the collection is
   exposed read-only).
-- **Base class** `Primitives/Entity`: `Id` (`Guid.CreateVersion7()` – time-ordered, good for the clustered index,
-  known before saving; mapped `ValueGeneratedNever` for every entity in `AppDbContext.OnModelCreating` – with EF's
+- **Base class** `Primitives/Entity`: `Id` (`SequentialGuid.New()` – known before saving; the time sits in the bytes
+  SQL Server compares **first** (10–15), so new rows go to the end of the clustered index and "order by Id" is creation
+  order. A version 7 GUID would not do that: it has the time at the front and random bytes at the end, where SQL Server
+  looks first – proven with `SqlGuid` in `SequentialGuidTests`. In memory, `SequentialGuid.CreationOrder` compares the
+  same way; mapped `ValueGeneratedNever` for every entity in `AppDbContext.OnModelCreating` – with EF's
   default "generated on add", a new child found through a navigation, e.g. a second basket line, is taken for an
   existing row and its INSERT becomes an UPDATE that fails as a concurrency conflict), `CreatedAtUtc`, `UpdatedAtUtc`. The timestamps have private setters and are filled by
   `AuditInterceptor` using `TimeProvider` – also when only an owned value object was replaced (the owner itself

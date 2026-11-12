@@ -1,5 +1,6 @@
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
+using eShopMonolith.Domain.Primitives;
 
 namespace eShopMonolith.Domain.Services;
 
@@ -20,7 +21,7 @@ public static class PriceCalculator
             .Where(c => c.Amount is not null)
             .OrderByDescending(c => c.Amount)
             .ThenBy(c => c.Discount.Scope == DiscountScope.Product ? 0 : 1)
-            .ThenBy(c => c.Discount.Id) // Guid v7: time-ordered, so the oldest first
+            .ThenBy(c => c.Discount.Id, SequentialGuid.CreationOrder) // the oldest first (same order as in SQL)
             .FirstOrDefault();
 
         return best.Discount is null

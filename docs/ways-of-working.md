@@ -31,6 +31,10 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 - Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Default branch: `main`.
   Work happens on a branch and reaches `main` through a pull request (branch policies, Phase 12: the build must pass;
   one approval, the author's own vote counts).
+- Branch names: `type/what-it-changes` – lower case, English, 2–4 words joined with `-`. Types: `feature/` (new
+  behaviour), `fix/` (wrong behaviour), `refactor/` (structure only), `ci/` (pipeline, Bicep), `docs/`, `chore/`
+  (packages, configuration), `test/`. The name says *what* changes, not which phase (that is in the plan). Example:
+  `fix/sql-sequential-ids`.
 - Commits are made by the owner. Messages in English, imperative ("Add catalog entities and admin pages").
 - Pipeline (`azure-pipelines.yml`) on every push to `main` and on every PR to `main` (the PR build comes from the
   build-validation branch policy – Azure Repos ignores a YAML `pr:` block): stage `Build` (restore → build → unit
