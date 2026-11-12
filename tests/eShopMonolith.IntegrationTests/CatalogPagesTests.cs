@@ -24,6 +24,21 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
         Assert.StartsWith("/Account/Login", response.Headers.Location!.PathAndQuery);
     }
 
+    [Theory]
+    [InlineData("/?page=2147483647")]
+    [InlineData("/Admin/Products?page=2147483647")]
+    public async Task A_huge_page_number_shows_an_empty_page_instead_of_an_error(string path)
+    {
+        // Before the bound on PagedRequest.Page the row offset overflowed to a negative number: SQL error, 500.
+        using var client = path.StartsWith("/Admin", StringComparison.Ordinal)
+            ? await factory.CreateAdminClientAsync()
+            : factory.CreateClientWithoutRedirects();
+
+        var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public async Task Admin_creates_a_category_and_a_product_through_the_forms()
     {

@@ -81,3 +81,7 @@ sentences. This phase fixes items 1–6 of that review's priority list in **six 
 - 2026-11-12: plan written, waiting for approval. Open decision: **D1 (a/b)**.
 - 2026-11-12: **approved**; decision **D1 = (a)** (at most 3 open orders per customer). The owner asked for the
   commits on the branch (one per part); no push.
+- 2026-11-12: **Part A done.** `PagedRequest.MaxPage = 100_000`, `Page` clamped. Tests: Application (clamp, `Skip`
+  for `int.MaxValue` page and size), integration `A_huge_page_number_shows_an_empty_page_instead_of_an_error` (shop
+  and admin list) – checked that both **fail without the fix** (500: negative `OFFSET`). Build 0 warnings; 26 + 108 +
+  184 unit tests, 135 integration tests twice – green.

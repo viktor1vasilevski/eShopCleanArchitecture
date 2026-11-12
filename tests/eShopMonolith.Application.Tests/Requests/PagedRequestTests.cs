@@ -15,6 +15,22 @@ public sealed class PagedRequestTests
     }
 
     [Theory]
+    [InlineData(PagedRequest.MaxPage + 1, PagedRequest.MaxPage)]
+    [InlineData(int.MaxValue, PagedRequest.MaxPage)]
+    public void Page_above_the_maximum_is_clamped_to_the_maximum(int page, int expected)
+    {
+        Assert.Equal(expected, new PagedRequest { Page = page }.Page);
+    }
+
+    [Fact]
+    public void Skip_cannot_overflow_even_for_the_largest_page_and_page_size()
+    {
+        var request = new PagedRequest { Page = int.MaxValue, PageSize = int.MaxValue };
+
+        Assert.Equal((PagedRequest.MaxPage - 1) * PagedRequest.MaxPageSize, request.Skip);
+    }
+
+    [Theory]
     [InlineData(0, 1)]
     [InlineData(1000, PagedRequest.MaxPageSize)]
     [InlineData(25, 25)]
