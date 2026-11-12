@@ -85,3 +85,9 @@ sentences. This phase fixes items 1–6 of that review's priority list in **six 
   for `int.MaxValue` page and size), integration `A_huge_page_number_shows_an_empty_page_instead_of_an_error` (shop
   and admin list) – checked that both **fail without the fix** (500: negative `OFFSET`). Build 0 warnings; 26 + 108 +
   184 unit tests, 135 integration tests twice – green.
+- 2026-11-12: **Part B done.** Integration `Two_stock_changes_from_the_same_version_only_the_first_is_saved`; the race
+  test's comment points to it. **Differs from B1's reasoning:** the review assumed the `RowVersion` check depends on
+  `AuditInterceptor` marking the product modified. Measured: the test also passes with that rule switched off – EF Core
+  checks the owner's row version itself when an owned value in the same row changes. It **fails** with the row version
+  switched off (`IsConcurrencyToken(false)`, pending-model warning suppressed for the experiment only). Build 0
+  warnings; 26 + 108 + 184 unit tests, 136 integration tests twice – green.

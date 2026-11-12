@@ -5,6 +5,7 @@ using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.IntegrationTests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -117,9 +118,34 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
 
         Assert.Single(results, r => r.IsSuccess);
         var loser = Assert.Single(results, r => r.IsFailure);
-        // Depending on timing, the loser either saw the empty stock or lost the save.
+        // Depending on timing, the loser either saw the empty stock or lost the save. The save conflict itself is
+        // proven every run by Two_stock_changes_from_the_same_version_only_the_first_is_saved below.
         Assert.Contains(loser.Error.Code, new[] { OrderErrors.StockChanged.Code, "Basket.CannotPlace" });
         Assert.Equal(0, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Two_stock_changes_from_the_same_version_only_the_first_is_saved()
+    {
+        // The guarantee behind "only one buyer gets the last unit", without depending on timing: both contexts read
+        // the same row version, both take stock, both save. Only the owned Stock value changes; EF Core still checks
+        // the product's RowVersion, because the owned value lives in the same row (measured: the test also passes
+        // without AuditInterceptor's owned-value rule, and fails without the row version).
+        var productId = await NewProductAsync(stock: 5);
+
+        await using var first = factory.Services.CreateAsyncScope();
+        await using var second = factory.Services.CreateAsyncScope();
+        var firstProduct = await first.ServiceProvider.GetRequiredService<IRepository<Product>>().GetByIdAsync(productId);
+        var secondProduct = await second.ServiceProvider.GetRequiredService<IRepository<Product>>().GetByIdAsync(productId);
+
+        firstProduct!.DecreaseStock(2);
+        secondProduct!.DecreaseStock(3);
+        var firstSave = await first.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
+        var secondSave = await second.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
+
+        Assert.True(firstSave.IsSuccess);
+        Assert.Equal(CommonErrors.ConcurrencyConflict, secondSave.Error);
+        Assert.Equal(3, await StockOfAsync(productId));
     }
 
     [Fact]
