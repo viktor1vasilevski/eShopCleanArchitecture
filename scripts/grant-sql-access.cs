@@ -46,6 +46,8 @@ var connectionString = new SqlConnectionStringBuilder
 }.ConnectionString;
 
 // Runtime needs only read/write on data. Schema changes are done by the migration bundle (as admin).
+// db_datawriter also covers NEXT VALUE FOR on the order number sequence (measured in Phase 13 on SQL Server 2022:
+// a user with only db_datareader + db_datawriter gets the next number), so no GRANT on the sequence is needed.
 const string sql = """
     DECLARE @sid varbinary(16) = CONVERT(varbinary(16), CONVERT(uniqueidentifier, @clientId));
     DECLARE @sidHex nvarchar(40) = CONVERT(nvarchar(40), @sid, 1);

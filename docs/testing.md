@@ -62,6 +62,9 @@ factory and one database and run **one after another**. Consequences:
 | `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync()` | basket and checkout through the real pages |
 | `factory.Logs.Entries` | every log entry of the app (`CapturingLoggerProvider`); filter by a marker unique to your test |
 | `/__test/throw/{unexpected,domain,slow}/{marker}` | `ThrowingTestController`, a test-only controller (application part added by the factory) that throws on purpose |
+| `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
+| `client.LoginAsync(email, password)` | posts the login form |
+| `client.UploadFileAsync(page, postPath, field, fileName, bytes, contentType)` | multipart upload with the anti-forgery token |
 
 **E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`) and runs the outbox every
 200 ms. Wait for an e-mail with `factory.Emails.WaitForAsync(subject)` (polls with a timeout); filter by the order number,
@@ -69,13 +72,12 @@ because all tests share the sender.
 
 **Concurrency**: run two operations with `Task.WhenAll`, each in its own scope (`factory.WithServiceAsync`), and assert
 that exactly one wins (see `OrderingTests.Two_customers_racing_for_the_last_unit_only_one_wins`). Accept every *correct*
-loser outcome, not only one timing.
+loser outcome, not only one timing. Such a race does not always reach the code path you care about (the loser may
+fail earlier), so prove the guarantee itself **deterministically** as well: two scopes load the same row, both change
+it, both save (`OrderingTests.Two_stock_changes_from_the_same_version_only_the_first_is_saved`).
 
 **Different settings for one test**: `factory.WithWebHostBuilder(b => b.UseSetting(...))` starts a second app instance
 on the same database (see `ReviewTests.Posting_reviews_too_fast_is_limited`).
-| `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
-| `client.LoginAsync(email, password)` | posts the login form |
-| `client.UploadFileAsync(page, postPath, field, fileName, bytes, contentType)` | multipart upload with the anti-forgery token |
 
 Blob storage: resolve `BlobServiceClient` from `factory.Services` to check which blobs exist (see `ProductImageTests`).
 Fake images only need the right first bytes (the app checks the header, it does not decode the picture).

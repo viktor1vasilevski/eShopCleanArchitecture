@@ -59,9 +59,12 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 **Production-grade phases** (after the feature roadmap; goal: textbook quality and understanding the *why*):
 
 9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
-10. Security headers + CSP, central package management + analyzers, audit trail.
+10. Security headers + CSP, central package management + analyzers. (The audit trail, Part C, was postponed – there is
+    no "who changed what" yet, only `CreatedAtUtc` / `UpdatedAtUtc`.)
 11. Remote MCP server – the admin use cases as tools for the Claude app (`/mcp`, API key, off unless configured).
 12. Fixes from an independent review – PR validation, SQL-ordered ids, outbox claim and retention, web hardening, database checks, clean-up ([`12-review-fixes.md`](prompts/12-review-fixes.md)).
+13. Fixes from a second review – paging overflow, deterministic stock conflict test, outbox sends inside their lease,
+    at most 3 orders waiting to be shipped per customer, current SDK in CI, docs ([`13-second-review-fixes.md`](prompts/13-second-review-fixes.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

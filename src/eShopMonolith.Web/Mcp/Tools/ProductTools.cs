@@ -44,7 +44,7 @@ public sealed class ProductTools(
         + "It has no image; an image is added in the admin pages.")]
     public async Task<CallToolResult> CreateProductAsync(
         [Description("The product name, shown to customers.")] string name,
-        [Description("The catalog price per unit, e.g. 12.50. Not negative.")] decimal price,
+        [Description("The catalog price per unit, e.g. 12.50. Greater than zero, at most 2 decimals.")] decimal price,
         [Description("Units in stock. Not negative.")] int stock,
         [Description("The id (a GUID) of the category it belongs to, from ListCategories.")] Guid categoryId,
         [Description("Optional description.")] string? description = null,
@@ -69,7 +69,7 @@ public sealed class ProductTools(
     public async Task<CallToolResult> UpdateProductAsync(
         [Description("The product's id (a GUID), as returned by ListProducts or GetProduct.")] Guid productId,
         [Description("The product name.")] string name,
-        [Description("The catalog price per unit. Not negative.")] decimal price,
+        [Description("The catalog price per unit. Greater than zero, at most 2 decimals.")] decimal price,
         [Description("Units in stock. Not negative.")] int stock,
         [Description("The id (a GUID) of the product's category.")] Guid categoryId,
         [Description("The concurrencyToken returned by GetProduct for this product.")] string concurrencyToken,

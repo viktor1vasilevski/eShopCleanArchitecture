@@ -110,3 +110,26 @@ sentences. This phase fixes items 1–6 of that review's priority list in **six 
   this machine, only in CI). README prerequisites explain it. Checked: `dotnet --version` = 10.0.404, both locked
   restores (solution and `grant-sql-access.cs`) OK, build 0 warnings, all tests green (integration twice). **Proven
   only by the PR build**: that the agent installs 10.0.404 and still builds with 0 warnings.
+- 2026-11-12: **Part F done.**
+  - **F1 differs from the plan – no GRANT.** Measured in a throw-away SQL Server 2022 container (removed afterwards):
+    a user with only `db_datareader` + `db_datawriter` gets `NEXT VALUE FOR dbo.OrderNumbers` (1000), so the explicit
+    grant is not needed; `grant-sql-access.cs` says so in a comment. E7 of Phase 12 is closed by this measurement
+    (Azure SQL uses the same permission model; a real checkout in Azure remains the final proof).
+  - F2: `main.bicep` firewall comment (any Azure tenant, Entra-only auth is the protection); `isFreeTier` without the
+    unreachable `D1`. `az bicep build`: OK. `azure-setup.md` had no such sentence.
+  - F3: `OVERVIEW.md` (audit trail postponed; roadmap item 13), `architecture.md` §1 (what Web uses from
+    Infrastructure), `testing.md` (Helpers table in one piece; deterministic concurrency tests), README solution
+    layout, MCP price descriptions ("greater than zero, at most 2 decimals").
+  - **Found during the checks – a test bug:** `OutboxTests.Processors_running_at_the_same_time_send_every_message_exactly_once`
+    failed once in ~14 full runs after Part C (never alone, 0 of 8). Cause (by reasoning, not reproduced): the test's
+    drainers stop when their claim finds nothing, also while the app's background service still holds a claimed,
+    unsaved batch; the test then counted "40 sent" too early. Smaller batches (Part C) make that window slightly more
+    likely. Not a product bug (no double send). Fix: wait (poll, 15 s timeout) until all 40 are saved, then assert
+    exactly once. Own commit.
+  - Build 0 warnings; 26 + 108 + 188 unit tests, 137 integration tests **6 times** – green.
+
+## Summary
+All six parts are done on `fix/second-review-findings`, one commit each (plus the plan and the outbox test fix).
+Not done: e-mail confirmation, 2FA for the admin, audit trail, `/health/ready` throttling, rollback after a failed
+smoke test, pinned test images, xunit v3. **Owner:** push the branch and open the PR; the PR build proves the SDK pin
+(Part E); after the deploy one real checkout in Azure confirms the order number permission (F1).

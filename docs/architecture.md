@@ -17,7 +17,7 @@ eShopMonolith.Web ──► eShopMonolith.Infrastructure ──► eShopMonolith
 | `Domain` | Entities, value objects, enums, domain rules, `DomainException`. | nothing |
 | `Application` | Use cases (services), interfaces (`IRepository<T>`, specific repositories, `IUnitOfWork`), requests/responses, validators, errors. | Domain, FluentValidation. **No EF Core, no Dapper, no ASP.NET Core, no `IConfiguration`.** |
 | `Infrastructure` | `AppDbContext`, configurations, migrations, repositories, Identity, interceptors, seeding. | Application, Domain |
-| `Web` | Controllers, views, view models, MCP tools, Program.cs, rate limiting, health checks. | Application, Infrastructure (DI only) |
+| `Web` | Controllers, views, view models, MCP tools, Program.cs, rate limiting, health checks. | Application, Infrastructure – only for the composition root: DI and startup (`Infrastructure.Extensions`), `AppDbContext` for the database health check, `AppClaimTypes` for the display-name claim. Controllers and MCP tools never (tested). |
 
 Controllers are thin: map the form to a request, validate, call one service, map the `Result` to a view or redirect.
 
