@@ -1,6 +1,7 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;

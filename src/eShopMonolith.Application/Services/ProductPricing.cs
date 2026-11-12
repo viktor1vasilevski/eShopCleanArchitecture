@@ -1,4 +1,5 @@
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Services;
 

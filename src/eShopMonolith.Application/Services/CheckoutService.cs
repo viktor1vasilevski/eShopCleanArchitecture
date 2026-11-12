@@ -4,6 +4,7 @@ using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
+using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;

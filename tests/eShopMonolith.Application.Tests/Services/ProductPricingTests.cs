@@ -1,4 +1,4 @@
-using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
 using eShopMonolith.Domain.Entities;

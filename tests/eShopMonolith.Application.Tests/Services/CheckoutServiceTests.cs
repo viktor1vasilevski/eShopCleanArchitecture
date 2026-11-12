@@ -3,6 +3,7 @@ using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Diagnostics;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
@@ -30,7 +31,7 @@ public sealed class CheckoutServiceTests : IDisposable
     public CheckoutServiceTests()
     {
         _customers.Items.Add(_ana);
-        _directory.Contacts[_ana.Id] = new Interfaces.CustomerContact("ana@test.local", "Ana");
+        _directory.Contacts[_ana.Id] = new CustomerContact("ana@test.local", "Ana");
     }
 
     private readonly TestMeterFactory _meters = new();
