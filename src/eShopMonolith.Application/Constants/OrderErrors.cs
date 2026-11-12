@@ -1,4 +1,5 @@
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Constants;
 
@@ -24,6 +25,10 @@ public static class OrderErrors
 
     /// <summary>The domain refused the order (not enough stock, hidden product); its message says why.</summary>
     public static Error CannotPlace(string message) => new("Basket.CannotPlace", message);
+
+    public static readonly Error TooManyPlacedOrders = new(
+        "Order.TooManyPlacedOrders",
+        $"You already have {Order.MaxPlacedOrdersPerCustomer} orders waiting to be shipped. You can order again as soon as one of them has shipped or been cancelled.");
 
     public static readonly Error HasOpenOrders = new(
         "Account.HasOpenOrders",

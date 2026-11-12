@@ -6,11 +6,18 @@ public record PagedRequest
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;
 
+    /// <summary>
+    /// Far more pages than any list here has, but small enough that <see cref="Skip"/> (at most
+    /// 100,000 × <see cref="MaxPageSize"/> = 10 million) can never overflow. Without it <c>?page=2147483647</c> made
+    /// <c>Skip</c> negative and SQL Server refused the query (500).
+    /// </summary>
+    public const int MaxPage = 100_000;
+
     // "field" is the compiler-generated backing field (C# 14).
     public int Page
     {
         get;
-        init => field = Math.Max(1, value);
+        init => field = Math.Clamp(value, 1, MaxPage);
     } = 1;
 
     public int PageSize

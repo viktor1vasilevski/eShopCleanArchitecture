@@ -54,7 +54,7 @@ var tags = {
   project: 'eShopMonolith'
   environment: environmentName
 }
-var isFreeTier = contains(['F1', 'D1'], appServicePlanSku)
+var isFreeTier = appServicePlanSku == 'F1' // the only free SKU in @allowed above
 
 // Built-in role definition IDs (the same in every tenant). The pipeline may assign ONLY these five
 // (ABAC condition on its "Role Based Access Control Administrator" assignment – docs/azure-setup.md).
@@ -224,7 +224,10 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01' = {
 }
 
 // 0.0.0.0 - 0.0.0.0 = "Allow Azure services": App Service and Microsoft-hosted pipeline agents may reach the
-// endpoint (they must still authenticate). Nothing from the public internet.
+// endpoint. Careful, this is broader than it sounds: it lets in traffic from ANY Azure resource, also from other
+// customers' subscriptions and tenants – not only ours. What protects the database is Entra-only authentication
+// (no SQL logins, no passwords), not this rule. The tight alternative (private endpoint + VNet integration) needs a
+// paid App Service plan; addresses of other machines are blocked.
 resource sqlAllowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01' = {
   parent: sqlServer
   name: 'AllowAllWindowsAzureIps'

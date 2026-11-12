@@ -9,6 +9,8 @@ using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
+using eShopMonolith.Domain.Services;
+using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Application.Tests.Services;
 
@@ -168,6 +170,44 @@ public sealed class CheckoutServiceTests : IDisposable
         var result = await CreateService().PlaceOrderAsync(UserId, Address);
 
         Assert.Equal(OrderErrors.StockChanged, result.Error);
+    }
+
+    [Fact]
+    public async Task A_customer_with_the_maximum_of_placed_orders_cannot_order_again()
+    {
+        for (var i = 0; i < Order.MaxPlacedOrdersPerCustomer; i++)
+            ExistingOrderOfAna();
+        BasketWith(1);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal(OrderErrors.TooManyPlacedOrders, result.Error);
+        Assert.Equal(5, _lamp.Stock.Value);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Shipped_and_cancelled_orders_do_not_count_towards_the_limit()
+    {
+        for (var i = 0; i < Order.MaxPlacedOrdersPerCustomer - 1; i++)
+            ExistingOrderOfAna();
+        ExistingOrderOfAna().Ship();
+        ExistingOrderOfAna().Cancel();
+        BasketWith(1);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    private Order ExistingOrderOfAna()
+    {
+        var soap = Product.Create("Soap", null, 3m, 10, Category.Create("Soaps", null));
+        var order = Order.Place(
+            $"2025-{_orders.Items.Count:D6}", _ana, DeliveryAddress.Create("Ana", "Main 1", "Skopje", "1000", "MK", "+389 70 000 000"),
+            [(soap, 1, PriceQuote.Regular(3m))]);
+        _orders.Items.Add(order);
+        return order;
     }
 
     [Fact]

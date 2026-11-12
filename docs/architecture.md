@@ -17,7 +17,7 @@ eShopMonolith.Web ──► eShopMonolith.Infrastructure ──► eShopMonolith
 | `Domain` | Entities, value objects, enums, domain rules, `DomainException`. | nothing |
 | `Application` | Use cases (services), interfaces (`IRepository<T>`, specific repositories, `IUnitOfWork`), requests/responses, validators, errors. | Domain, FluentValidation. **No EF Core, no Dapper, no ASP.NET Core, no `IConfiguration`.** |
 | `Infrastructure` | `AppDbContext`, configurations, migrations, repositories, Identity, interceptors, seeding. | Application, Domain |
-| `Web` | Controllers, views, view models, MCP tools, Program.cs, rate limiting, health checks. | Application, Infrastructure (DI only) |
+| `Web` | Controllers, views, view models, MCP tools, Program.cs, rate limiting, health checks. | Application, Infrastructure – only for the composition root: DI and startup (`Infrastructure.Extensions`), `AppDbContext` for the database health check, `AppClaimTypes` for the display-name claim. Controllers and MCP tools never (tested). |
 
 Controllers are thin: map the form to a request, validate, call one service, map the `Result` to a view or redirect.
 
@@ -89,6 +89,10 @@ CheckoutService:  basket (+ items + products, Include) ──► Order.Place(...
   give stock back on failure" across two modules.
 - Two buyers for the last unit: the product's `RowVersion` lets only one save win; the other gets
   `OrderErrors.StockChanged`. No conditional SQL `UPDATE`, no reservation table.
+- At most `Order.MaxPlacedOrdersPerCustomer` (3) orders per customer may wait to be shipped (Phase 13): pay on delivery
+  costs nothing until delivery, but an order takes the stock at once. Checked by `CheckoutService` with a count
+  (a rule over many orders needs the database) – a brake on abuse, not a hard invariant (two simultaneous checkouts
+  of one customer could both pass).
 - `Order.Cancel()` gives the stock back through `OrderLine.Product`, in the same save as the new status. `Order` has its
   own `RowVersion`, so a customer's cancel and an admin's ship at the same time cannot both succeed.
 - `Basket` owns `BasketItem`, `Order` owns `OrderLine` (removed from the collection = deleted). Loading them with their
@@ -125,6 +129,9 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   skipped, not waited for. So two app instances (scale-out, or old and new instance during a restart) never send the
   same e-mail; a crashed instance's messages are due again when the lease runs out. Proven by
   `OutboxTests.Processors_running_at_the_same_time_send_every_message_exactly_once` (fails without the claim).
+- **Never send past the lease** (Phase 13): 5 messages per batch, each send at most 30 s (`OutboxProcessor.SendTimeout`,
+  then it counts as a failed attempt), and a send starts only while at least that much of the lease is left – so no
+  other instance can claim a message while it is still being sent. Each batch has its own DI scope (fresh `DbContext`).
 - At-least-once: the state is saved **after each message**, so a crash between "sent" and "saved as sent" repeats one
   e-mail, not the whole round. A failure waits longer each time (2, 4, 8 … s, max 5 min) and releases the lease; it is
   given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.

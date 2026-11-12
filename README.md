@@ -11,7 +11,7 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 
 | Project | Purpose |
 |---|---|
-| `src/eShopMonolith.Domain` | `Entities/` (`Category`, `Product`, `Customer`, `Review`, `Basket`, `Order`), `ValueObjects/`, `Enums/`, `Primitives/` (`Entity`, `ValueObject`), `Exceptions/` (`DomainException` with codes), `Constants/Roles`. No dependencies. |
+| `src/eShopMonolith.Domain` | `Entities/` (`Category`, `Product`, `Customer`, `Review`, `Basket`, `Order`, `Discount`, `OutboxMessage`), `Services/` (`PriceCalculator`), `ValueObjects/`, `Enums/`, `Primitives/` (`Entity`, `ValueObject`), `Exceptions/` (`DomainException` with codes), `Constants/Roles`. No dependencies. |
 | `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, specific repositories, `IUnitOfWork`, services), `Services/`, `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors), `Helpers/`. **No EF Core.** |
 | `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Configurations/` (EF mappings), `Repositories/`, `Interceptors/` (audit), `Storage/` (Blob Storage for images), `HealthChecks/`, `Identity/`, `Seed/`, `Services/AccountService`, `Migrations/`. |
 | `src/eShopMonolith.Web` | MVC app: the shop (catalog, product pages with reviews, basket, checkout, my orders), `/Account/*` (login, register), `/Profile` (name, password, my reviews, delete account), the `Admin` area (dashboard, categories, products, reviews, orders, customers, change password), `/health`, `/health/ready`. |
@@ -22,7 +22,9 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 10 SDK, the feature band in [`global.json`](global.json) (`10.0.4xx`, at least the patch named there). The
+  pipeline installs exactly that version, so CI and your machine build with the same compiler and analyzers. To move
+  to a newer SDK, change `global.json` – never only your machine.
 - SQL Server installed locally (default instance `.`), reachable with Windows authentication
 - Azurite (blob storage emulator; ships with Visual Studio)
 - Docker Desktop (only for running the integration tests)

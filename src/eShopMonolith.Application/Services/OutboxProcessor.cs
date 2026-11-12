@@ -16,6 +16,12 @@ namespace eShopMonolith.Application.Services;
 /// e-mail again. If this process dies, the lease runs out and the messages are due again – nothing gets stuck.
 /// </para>
 /// <para>
+/// <b>Never send past the lease.</b> Each send may take at most <see cref="SendTimeout"/>, and a send starts only while
+/// the lease has at least that much time left. Otherwise a slow e-mail service could keep this processor busy after
+/// the lease ran out, another instance would claim the same message, and the e-mail would go out twice. A message that
+/// does not fit any more stays claimed and is due again when its lease runs out.
+/// </para>
+/// <para>
 /// <b>Saved after each message.</b> Delivery is still at-least-once: if the process stops between "sent" and "saved as
 /// sent", that one e-mail is sent again – but only that one, not the rest of the round.
 /// </para>
@@ -32,16 +38,27 @@ internal sealed partial class OutboxProcessor(
     ShopMetrics metrics,
     ILogger<OutboxProcessor> logger) : IOutboxProcessor
 {
-    public const int BatchSize = 20;
+    /// <summary>
+    /// Messages claimed per round: <see cref="BatchSize"/> × <see cref="DefaultSendTimeout"/> is less than
+    /// <see cref="Lease"/>, so normally the whole round fits even when every send is slow.
+    /// </summary>
+    public const int BatchSize = 5;
 
     /// <summary>How many finished messages one delete statement removes, so it never holds many locks at once.</summary>
     public const int DeleteBatchSize = 500;
 
     /// <summary>
-    /// How long a claimed message belongs to this processor. Far longer than a round needs (20 e-mails, each sent and
-    /// saved in about a second), short enough that a crashed instance's messages go out again a few minutes later.
+    /// How long a claimed message belongs to this processor. Far longer than a round normally needs (a few e-mails,
+    /// each sent and saved in about a second), short enough that a crashed instance's messages go out again a few
+    /// minutes later.
     /// </summary>
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
+
+    /// <summary>The longest one send may take; a send that takes longer is cancelled and counted as a failed attempt.</summary>
+    public static readonly TimeSpan DefaultSendTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary><see cref="DefaultSendTimeout"/>; shorter only in tests, which cannot wait 30 seconds.</summary>
+    internal TimeSpan SendTimeout { get; init; } = DefaultSendTimeout;
 
     public async Task<int> ProcessDueAsync(CancellationToken cancellationToken = default)
     {
@@ -55,21 +72,34 @@ internal sealed partial class OutboxProcessor(
         using var batch = ShopTelemetry.ActivitySource.StartActivity("Outbox.ProcessDue");
         batch?.SetTag(ShopTelemetry.Tags.BatchSize, due.Count);
 
+        var handled = 0;
         foreach (var message in due)
         {
+            // The rest of the round would not fit into the lease: stop, the messages are due again once it runs out.
+            if (message.LockedUntilUtc - UtcNow < SendTimeout)
+            {
+                LogLeaseTooShort(due.Count - handled);
+                break;
+            }
+
             using var send = ShopTelemetry.ActivitySource.StartActivity("Outbox.Send");
             send?.SetTag(ShopTelemetry.Tags.MessageId, message.Id);
             send?.SetTag(ShopTelemetry.Tags.MessageType, message.Type);
 
+            using var timeout = new CancellationTokenSource(SendTimeout);
+            using var sendCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             try
             {
-                await emailSender.SendAsync(Compose(message), cancellationToken);
+                await emailSender.SendAsync(Compose(message), sendCancellation.Token);
                 message.MarkSent(UtcNow);
                 Handled(send, OutboxOutcomes.Sent);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                message.MarkFailed($"{ex.GetType().Name}: {ex.Message}", UtcNow);
+                var error = ex is OperationCanceledException && timeout.IsCancellationRequested
+                    ? $"Timeout: no answer from the e-mail service within {SendTimeout.TotalSeconds:0} s."
+                    : $"{ex.GetType().Name}: {ex.Message}";
+                message.MarkFailed(error, UtcNow);
                 send?.AddException(ex);
                 // Only ids and types: the payload contains personal data.
                 if (message.FailedAtUtc is null)
@@ -94,9 +124,11 @@ internal sealed partial class OutboxProcessor(
                 LogSaveFailed(saved.Error.Code, message.Id);
                 send.RecordFailure(saved.Error.Code);
             }
+
+            handled++;
         }
 
-        return due.Count;
+        return handled;
     }
 
     public async Task<int> DeleteFinishedAsync(TimeSpan sentRetention, TimeSpan failedRetention, CancellationToken cancellationToken = default)
@@ -139,6 +171,9 @@ internal sealed partial class OutboxProcessor(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox state of message {MessageId} could not be saved ({ErrorCode}); it may be sent again.")]
     private partial void LogSaveFailed(string errorCode, Guid messageId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The outbox lease is too short for the next send; {Count} claimed messages wait until it runs out.")]
+    private partial void LogLeaseTooShort(int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted {Count} finished outbox messages past their retention.")]
     private partial void LogDeleted(int count);

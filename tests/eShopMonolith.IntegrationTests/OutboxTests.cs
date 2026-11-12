@@ -24,8 +24,10 @@ public sealed class OutboxTests(EShopWebApplicationFactory factory)
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(DrainAsync)));
 
-        // Every message is saved as sent – so every sender has already sent what it claimed.
-        Assert.Equal(40, await CountAsync(ids, m => m.SentAtUtc != null));
+        // A drainer stops when its claim finds nothing – also when the background service still holds a batch it has
+        // claimed but not saved yet (READPAST and the lease hide those rows). So wait until every message is saved as
+        // sent: then every sender has sent what it claimed, and a double send would already be in the list.
+        await WaitUntilAsync(async () => await CountAsync(ids, m => m.SentAtUtc != null) == 40);
         var sent = factory.Emails.Sent.Where(e => e.Subject.Contains($"race-{marker}-", StringComparison.Ordinal)).ToList();
         Assert.Equal(subjects.Order(), sent.Select(e => e.Subject).Order());
     }
@@ -54,6 +56,18 @@ public sealed class OutboxTests(EShopWebApplicationFactory factory)
         // Each round in its own scope (own DbContext), like a separate processor.
         while (await factory.WithServiceAsync<IOutboxProcessor, int>(p => p.ProcessDueAsync()) > 0)
         {
+        }
+    }
+
+    /// <summary>Polls with a timeout – never a fixed sleep.</summary>
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (!await condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("Not every outbox message was saved as sent in time.");
+            await Task.Delay(100);
         }
     }
 
