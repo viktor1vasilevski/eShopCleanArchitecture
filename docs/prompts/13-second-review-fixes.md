@@ -105,3 +105,8 @@ sentences. This phase fixes items 1–6 of that review's priority list in **six 
   (the basket is fine). Tests: Application (the 4th is refused, nothing saved; shipped and cancelled orders do not
   count), integration through the checkout page. Docs: `architecture.md` §3. Build 0 warnings; 26 + 108 + 188 unit
   tests, 137 integration tests twice – green.
+- 2026-11-12: **Part E done.** `global.json` `10.0.404`, `rollForward: latestPatch` (was `10.0.100` +
+  `latestFeature`, which locally already resolved to 10.0.404 while CI installed 10.0.100 – so nothing changes on
+  this machine, only in CI). README prerequisites explain it. Checked: `dotnet --version` = 10.0.404, both locked
+  restores (solution and `grant-sql-access.cs`) OK, build 0 warnings, all tests green (integration twice). **Proven
+  only by the PR build**: that the agent installs 10.0.404 and still builds with 0 warnings.

@@ -22,7 +22,9 @@ assistants: [`CLAUDE.md`](CLAUDE.md).
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 10 SDK, the feature band in [`global.json`](global.json) (`10.0.4xx`, at least the patch named there). The
+  pipeline installs exactly that version, so CI and your machine build with the same compiler and analyzers. To move
+  to a newer SDK, change `global.json` – never only your machine.
 - SQL Server installed locally (default instance `.`), reachable with Windows authentication
 - Azurite (blob storage emulator; ships with Visual Studio)
 - Docker Desktop (only for running the integration tests)
