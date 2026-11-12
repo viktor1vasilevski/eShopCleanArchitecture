@@ -1,9 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using eShopMonolith.Application.Interfaces;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -102,12 +101,4 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     }
 
     private string BuildConnectionString() => _sql.GetConnectionString() + ";Database=eShopMonolithTests";
-}
-
-[CollectionDefinition(Name)]
-[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix",
-    Justification = "xUnit's convention: a collection definition is named ...Collection.")]
-public sealed class WebAppCollection : ICollectionFixture<EShopWebApplicationFactory>
-{
-    public const string Name = "WebApp";
 }

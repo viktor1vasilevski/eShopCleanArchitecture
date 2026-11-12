@@ -1,0 +1,8 @@
+namespace eShopMonolith.Web.Options;
+
+public static class RateLimitPolicies
+{
+    public const string Auth = "auth";
+    public const string Reviews = "reviews";
+    public const string Orders = "orders";
+}

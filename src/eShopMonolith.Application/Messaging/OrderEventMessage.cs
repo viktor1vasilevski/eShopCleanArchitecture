@@ -3,14 +3,6 @@ using System.Text.Json.Serialization;
 
 namespace eShopMonolith.Application.Messaging;
 
-/// <summary>What happened to an order, for the e-mail. No member uses 0.</summary>
-public enum OrderEventType
-{
-    Placed = 1,
-    Shipped = 2,
-    Cancelled = 3,
-}
-
 /// <summary>
 /// The payload of an order e-mail in the outbox. Contains the customer's e-mail address and name:
 /// <see cref="ToString"/> leaves them out, so a log line can never print them.
@@ -39,10 +31,4 @@ public sealed record OrderEventMessage(
         ?? throw new JsonException("The payload is empty.");
 
     public override string ToString() => $"{Type} {OrderNumber}";
-}
-
-/// <summary>An e-mail to send. <see cref="ToString"/> leaves the address out.</summary>
-public sealed record EmailMessage(string To, string Subject, string Body)
-{
-    public override string ToString() => Subject;
 }

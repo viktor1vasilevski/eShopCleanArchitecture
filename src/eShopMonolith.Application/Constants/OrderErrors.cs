@@ -29,8 +29,3 @@ public static class OrderErrors
         "Account.HasOpenOrders",
         "You have orders that are not delivered yet. Your account can be deleted once they are delivered or cancelled.");
 }
-
-public static class CustomerErrors
-{
-    public static readonly Error NotFound = new("Customer.NotFound", "The customer was not found.");
-}

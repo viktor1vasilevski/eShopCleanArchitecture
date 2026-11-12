@@ -3,9 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace eShopMonolith.IntegrationTests.Infrastructure;
 
-/// <summary>One log entry as the app wrote it.</summary>
-public sealed record CapturedLog(string Category, LogLevel Level, string Message, Exception? Exception);
-
 /// <summary>
 /// Keeps every log entry of the test app in memory, so tests can assert on what was logged (and how often).
 /// All tests share it: filter by something unique to your test (e.g. a marker in the URL).

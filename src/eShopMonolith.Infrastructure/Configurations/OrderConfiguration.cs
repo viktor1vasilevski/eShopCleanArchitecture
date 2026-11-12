@@ -57,35 +57,3 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property<byte[]>(RowVersion).IsRowVersion();
     }
 }
-
-internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLine>
-{
-    public void Configure(EntityTypeBuilder<OrderLine> builder)
-    {
-        builder.ToTable("OrderLines");
-
-        // A real foreign key to the product, plus a snapshot of its name and price (what was bought and paid).
-        builder.HasOne(l => l.Product)
-            .WithMany()
-            .HasForeignKey(l => l.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        builder.Property(l => l.ProductName).HasMaxLength(ProductName.MaxLength).IsRequired();
-
-        builder.OwnsOne(l => l.UnitPrice, price =>
-            price.Property(p => p.Value).HasColumnName("UnitPrice").HasPrecision(18, UnitPrice.DecimalPlaces).IsRequired());
-        builder.Navigation(l => l.UnitPrice).IsRequired();
-
-        builder.OwnsOne(l => l.ListUnitPrice, price =>
-            price.Property(p => p.Value).HasColumnName("ListUnitPrice").HasPrecision(18, UnitPrice.DecimalPlaces).IsRequired());
-        builder.Navigation(l => l.ListUnitPrice).IsRequired();
-
-        builder.Property(l => l.DiscountName).HasMaxLength(DiscountName.MaxLength);
-
-        builder.OwnsOne(l => l.Quantity, quantity => quantity.Property(q => q.Value).HasColumnName("Quantity").IsRequired());
-        builder.Navigation(l => l.Quantity).IsRequired();
-
-        builder.Ignore(l => l.LineTotal);
-        builder.Ignore(l => l.ListLineTotal);
-    }
-}

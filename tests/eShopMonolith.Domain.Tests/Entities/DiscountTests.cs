@@ -1,8 +1,6 @@
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Exceptions;
-using eShopMonolith.Domain.Services;
-using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Domain.Tests.Entities;
 
@@ -90,94 +88,4 @@ public sealed class DiscountTests
         Assert.Null(discount.ProductId);
         Assert.True(discount.AppliesTo(Jacket.Id, Clothes.Id));
     }
-}
-
-public sealed class PriceCalculatorTests
-{
-    private static readonly DateTime Now = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly Category Clothes = Category.Create("Clothes", null);
-    private static readonly Product Jacket = Product.Create("Jacket", null, 2000m, 5, Clothes);
-
-    private static PriceQuote Quote(params Discount[] discounts) =>
-        PriceCalculator.Quote(2000m, Jacket.Id, Clothes.Id, discounts, Now);
-
-    [Fact]
-    public void The_best_discount_wins_and_they_do_not_stack()
-    {
-        var category = Discount.Create("Clothes -10%", DiscountType.Percentage, 10, null, Clothes, Now.AddDays(-1), null); // -200
-        var product = Discount.Create("Jacket -300", DiscountType.FixedAmount, 300m, Jacket, null, Now.AddDays(-1), null);  // -300
-
-        var quote = Quote(category, product);
-
-        Assert.Equal(1700m, quote.FinalPrice);
-        Assert.Equal("Jacket -300", quote.DiscountName);
-        Assert.Equal(300m, quote.Savings);
-    }
-
-    [Fact]
-    public void On_a_tie_the_product_discount_wins()
-    {
-        var category = Discount.Create("Category", DiscountType.FixedAmount, 200m, null, Clothes, Now.AddDays(-1), null);
-        var product = Discount.Create("Product", DiscountType.Percentage, 10, Jacket, null, Now.AddDays(-1), null);
-
-        Assert.Equal("Product", Quote(category, product).DiscountName);
-    }
-
-    [Fact]
-    public void Inactive_discounts_are_ignored()
-    {
-        var scheduled = Discount.Create("Later", DiscountType.Percentage, 50, Jacket, null, Now.AddDays(1), null);
-        var disabled = Discount.Create("Off", DiscountType.Percentage, 50, Jacket, null, Now.AddDays(-1), null);
-        disabled.Disable();
-
-        var quote = Quote(scheduled, disabled);
-
-        Assert.False(quote.HasDiscount);
-        Assert.Equal(2000m, quote.FinalPrice);
-    }
-
-    [Fact]
-    public void Other_products_and_categories_are_ignored()
-    {
-        var other = Product.Create("Shoes", null, 100m, 1, Category.Create("Shoes", null));
-        var discount = Discount.Create("Shoes", DiscountType.Percentage, 50, other, null, Now.AddDays(-1), null);
-
-        Assert.False(Quote(discount).HasDiscount);
-    }
-}
-
-public sealed class OrderWithDiscountTests
-{
-    private static readonly Customer Ana = Customer.Create("user-1", "Ana");
-
-    [Fact]
-    public void A_line_keeps_list_price_discount_and_paid_price()
-    {
-        var lamp = Product.Create("Lamp", null, 10m, 5, Category.Create("Lamps", null));
-        var quote = new PriceQuote(10m, 8m, "Spring", "-20%");
-
-        var order = Order.Place("2026-001000", Ana, Address(), [(lamp, 2, quote)]);
-
-        var line = Assert.Single(order.Lines);
-        Assert.Equal(8m, line.UnitPrice.Value);
-        Assert.Equal(10m, line.ListUnitPrice.Value);
-        Assert.Equal("Spring", line.DiscountName);
-        Assert.Equal(16m, order.Total);
-        Assert.Equal(20m, order.Subtotal);
-        Assert.Equal(4m, order.DiscountTotal);
-    }
-
-    [Fact]
-    public void A_stale_price_is_rejected_and_nothing_changes()
-    {
-        var lamp = Product.Create("Lamp", null, 10m, 5, Category.Create("Lamps", null));
-        var stale = PriceQuote.Regular(9m); // the admin changed the price in the meantime
-
-        var exception = Assert.Throws<DomainException>(() => Order.Place("2026-001000", Ana, Address(), [(lamp, 1, stale)]));
-
-        Assert.Equal(DomainErrorCodes.OrderLineInvalid, exception.Code);
-        Assert.Equal(5, lamp.Stock.Value);
-    }
-
-    private static DeliveryAddress Address() => DeliveryAddress.Create("Ana", "Main 1", "Skopje", "1000", "MK", "+389 70 000 000");
 }
