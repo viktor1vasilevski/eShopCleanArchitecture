@@ -234,7 +234,8 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Key Vault (RBAC model). Holds Seed--Admin--Email and Seed--Admin--Password, set by the developer.
+// Key Vault (RBAC model). Holds Seed--Admin--Email and Seed--Admin--Password, and – optional, Phase 11 – Mcp--ApiKey
+// and Mcp--AdminUserEmail (the MCP endpoint /mcp exists only when they are set). All set by the developer.
 // ---------------------------------------------------------------------------------------------
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: names.keyVault

@@ -15,6 +15,9 @@ An ASP.NET Core MVC web shop (.NET 10) with two sides:
 - **Customer** (default area, role `Customer`) – browses products, writes reviews and buys (pay on delivery),
   and gets an e-mail when an order is placed, shipped or cancelled.
 
+Since Phase 11 the admin side has a second entrance: a **remote MCP server** (`/mcp`) lets the owner manage the shop
+by talking to the Claude app. It is another user interface on the same use cases, not a second application.
+
 ## Architecture in one paragraph
 **Clean Architecture** (Domain → Application → Infrastructure → Web, dependencies point inwards) with
 **DDD tactical patterns without aggregates**: rich entities (private setters, factories, intent-named methods,
@@ -57,6 +60,7 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 
 9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
 10. Security headers + CSP, central package management + analyzers, audit trail.
+11. Remote MCP server – the admin use cases as tools for the Claude app (`/mcp`, API key, off unless configured).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

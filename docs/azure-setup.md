@@ -120,6 +120,31 @@ az webapp restart -g rg-eshopmonolith -n $app
 policy (8+ characters, upper, lower, digit, symbol). After the admin exists, the secrets are no longer needed for
 login – changing the password happens in the app.
 
+## MCP server (Phase 11)
+Optional. The remote MCP server (`/mcp`, see the README) is **off** until two Key Vault secrets exist; until then
+`/mcp` answers 404. No new resource and no Bicep parameter: the app already loads every Key Vault secret at startup
+with its managed identity (`Mcp--ApiKey` → `Mcp:ApiKey`). Cost: 0.
+```powershell
+$kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
+$app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
+# 48 random bytes as base64 (64 characters). Use a NEW key here, not the one from your local User Secrets.
+$key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+az keyvault secret set --vault-name $kv --name Mcp--ApiKey --value $key --output none
+az keyvault secret set --vault-name $kv --name Mcp--AdminUserEmail --value "<the admin's e-mail>" --output none
+az webapp restart -g rg-eshopmonolith -n $app
+Set-Clipboard $key   # paste it into the Claude app's connector (Request headers → Authorization: Bearer <key>)
+Remove-Variable key
+```
+(`--output none` keeps the secret's value out of the console.) Check: `POST https://<app>.azurewebsites.net/mcp`
+without a key → 401 (before the secrets: 404).
+- **Rotate the key**: run the block again (a new secret version) – the old key stops working after the restart; update
+  the connector's header.
+- **Switch MCP off**: `az keyvault secret delete --vault-name $kv --name Mcp--ApiKey`, then restart.
+- The e-mail must belong to an existing user in role `Admin`; otherwise every call is answered 401 and the log has an
+  *Error* entry "the user of Mcp:AdminUserEmail does not exist, is not an admin or is locked out".
+- The API key is a full admin login without a second factor. In the Claude app keep all write tools on
+  **"ask every time"** (prompt injection through review texts and names – README, section MCP).
+
 ## Check it
 - `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage.
 - Log in as admin, upload a product image, place an order → an e-mail from `DoNotReply@<guid>.azurecomm.net`

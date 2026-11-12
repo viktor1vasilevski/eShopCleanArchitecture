@@ -13,4 +13,7 @@ public sealed class RateLimitingOptions
 
     /// <summary>Checkout attempts per signed-in customer.</summary>
     public int OrderPermitLimit { get; set; } = 10;
+
+    /// <summary>Calls to the MCP endpoint (<c>/mcp</c>) per IP address. One sentence to Claude can be several tool calls.</summary>
+    public int McpPermitLimit { get; set; } = 60;
 }
