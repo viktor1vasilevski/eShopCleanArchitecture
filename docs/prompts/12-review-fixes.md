@@ -1,0 +1,145 @@
+# Phase 12 – Fixes from the independent review
+
+Read [`docs/OVERVIEW.md`](../OVERVIEW.md) first. Phases 1–11 are done. An independent review (2026-11-12) found no
+critical security hole, but a few things that are wrong or weaker than the docs claim. This phase fixes them in
+**six parts (A–F)**. Each part is small enough for one session and one commit, and the app works after every part.
+
+## Today's state (measured during the review)
+- Build: 0 warnings. Tests: 99 domain, 176 application, 26 architecture, 119 integration – all green, the integration
+  tests twice. `dotnet list package --vulnerable --include-transitive`: nothing.
+- **Guid v7 is not time-ordered in SQL Server.** SQL Server compares a `uniqueidentifier` by its *last* 6 bytes first;
+  in a v7 GUID those are random. Checked with `SqlGuid` (same order as SQL Server): .NET order = creation order, SQL
+  Server order ≠ creation order. So `Entity.cs` ("keeps the clustered index from fragmenting") and `architecture.md`
+  ("default order is by Id (creation order)") are wrong, and basket lines are shown in random order.
+- **PRs are not validated.** For Azure Repos Git the YAML `pr:` block is ignored (it works only for GitHub/Bitbucket);
+  a build-validation *branch policy* is needed. `az repos policy list` for project `E` returns `[]`.
+- **The smoke test checks liveness only.** `/health` runs no check, so a deployment with a broken database
+  connection passes. `/health/ready` is used nowhere.
+- **Outbox**: the due-messages query takes no lock (two instances send the same e-mail twice), and sent messages –
+  with the e-mail address in the payload – are never deleted.
+- **Forwarded headers**: not configured in code. Phase 11 noted that in Azure every "per IP" limit may be one shared
+  bucket; App Service on Linux may set `ASPNETCORE_FORWARDEDHEADERS_ENABLED` itself. **Not measured yet** – Part D
+  measures it first.
+- Smaller items: missing CHECK constraints and an index, a few domain edge cases, duplicated rules, file-organisation
+  exceptions, stale doc sentences, a few missing tests (list in parts E and F).
+
+## Order and why
+| Part | Topic | Why in this place |
+|---|---|---|
+| A | CI/CD safety | Protects every later part: nothing reaches `main` or Azure without a green build and a real health check. |
+| B | Ids that SQL Server can order | Changes `Entity`, the base of everything – better done before the other code changes. |
+| C | Outbox: claim + retention | The only real reliability bug; needs a migration. |
+| D | Web hardening | Forwarded headers, cookies, hosts, credentials – measured in Azure first. |
+| E | Data and domain correctness | Small fixes, one migration. |
+| F | Code quality, tests, docs | Clean-up once the behaviour is final. |
+
+---
+
+## Part A – CI/CD safety
+
+| # | Question | Proposal | Why |
+|---|---|---|---|
+| A1 | PR validation | **Owner** adds two branch policies on `main` (exact commands below): build validation with `azure-pipelines.yml` (blocking) and "require a pull request" (minimum 1 reviewer, the author's own vote counts). The `pr:` block is removed from the YAML with a comment saying why, README and `ways-of-working.md` are corrected. | A policy is the only thing Azure Repos uses for PR builds. "1 reviewer, own vote counts" forces the PR route (so the build runs before the merge) without needing a second person. |
+| A2 | Smoke test | Ask `/health/ready` instead of `/health` (database + blob). Same retry loop (20 × 15 s), because a paused serverless SQL needs up to a minute. | Liveness proves only that the process runs; readiness proves that the new version can reach its data. |
+| A3 | App Service health check | `healthCheckPath: '/health'` (liveness) in Bicep, **only if** F1 supports it (verify in the docs before; otherwise skip and note it). | The platform restarts a hung instance. Liveness, not readiness: a SQL pause must not make App Service restart a healthy app. |
+| A4 | ARR affinity | `clientAffinityEnabled: false`. | The app is stateless; the affinity cookie only pins clients to one instance. |
+| A5 | Bicep preview | A `az deployment group what-if` step before `create`, output in the log (not blocking). | You see what a deployment changes before it changes it. |
+| A6 | Parallel deployments | **Owner** adds the *Exclusive lock* check to the environment `eshopmonolith-dev` (Azure DevOps UI). | Two quick pushes must not run migrations and deploys at the same time. |
+
+Owner commands for A1 (separate PowerShell window; ids from the two first commands):
+```powershell
+az repos show --repository eShopMonolith --org https://dev.azure.com/viktorvasilevski2 --project E --query id -o tsv
+az pipelines show --name eShopMonolith --org https://dev.azure.com/viktorvasilevski2 --project E --query id -o tsv
+az repos policy build create --org https://dev.azure.com/viktorvasilevski2 --project E `
+  --repository-id <repoId> --branch main --build-definition-id <pipelineId> `
+  --blocking true --enabled true --queue-on-source-update-only false --manual-queue-only false `
+  --display-name "Build" --valid-duration 0
+az repos policy approver-count create --org https://dev.azure.com/viktorvasilevski2 --project E `
+  --repository-id <repoId> --branch main --blocking true --enabled true `
+  --minimum-approver-count 1 --creator-vote-counts true --allow-downvotes false --reset-on-source-push false
+```
+Cost: $0. From then on the owner works on a branch and merges through a PR.
+
+## Part B – Ids that SQL Server can order
+
+| # | Question | Proposal | Why |
+|---|---|---|---|
+| B1 | Which id | **(a) recommended:** a small Domain helper `SequentialGuid.New()` that puts the timestamp (and a counter for ids in the same millisecond) into the bytes SQL Server compares first – the same layout as `NEWSEQUENTIALID()` / EF Core's `SequentialGuidValueGenerator`. `Entity.Id` uses it. **(b)** keep v7, correct the comment and the docs, and order by `CreatedAtUtc` wherever creation order matters. | (a) makes the existing sentences true: new rows go to the end of the clustered index and "order by Id" is creation order. (b) is less code; at this shop's size fragmentation does not matter, but then the "textbook" claim must go. Your choice – it is a learning decision. |
+| B2 | Existing rows | No data migration: existing ids stay valid. | Only the order of old rows among themselves stays random. |
+| B3 | .NET-side ordering | `PriceCalculator`'s tie-break uses `CreatedAtUtc`, then `Id`, instead of relying on the GUID's .NET order. | With (a) the .NET order of the new GUIDs is no longer time order (the bytes moved); `CreatedAtUtc` is unambiguous in both worlds. |
+| B4 | Tests | Domain test: 1,000 ids sorted with `SqlGuid` equal creation order. Integration test: basket lines come back in the order they were added. | Prove the claim with the same comparison SQL Server uses. |
+| B5 | Docs | `Entity.cs`, `architecture.md` §3 and §4. | |
+
+## Part C – Outbox: claim and retention
+
+| # | Question | Proposal | Why |
+|---|---|---|---|
+| C1 | Two instances | **Claim before send:** new nullable column `LockedUntilUtc`. `IOutboxRepository.ClaimDueAsync(now, max, lease)` sets `LockedUntilUtc = now + 2 min` on due, unlocked rows in one `UPDATE … WITH (READPAST, UPDLOCK, ROWLOCK)` and returns them (Infrastructure, raw SQL with parameters). A row is due only when `LockedUntilUtc IS NULL OR < now`. | Only one instance gets a message. The lease means a crashed instance's messages are retried after 2 minutes – no stuck rows. |
+| C2 | Save after each message | Save the state after **each** send (not once per batch). | A crash or shutdown in the middle of a batch then repeats at most one e-mail, not the whole batch. This also fixes the cancellation case (sent messages were not saved when shutdown cancelled the round). |
+| C3 | Retention | The background service deletes sent messages older than `Outbox:RetentionDays` (default **30**) and given-up ones older than 90 days, at most once an hour, in batches (`ExecuteDeleteAsync`). | The payload holds the e-mail address: keep it only as long as it is useful (data minimisation). The table stops growing. |
+| C4 | Index | The filtered index `IX_OutboxMessages_Due` gets `LockedUntilUtc` as an included column; a second index on `SentAtUtc` for retention. | Both queries stay index seeks. |
+| C5 | Tests | Integration: two processors in parallel on the same due messages → every message sent exactly once; retention deletes only old, finished rows. Application: save after each message. | |
+
+Migration: `AddOutboxLease`.
+
+## Part D – Web hardening
+
+| # | Question | Proposal | Why |
+|---|---|---|---|
+| D1 | Measure first | One temporary log line (Debug, removed again in this part) or a check in the Azure log stream: what are `RemoteIpAddress` and `Request.Scheme` in App Service? The result goes into the Status section. | Phase 11 and the review disagree; the fix depends on the answer. |
+| D2 | Forwarded headers | Explicit `UseForwardedHeaders` as the **first** middleware, switched on by setting `ForwardedHeaders:Enabled` (true only in Azure via Bicep): `XForwardedFor | XForwardedProto`, `ForwardLimit = 1`, known networks cleared (App Service's front-end addresses are not published). | Per-IP limits and HTTPS detection must not depend on an undocumented platform default. `ForwardLimit = 1` takes only the address the platform's front end appended, so a client cannot fake its IP with its own header. |
+| D3 | Cookies | `CookieSecurePolicy.Always` outside Development (auth, anti-forgery, TempData). | The cookie is never sent over plain HTTP, whatever a proxy does. |
+| D4 | Allowed hosts | Bicep sets `AllowedHosts` to the app's host name. | Host filtering: requests with a foreign `Host` header are refused. |
+| D5 | Credentials | One helper in Infrastructure: `AZURE_CLIENT_ID` set → `ManagedIdentityCredential(clientId)`, otherwise `DefaultAzureCredential` (local `az login`). Used for Key Vault, Blob, e-mail and Azure Monitor. | Microsoft's production guidance: no probing of the credential chain, faster cold start, no chance of picking another credential. |
+| D6 | Status page | `HttpStatus(code)` accepts only 400–599; anything else → 404. | Nobody can produce fake 500s in the logs with `?code=500`. |
+| D7 | Blocked customer | `SecurityStampValidatorOptions.ValidationInterval` 5 minutes (instead of 30). | A blocked customer loses access within 5 minutes; costs one small query per user every 5 minutes. |
+
+Out of this part (own phase if you want it): **two-factor authentication for the admin** (TOTP, enrolment page,
+recovery codes) – too large to hide in a fix phase.
+
+## Part E – Data and domain correctness
+
+| # | Question | Proposal | Why |
+|---|---|---|---|
+| E1 | CHECK constraints | `Products.Stock >= 0`, `Products.Price > 0`, `OrderLines.Quantity BETWEEN 1 AND 99`, `OrderLines.UnitPrice > 0`. | Same rule as `BasketItems`/`Reviews`: the database keeps the domain's invariants true even for hand-written SQL. |
+| E2 | Index | `Orders(CreatedAtUtc)`. | The admin list and `ListOrders` sort and filter by it. |
+| E3 | `Order.Place` | Check every item for a null product **before** `DistinctBy`; remove the `null!` in the first overload (or the overload itself, if only tests use it). | A `DomainException` with a clear code instead of a `NullReferenceException`. |
+| E4 | `Subtotal` / `DiscountTotal` | Throw `InvalidOperationException` when the lines are not loaded (like `Cancel`), or store the subtotal – **recommended: throw**. | Today an order loaded without lines silently reports a negative discount. |
+| E5 | Account deletion race | The open-order check moves inside the transaction; an open order found there returns `OrderErrors.HasOpenOrders` instead of throwing. | Same answer whether the order came a second before or during the deletion. |
+| E6 | Customer details | `CustomerAdminService.GetAsync` returns the latest 20 orders and 20 reviews plus the totals (the totals are already in the summary). | No unbounded list on an admin page. |
+| E7 | Sequence permission | **Owner** checks once that a checkout works in Azure (`NEXT VALUE FOR` needs `UPDATE` on the sequence; the app has `db_datareader` + `db_datawriter`). Only if it fails: `GRANT UPDATE ON SEQUENCE::OrderNumbers` in `grant-sql-access.cs`. | Not verified in the review; maybe nothing to do. |
+
+Migration: `AddChecksAndOrderDateIndex`.
+
+## Part F – Code quality, tests, docs
+
+| # | Topic | Proposal |
+|---|---|---|
+| F1 | One rule for "active discount" | A static `Expression<Func<Discount, bool>> Discount.ActiveAt(DateTime)` in the Domain (`System.Linq.Expressions` is part of .NET), used by `ProductPricing`, the admin list filter and – compiled – by `IsActiveAt`. The status projection stays in the service with a comment pointing to it. |
+| F2 | Concurrency token | `TrySetConcurrencyToken` once, in the `Repository<T>` base (protected helper); the three repositories call it. |
+| F3 | Shared projection | `MyReviewResponse` projection in one place (`ReviewProjections`, like `OrderProjections`). |
+| F4 | One type per file | `RedirectToLocal` → `Extensions/ControllerExtensions.cs`; `Result<T>` → `ResultOfT.cs`; `ShopMetrics.OutboxOutcomes` / `ChangedBy` → own files in `Diagnostics/`. |
+| F5 | Missing tests | Integration: POST without an anti-forgery token → 400; `returnUrl=https://evil.example` → local fallback; `HasPendingModelChanges()` is false (no migration forgotten). Application: `BasketService`, `OrderAdminService`. |
+| F6 | `testing.md` | One paragraph: fakes run LINQ in memory (case-sensitive `Contains`, nulls throw), so SQL behaviour is proven only by integration tests. |
+| F7 | Supply chain | `nuget.config` with `<clear/>`, nuget.org only and `packageSourceMapping` for `*`. |
+| F8 | Docs | `architecture.md` §4 (all value objects; RowVersion on Product, Review, Order, Discount), `DomainException.cs` example code, README pipeline sentence. |
+
+---
+
+## Out of scope
+- Two-factor authentication for the admin (own phase).
+- Deployment slots, zero-downtime migrations, private endpoints – need a paid plan; noted as known limits of dev.
+- Dependabot/Renovate (not built into Azure Repos).
+- .NET 11 / xunit v3 upgrades (.NET 10 is LTS).
+
+## Done when
+- Each part: 0 warnings, all tests green, integration tests twice, docs and this Status updated, a summary for the owner.
+- A: a PR to `main` runs the build and cannot be merged when it fails; a deployment with a broken database fails the
+  smoke test.
+- B: the `SqlGuid` test proves creation order (or, with B1 (b), no doc claims it any more).
+- C: two parallel processors never send one message twice; old sent messages are deleted.
+- D: the measured `RemoteIpAddress`/`Scheme` in Azure is recorded; per-IP limits use the client's address.
+- E, F: every item done or recorded as skipped with the reason.
+
+## Status
+- 2026-11-12: plan written, waiting for approval. Open decisions: **B1 (a/b)**, E4 (throw is recommended), A3 (only if F1 supports it).
