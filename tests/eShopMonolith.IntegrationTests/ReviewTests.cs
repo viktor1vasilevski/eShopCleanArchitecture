@@ -200,7 +200,7 @@ public sealed class ReviewTests(EShopWebApplicationFactory factory)
         // A second app instance on the same database, with a low limit just for this test.
         await using var limited = factory.WithWebHostBuilder(b => b.UseSetting("RateLimiting:ReviewPermitLimit", "2"));
         var productId = await NewProductAsync();
-        var client = limited.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = limited.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = EShopWebApplicationFactory.BaseAddress });
         var password = $"Aa1!{Guid.NewGuid():N}";
         await client.SubmitFormAsync("/Account/Register", new Dictionary<string, string>
         {

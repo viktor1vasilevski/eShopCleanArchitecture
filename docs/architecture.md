@@ -145,7 +145,7 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 - The type is detected from the first bytes (`ImageFormatDetector`); the browser's file name and content type are ignored.
 - Served by the app (`ImagesController`, `/images/products/{productId}/{imageId}`): one year `immutable` cache for
   customers, `private` for the admin, 404 for a hidden product's image.
-- Settings: `BlobStorage:ServiceUri` + `DefaultAzureCredential` (Azure, no keys) **or** `BlobStorage:ConnectionString`
+- Settings: `BlobStorage:ServiceUri` + the managed identity (Azure, no keys; `AzureCredentialExtensions`) **or** `BlobStorage:ConnectionString`
   (Azurite). The container is created on first use.
 
 ## 4. Domain model
@@ -201,7 +201,20 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   no `Server` header. Views therefore have no inline code: `wwwroot/js/site.js` (`data-confirm`), `js/admin/*.js`,
   CSS classes (`stars-0 … stars-100` in `css/stars.css`, `shop-narrow`).
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
-- Friendly status pages (`/Home/HttpStatus`, 404/429).
+- Friendly status pages (`/Home/HttpStatus`, 404/429) – only through the status-code-pages middleware; called
+  directly the page answers 404, so nobody can produce fake 500s with `?code=500`.
+- **Cookies** (Phase 12, `AuthCookieExtensions`): sign-in, anti-forgery and TempData are `Secure` outside Development
+  (the anti-forgery cookie had no `Secure` flag before – its default is "never"); `HttpOnly`; sign-in `SameSite=Lax`.
+  The security stamp is checked every **5 minutes** (default 30): a blocked customer or a changed password ends
+  other sessions within that time.
+- **Behind App Service** (Phase 12): TLS ends at the platform's front end, which sends `X-Forwarded-For` / `-Proto`.
+  `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (Bicep) makes ASP.NET Core use them – client IP for the rate limits,
+  https for HSTS and Secure cookies – taking only the **last** address (the one the platform appended), so a client
+  cannot fake its IP. Measured before the change: HSTS was already sent, so App Service on Linux sets it by itself;
+  the setting makes it explicit. **No `UseForwardedHeaders` in code** as well – the header would be read twice and the
+  client's own value would win. `AllowedHosts` = the app's host name (Bicep). Tested in `WebHardeningTests`.
+- **Azure sign-in**: `AzureCredentialExtensions.CreateAzureCredential` – `ManagedIdentityCredential` for
+  `AZURE_CLIENT_ID` in Azure (no credential chain, Microsoft's production guidance), `DefaultAzureCredential` locally.
 - **Unhandled exceptions** (Phase 9): one `ErrorHandling/GlobalExceptionHandler : IExceptionHandler` decides status,
   log level and page – escaped `DomainException` → 400, *Warning*, its message shown; anything else → 500, *Error*,
   generic text. Each exception is logged **once**, with the path that failed (the middleware's own log entry is
@@ -210,6 +223,7 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   exception page.
 - Health: `/health` (liveness, no dependencies) and `/health/ready` (database + blob storage).
 - Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer), `mcp` (the MCP endpoint, per IP).
+  A POST without a valid anti-forgery token is refused (400) before the limiter, so it does not count.
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
 ### MCP server (Phase 11)

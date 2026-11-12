@@ -1,6 +1,6 @@
-using Azure.Identity;
 using Azure.Monitor.OpenTelemetry.Exporter;
 using eShopMonolith.Application.Diagnostics;
+using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Web.Mcp;
 using eShopMonolith.Web.Options;
 using OpenTelemetry;
@@ -61,7 +61,7 @@ public static class ObservabilityExtensions
             {
                 azureMonitor.ConnectionString = appInsights;
                 // Entra ID instead of the key in the connection string: Application Insights has local auth off.
-                azureMonitor.Credential = new DefaultAzureCredential();
+                azureMonitor.Credential = configuration.CreateAzureCredential();
             });
         }
 

@@ -1,5 +1,4 @@
 using Azure.Communication.Email;
-using Azure.Identity;
 using Azure.Storage.Blobs;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Context;
@@ -24,6 +23,9 @@ namespace eShopMonolith.Infrastructure.Extensions;
 public static class InfrastructureServiceCollectionExtensions
 {
     public const string ConnectionStringName = "eShopMonolith";
+
+    /// <summary>How long a blocked customer or an old password can stay signed in at most.</summary>
+    public static readonly TimeSpan SecurityStampInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>Registers the database, the repositories, Identity, the image storage and the outbox.</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
@@ -90,6 +92,11 @@ public static class InfrastructureServiceCollectionExtensions
             .AddDefaultTokenProviders()
             .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>();
 
+        // How often a sign-in cookie is checked against the user's security stamp (default 30 minutes). A blocked
+        // customer or a changed password ends other sessions within this time; the price is one small query per
+        // signed-in user every 5 minutes.
+        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = SecurityStampInterval);
+
         services.AddOptions<AdminSeedOptions>().Bind(configuration.GetSection(AdminSeedOptions.SectionName));
         services.AddScoped<IdentitySeeder>();
 
@@ -118,7 +125,7 @@ public static class InfrastructureServiceCollectionExtensions
 
             // Azure: managed identity (or your `az login` when running locally against Azure). No account keys.
             return options.ServiceUri is not null
-                ? new BlobServiceClient(options.ServiceUri, new DefaultAzureCredential(), clientOptions)
+                ? new BlobServiceClient(options.ServiceUri, configuration.CreateAzureCredential(), clientOptions)
                 : new BlobServiceClient(options.ConnectionString, clientOptions);
         });
 
@@ -148,7 +155,7 @@ public static class InfrastructureServiceCollectionExtensions
         if (email.IsConfigured)
         {
             // Azure: the app's managed identity (or your `az login` locally). No connection string, no key.
-            services.AddSingleton(_ => new EmailClient(email.Endpoint, new DefaultAzureCredential()));
+            services.AddSingleton(_ => new EmailClient(email.Endpoint, configuration.CreateAzureCredential()));
             services.AddSingleton<IEmailSender, AcsEmailSender>();
         }
         else
