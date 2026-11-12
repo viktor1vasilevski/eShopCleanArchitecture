@@ -46,7 +46,7 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         // Counted only once it is really saved: a metric must not count what was rolled back.
         if (saved.IsSuccess)
-            metrics.OrderStatusChanged(order.Status, ShopMetrics.ChangedBy.Customer);
+            metrics.OrderStatusChanged(order.Status, OrderChangedBy.Customer);
 
         return saved;
     }

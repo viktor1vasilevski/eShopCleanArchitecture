@@ -232,3 +232,20 @@ Migration: `AddChecksAndOrderDateIndex`.
   - Tests: domain (missing product, subtotal without lines), Application `CustomerAdminServiceTests` (newest 20, "has
     more"), integration: hand-written SQL that breaks stock or price is refused by the database.
   - Build 0 warnings; 26 + 108 + 181 unit tests, 128 integration tests twice – green.
+- 2026-11-12: Part E merged (PR 7).
+- 2026-11-12: **Part F done** (branch `refactor/review-cleanup`) – **Phase 12 complete**:
+  - **F1 skipped, with the reason:** one `Expression` for "active discount" in the Domain would need an expression
+    combinator, because `IRepository.GetAsync` takes one filter and `ProductPricing` adds the product/category part –
+    more machinery than the duplication it removes. The three copies (`Discount.GetStatus`, the admin list filter,
+    `ProductPricing`) stay, each covered by tests (`DiscountTests`, `ProductPricingTests`, integration `DiscountTests`).
+  - F2: `Repository.TrySetRowVersion` once; Product, Review and Discount repositories call it.
+  - F3: `ReviewProjections.Mine` used by `ReviewService` and `CustomerAdminService`.
+  - F4: `ControllerExtensions.RedirectToLocal`, `ResultOfT.cs`, `OutboxOutcomes`, `OrderChangedBy` – each in its file.
+  - F5: integration tests: POST without an anti-forgery token → 400 and no sign-in; `returnUrl` to another site
+    (`https://`, `//`, `/\`) → the local fallback; `HasPendingModelChanges()` is false. **Not added:** Application tests
+    for `BasketService` and `OrderAdminService` – their behaviour is covered by the integration tests (`OrderingTests`,
+    `OrderEmailTests`); left for later.
+  - F6: `testing.md` – what the in-memory fakes cannot prove.
+  - F7: `nuget.config` with `<clear/>` and package source mapping (nuget.org only); `--locked-mode` restore unchanged.
+  - F8: `architecture.md` §4 (all value objects, RowVersion on four entities), `DomainException` example, OVERVIEW roadmap.
+  - Build 0 warnings; all unit tests, integration tests twice – green (numbers in the PR summary).

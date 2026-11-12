@@ -42,21 +42,6 @@ internal sealed class ProductRepository(AppDbContext db) : Repository<Product>(d
                 Convert.ToBase64String(row.RowVersion), row.CreatedAtUtc, row.UpdatedAtUtc);
     }
 
-    public bool TrySetConcurrencyToken(Product product, string concurrencyToken)
-    {
-        byte[] rowVersion;
-        try
-        {
-            rowVersion = Convert.FromBase64String(concurrencyToken);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        // EF Core adds "WHERE RowVersion = <original value>" to the UPDATE. Setting the original value to the
-        // version the user loaded makes the save fail if the row was changed after the edit form was opened.
-        Db.Entry(product).Property<byte[]>(ProductConfiguration.RowVersion).OriginalValue = rowVersion;
-        return true;
-    }
+    public bool TrySetConcurrencyToken(Product product, string concurrencyToken) =>
+        TrySetRowVersion(product, ProductConfiguration.RowVersion, concurrencyToken);
 }

@@ -73,7 +73,7 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         if (saved.IsSuccess)
-            metrics.OrderStatusChanged(order.Status, ShopMetrics.ChangedBy.Admin);
+            metrics.OrderStatusChanged(order.Status, OrderChangedBy.Admin);
 
         return saved;
     }

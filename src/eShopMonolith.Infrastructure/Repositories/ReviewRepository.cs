@@ -57,19 +57,6 @@ internal sealed class ReviewRepository(AppDbContext db) : Repository<Review>(db)
         return new PagedResult<ReviewModerationItemResponse>(items, request.Page, request.PageSize, totalCount);
     }
 
-    public bool TrySetConcurrencyToken(Review review, string concurrencyToken)
-    {
-        byte[] rowVersion;
-        try
-        {
-            rowVersion = Convert.FromBase64String(concurrencyToken);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        Db.Entry(review).Property<byte[]>(ReviewConfiguration.RowVersion).OriginalValue = rowVersion;
-        return true;
-    }
+    public bool TrySetConcurrencyToken(Review review, string concurrencyToken) =>
+        TrySetRowVersion(review, ReviewConfiguration.RowVersion, concurrencyToken);
 }

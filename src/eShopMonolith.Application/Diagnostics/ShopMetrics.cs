@@ -36,19 +36,4 @@ public sealed class ShopMetrics
 
     public void OutboxMessageHandled(string outcome) =>
         _outboxMessages.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
-
-    /// <summary>Values of the <c>outcome</c> tag of <c>shop.outbox.messages</c>.</summary>
-    public static class OutboxOutcomes
-    {
-        public const string Sent = "sent";
-        public const string Retry = "retry";
-        public const string GivenUp = "given_up";
-    }
-
-    /// <summary>Values of the <c>changed_by</c> tag of <c>shop.orders.status_changes</c>.</summary>
-    public static class ChangedBy
-    {
-        public const string Customer = "customer";
-        public const string Admin = "admin";
-    }
 }

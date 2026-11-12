@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
@@ -19,21 +18,17 @@ internal sealed class ReviewService(
     IRepository<Customer> customers,
     IUnitOfWork unitOfWork) : IReviewService
 {
-    private static readonly Expression<Func<Review, MyReviewResponse>> ToMyReview = r => new MyReviewResponse(
-        r.Id, r.ProductId, r.Product.Name.Value, r.Rating.Value, r.Title, r.Text, r.Status, r.RejectionReason,
-        r.CreatedAtUtc, r.UpdatedAtUtc);
-
     public async Task<MyReviewResponse?> GetMyReviewAsync(string userId, Guid productId, CancellationToken cancellationToken = default)
     {
         var found = await reviews.GetAsync(
-            ToMyReview, filter: r => r.Customer.UserId == userId && r.ProductId == productId, cancellationToken: cancellationToken);
+            ReviewProjections.Mine, filter: r => r.Customer.UserId == userId && r.ProductId == productId, cancellationToken: cancellationToken);
         return found.Count == 0 ? null : found[0];
     }
 
     public async Task<Result<MyReviewResponse>> GetMyReviewByIdAsync(string userId, Guid reviewId, CancellationToken cancellationToken = default)
     {
         var found = await reviews.GetAsync(
-            ToMyReview, filter: r => r.Customer.UserId == userId && r.Id == reviewId, cancellationToken: cancellationToken);
+            ReviewProjections.Mine, filter: r => r.Customer.UserId == userId && r.Id == reviewId, cancellationToken: cancellationToken);
         return found.Count == 0 ? Result.Failure<MyReviewResponse>(ReviewErrors.NotFound) : Result.Success(found[0]);
     }
 
@@ -41,7 +36,7 @@ internal sealed class ReviewService(
         string userId, MyReviewListRequest request, CancellationToken cancellationToken = default) =>
         reviews.GetPagedAsync(
             request,
-            ToMyReview,
+            ReviewProjections.Mine,
             filter: r => r.Customer.UserId == userId,
             orderBy: q => q.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id),
             cancellationToken);

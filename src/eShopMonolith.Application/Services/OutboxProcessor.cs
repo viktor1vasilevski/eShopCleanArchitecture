@@ -65,7 +65,7 @@ internal sealed partial class OutboxProcessor(
             {
                 await emailSender.SendAsync(Compose(message), cancellationToken);
                 message.MarkSent(UtcNow);
-                Handled(send, ShopMetrics.OutboxOutcomes.Sent);
+                Handled(send, OutboxOutcomes.Sent);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -75,12 +75,12 @@ internal sealed partial class OutboxProcessor(
                 if (message.FailedAtUtc is null)
                 {
                     LogSendFailed(ex, message.Id, message.Type, message.Attempts);
-                    Handled(send, ShopMetrics.OutboxOutcomes.Retry);
+                    Handled(send, OutboxOutcomes.Retry);
                 }
                 else
                 {
                     LogGivenUp(ex, message.Id, message.Type, message.Attempts);
-                    Handled(send, ShopMetrics.OutboxOutcomes.GivenUp);
+                    Handled(send, OutboxOutcomes.GivenUp);
                 }
 
                 send.RecordFailure(ex.GetType().Name);

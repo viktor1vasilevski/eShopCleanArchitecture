@@ -33,9 +33,7 @@ internal sealed class CustomerAdminService(
 
         var customerReviews = await reviews.GetPagedAsync(
             latest,
-            r => new Responses.Review.MyReviewResponse(
-                r.Id, r.ProductId, r.Product.Name.Value, r.Rating.Value, r.Title, r.Text, r.Status, r.RejectionReason,
-                r.CreatedAtUtc, r.UpdatedAtUtc),
+            ReviewProjections.Mine,
             filter: r => r.Customer.UserId == userId,
             orderBy: q => q.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id),
             cancellationToken: cancellationToken);

@@ -61,6 +61,7 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
 10. Security headers + CSP, central package management + analyzers, audit trail.
 11. Remote MCP server – the admin use cases as tools for the Claude app (`/mcp`, API key, off unless configured).
+12. Fixes from an independent review – PR validation, SQL-ordered ids, outbox claim and retention, web hardening, database checks, clean-up ([`12-review-fixes.md`](prompts/12-review-fixes.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
