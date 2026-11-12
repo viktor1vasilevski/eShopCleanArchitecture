@@ -60,6 +60,28 @@ internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
 
     public void Remove(T entity) => Set.Remove(entity);
 
+    /// <summary>
+    /// Optimistic concurrency for entities with a shadow <c>rowversion</c> (<paramref name="rowVersionProperty"/>): sets
+    /// its original value to the base64 token the user loaded, so EF Core adds "WHERE RowVersion = token" to the UPDATE
+    /// and the save fails if the row changed after the form was opened. A token that cannot be read cannot match the
+    /// stored version either: <c>false</c>.
+    /// </summary>
+    protected bool TrySetRowVersion(T entity, string rowVersionProperty, string concurrencyToken)
+    {
+        byte[] rowVersion;
+        try
+        {
+            rowVersion = Convert.FromBase64String(concurrencyToken);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        Db.Entry(entity).Property<byte[]>(rowVersionProperty).OriginalValue = rowVersion;
+        return true;
+    }
+
     /// <summary>Reads are not tracked; ordered by id (creation order) unless the caller says otherwise.</summary>
     private IQueryable<T> Query(Expression<Func<T, bool>>? filter, Func<IQueryable<T>, IOrderedQueryable<T>>? orderBy)
     {

@@ -2,6 +2,7 @@ using System.Net;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -33,6 +34,17 @@ public sealed class HealthAndWiringTests(EShopWebApplicationFactory factory)
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         Assert.Same(context, unitOfWork);
+    }
+
+    [Fact]
+    public async Task Every_model_change_has_a_migration()
+    {
+        // A changed configuration without "dotnet ef migrations add" would work in no environment that migrates:
+        // the tables would not match the model. EF Core compares the model with the last migration's snapshot.
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        Assert.False(context.Database.HasPendingModelChanges(), "The model has changes without a migration.");
     }
 
     [Fact]

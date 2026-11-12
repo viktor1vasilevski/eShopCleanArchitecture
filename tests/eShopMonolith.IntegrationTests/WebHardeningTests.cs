@@ -27,6 +27,44 @@ public sealed class WebHardeningTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task A_post_without_an_anti_forgery_token_is_refused()
+    {
+        // Cross-site request forgery: another site can make the browser post our forms, but it cannot read the token.
+        var client = factory.CreateClientWithoutRedirects();
+
+        var response = await client.PostAsync("/Account/Login", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Email"] = factory.AdminEmail,
+            ["Password"] = factory.AdminPassword,
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain(response.Headers.TryGetValues("Set-Cookie", out var cookies) ? cookies : [],
+            c => c.StartsWith(".AspNetCore.Identity.Application=", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("https://evil.example/phish")]
+    [InlineData("//evil.example/phish")]
+    [InlineData("/\\evil.example/phish")]
+    public async Task Login_never_redirects_to_another_site(string returnUrl)
+    {
+        // Open redirect: a link to our login page must not send the user on to a look-alike site after signing in.
+        var client = factory.CreateClientWithoutRedirects();
+
+        var response = await client.SubmitFormAsync($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}", "/Account/Login",
+            new Dictionary<string, string>
+            {
+                ["Email"] = factory.AdminEmail,
+                ["Password"] = factory.AdminPassword,
+                ["ReturnUrl"] = returnUrl,
+            });
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/Admin", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
     public async Task The_status_page_cannot_be_called_directly()
     {
         var client = factory.CreateClientWithoutRedirects();

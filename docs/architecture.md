@@ -164,10 +164,12 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   existing row and its INSERT becomes an UPDATE that fails as a concurrency conflict), `CreatedAtUtc`, `UpdatedAtUtc`. The timestamps have private setters and are filled by
   `AuditInterceptor` using `TimeProvider` – also when only an owned value object was replaced (the owner itself
   stays "Unchanged" for EF Core in that case). All times are **UTC** (`UtcDateTimeConverter` on every `DateTime`).
-- **Optimistic concurrency**: a shadow `RowVersion` on `Product`, round-tripped as base64 in a hidden form field.
+- **Optimistic concurrency**: a shadow `RowVersion` on `Product`, `Review`, `Order` and `Discount`, round-tripped as
+  base64 in a hidden form field (and in the MCP tools' `concurrencyToken`); set by `Repository.TrySetRowVersion`.
   Categories: last write wins.
-- **Value objects** (`ValueObject` base, equality by components): `CategoryName`, `ProductName`, `UnitPrice`,
-  `StockQuantity`. Validation lives in their `Create`; a change replaces the whole value.
+- **Value objects** (`ValueObject` base, equality by components): `CategoryName`, `ProductName`, `DiscountName`,
+  `DisplayName`, `UnitPrice`, `StockQuantity`, `Quantity`, `Rating`, `DeliveryAddress`, `ProductImage`. Validation
+  lives in their `Create`; a change replaces the whole value.
   Stored as EF **owned types** (`OwnsOne`) → plain columns of the owner's table (`Products.Name`, `Products.Price`).
   Queries use `.Value` (`p.Name.Value.Contains(search)`). Value converters were rejected: EF Core cannot translate
   `Contains`/`OrderBy` on `.Value` through a converter. Never share one value object instance between two entities.

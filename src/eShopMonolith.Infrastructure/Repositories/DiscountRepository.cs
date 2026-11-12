@@ -33,19 +33,6 @@ internal sealed class DiscountRepository(AppDbContext db) : Repository<Discount>
             d.CreatedAtUtc, d.UpdatedAtUtc);
     }
 
-    public bool TrySetConcurrencyToken(Discount discount, string concurrencyToken)
-    {
-        byte[] rowVersion;
-        try
-        {
-            rowVersion = Convert.FromBase64String(concurrencyToken);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        Db.Entry(discount).Property<byte[]>(DiscountConfiguration.RowVersion).OriginalValue = rowVersion;
-        return true;
-    }
+    public bool TrySetConcurrencyToken(Discount discount, string concurrencyToken) =>
+        TrySetRowVersion(discount, DiscountConfiguration.RowVersion, concurrencyToken);
 }
