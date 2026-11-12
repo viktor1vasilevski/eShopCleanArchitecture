@@ -41,10 +41,16 @@ public sealed class Order : Entity
     public IReadOnlyList<OrderLine> Lines => _lines.AsReadOnly();
 
     /// <summary>The sum of the lines at list prices (before discounts). Needs the lines loaded.</summary>
-    public decimal Subtotal => _lines.Sum(l => l.ListLineTotal);
+    public decimal Subtotal => LoadedLines.Sum(l => l.ListLineTotal);
 
     /// <summary>How much the customer saved with discounts. Needs the lines loaded.</summary>
     public decimal DiscountTotal => Subtotal - Total;
+
+    // An order is never placed without lines, so none means "loaded without them" (e.g. GetByIdAsync). Without this
+    // check the subtotal would be 0 and the discount a negative amount – wrong numbers instead of a clear error.
+    private List<OrderLine> LoadedLines => _lines.Count > 0
+        ? _lines
+        : throw new InvalidOperationException("Load the order with its lines before asking for its subtotal.");
 
     public bool CanBeCancelled => Status == OrderStatus.Placed;
 
@@ -53,12 +59,6 @@ public sealed class Order : Entity
 
     // For EF Core only.
     private Order() { }
-
-    /// <summary>Places an order at the products' regular prices (no discounts). See the main overload.</summary>
-    public static Order Place(
-        string number, Customer customer, DeliveryAddress deliveryAddress, IReadOnlyCollection<(Product Product, int Quantity)> items) =>
-        Place(number, customer, deliveryAddress,
-            items.Select(i => (i.Product, i.Quantity, i.Product is null ? null! : PriceQuote.Regular(i.Product.Price.Value))).ToList());
 
     /// <summary>
     /// Places an order for the given products and quantities at the given prices (with their discounts), freezing the
@@ -76,6 +76,9 @@ public sealed class Order : Entity
         ArgumentNullException.ThrowIfNull(deliveryAddress);
         if (items.Count == 0)
             throw new DomainException(DomainErrorCodes.OrderEmpty, "An order needs at least one product.");
+        // Before anything reads a product (DistinctBy below): a missing one is a broken rule, not a NullReferenceException.
+        if (items.Any(i => i.Product is null))
+            throw new DomainException(DomainErrorCodes.OrderLineInvalid, "Every order line needs a product.");
         if (items.DistinctBy(i => i.Product.Id).Count() != items.Count)
             throw new DomainException(DomainErrorCodes.OrderLineInvalid, "Each product can appear only once in an order.");
 

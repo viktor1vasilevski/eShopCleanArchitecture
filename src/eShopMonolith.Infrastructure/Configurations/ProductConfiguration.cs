@@ -12,7 +12,12 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
     public void Configure(EntityTypeBuilder<Product> builder)
     {
-        builder.ToTable("Products");
+        // The value objects already guarantee these; the database keeps them true even for hand-written SQL.
+        builder.ToTable("Products", table =>
+        {
+            table.HasCheckConstraint("CK_Products_Stock", "[Stock] >= 0");
+            table.HasCheckConstraint("CK_Products_Price", "[Price] > 0");
+        });
 
         // Value objects as owned types: plain columns of the Products table.
         builder.OwnsOne(p => p.Name, name =>

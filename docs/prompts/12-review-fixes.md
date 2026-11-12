@@ -214,3 +214,21 @@ Migration: `AddChecksAndOrderDateIndex`.
   - Build 0 warnings; 26 + 106 + 179 unit tests, 126 integration tests twice – green; `az bicep build` OK.
   - **After the deploy, owner check** (or I do it read-only): `curl -I` the login page → every `Set-Cookie` has
     `secure`; a request with another `Host` header → 400.
+- 2026-11-12: Part D merged (PR 5); checked in Azure with `curl`: the anti-forgery and TempData cookies are `secure`,
+  `/Home/HttpStatus?code=500` → 404, `/health/ready` → 200. A foreign `Host` header gets 404 from App Service's front
+  end before it reaches the app, so `AllowedHosts` is a second line of defence that cannot be seen from outside.
+  Also merged: PR 6 (`ci/show-branch-in-run-name`) – the run name shows the source branch, and it is a build tag.
+- 2026-11-12: **Part E done** (branch `fix/data-and-domain-checks`):
+  - E1: CHECK constraints `CK_Products_Stock`, `CK_Products_Price`, `CK_OrderLines_Quantity`, `CK_OrderLines_UnitPrice`
+    (also `ListUnitPrice > 0`). E2: `IX_Orders_CreatedAtUtc`. Migration `AddChecksAndOrderDateIndex`.
+  - E3: `Order.Place` checks for a missing product first (`Order.LineInvalid`); the overload without prices is gone –
+    only the domain tests used it, they build `PriceQuote.Regular` themselves now.
+  - E4: `Subtotal` / `DiscountTotal` throw `InvalidOperationException` on an order loaded without its lines.
+  - E5: account deletion checks for open orders **inside** the transaction, now `Serializable` (key-range lock on the
+    customer's orders), and returns `OrderErrors.HasOpenOrders` instead of throwing.
+  - E6: customer details show the newest 20 orders and reviews (`CustomerDetailsResponse.LatestCount`), with "the
+    newest 20 of N" on the admin page.
+  - E7 (owner): **not checked yet** – place one order in Azure; if the checkout works, the sequence permission is fine.
+  - Tests: domain (missing product, subtotal without lines), Application `CustomerAdminServiceTests` (newest 20, "has
+    more"), integration: hand-written SQL that breaks stock or price is refused by the database.
+  - Build 0 warnings; 26 + 108 + 181 unit tests, 128 integration tests twice – green.

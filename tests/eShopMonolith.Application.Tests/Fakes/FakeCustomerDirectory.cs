@@ -16,8 +16,10 @@ internal sealed class FakeCustomerDirectory : ICustomerDirectory
     public Task<PagedResult<CustomerSummaryResponse>> GetPagedAsync(CustomerListRequest request, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
 
+    public Dictionary<string, CustomerSummaryResponse> Summaries { get; } = [];
+
     public Task<CustomerSummaryResponse?> GetAsync(string userId, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        Task.FromResult(Summaries.GetValueOrDefault(userId));
 
     public Task<int> CountAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
