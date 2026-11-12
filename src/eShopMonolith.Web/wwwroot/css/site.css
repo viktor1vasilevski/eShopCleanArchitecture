@@ -32,7 +32,9 @@ body.shop {
   color: var(--shop-text);
 }
 
-body.shop a {
+/* Links that are buttons keep the button's own colours (Bootstrap's .btn has lower specificity than this rule).
+   :where() adds no specificity, so every other rule that already won against this one still does. */
+body.shop a:where(:not(.btn)) {
   color: var(--shop-accent);
 }
 
