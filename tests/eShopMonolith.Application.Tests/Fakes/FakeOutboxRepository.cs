@@ -5,10 +5,28 @@ namespace eShopMonolith.Application.Tests.Fakes;
 
 internal sealed class FakeOutboxRepository : FakeRepository<OutboxMessage>, IOutboxRepository
 {
-    public Task<IReadOnlyList<OutboxMessage>> GetDueAsync(DateTime utcNow, int maxCount, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<OutboxMessage>>(Items
-            .Where(m => m.SentAtUtc == null && m.FailedAtUtc == null && m.NextAttemptAtUtc <= utcNow)
-            .OrderBy(m => m.OccurredAtUtc)
+    public (DateTime SentBefore, DateTime FailedBefore)? LastDelete { get; private set; }
+
+    // The database claims in one statement; here the entity's own rule and method do the same in memory.
+    public Task<IReadOnlyList<OutboxMessage>> ClaimDueAsync(
+        DateTime utcNow, int maxCount, TimeSpan lease, CancellationToken cancellationToken = default)
+    {
+        var due = Items.Where(m => m.IsDueAt(utcNow)).OrderBy(m => m.OccurredAtUtc).Take(maxCount).ToList();
+        foreach (var message in due)
+            message.Claim(utcNow, lease);
+        return Task.FromResult<IReadOnlyList<OutboxMessage>>(due);
+    }
+
+    public Task<int> DeleteFinishedAsync(
+        DateTime sentBeforeUtc, DateTime failedBeforeUtc, int maxCount, CancellationToken cancellationToken = default)
+    {
+        LastDelete = (sentBeforeUtc, failedBeforeUtc);
+        var old = Items
+            .Where(m => (m.SentAtUtc < sentBeforeUtc) || (m.FailedAtUtc < failedBeforeUtc))
             .Take(maxCount)
-            .ToList());
+            .ToList();
+        foreach (var message in old)
+            Items.Remove(message);
+        return Task.FromResult(old.Count);
+    }
 }

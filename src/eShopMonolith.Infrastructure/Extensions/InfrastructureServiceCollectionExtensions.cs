@@ -132,6 +132,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<OutboxOptions>()
             .Bind(configuration.GetSection(OutboxOptions.SectionName))
             .Validate(o => o.PollInterval > TimeSpan.Zero, "The outbox poll interval must be positive.")
+            .Validate(o => o.SentRetention > TimeSpan.Zero && o.FailedRetention > TimeSpan.Zero && o.RetentionInterval > TimeSpan.Zero,
+                "The outbox retention periods and interval must be positive.")
             .ValidateOnStart();
         services.AddHostedService<OutboxBackgroundService>();
 

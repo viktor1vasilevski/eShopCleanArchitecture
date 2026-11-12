@@ -118,6 +118,50 @@ public sealed class OutboxProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_message_is_saved_as_soon_as_it_is_handled()
+    {
+        // A crash in the middle of a round then repeats at most one e-mail, not the whole round.
+        Add(OrderEventType.Placed, "2026-001020");
+        Add(OrderEventType.Placed, "2026-001021");
+        Add(OrderEventType.Placed, "2026-001022");
+
+        await CreateProcessor().ProcessDueAsync();
+
+        Assert.Equal(3, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task A_message_claimed_by_another_processor_is_skipped()
+    {
+        var taken = Add(OrderEventType.Placed, "2026-001030");
+        taken.Claim(Now.UtcDateTime, OutboxProcessor.Lease); // e.g. the other app instance is sending it
+
+        Assert.Equal(0, await CreateProcessor().ProcessDueAsync());
+        Assert.Empty(_sender.Sent);
+
+        // That instance died: after the lease the message goes out.
+        _clock.Now = _clock.Now + OutboxProcessor.Lease + TimeSpan.FromSeconds(1);
+        Assert.Equal(1, await CreateProcessor().ProcessDueAsync());
+        Assert.True(taken.IsSent);
+    }
+
+    [Fact]
+    public async Task Old_finished_messages_are_deleted_and_waiting_ones_are_kept()
+    {
+        var oldSent = Add(OrderEventType.Placed, "2026-001040");
+        oldSent.MarkSent(Now.UtcDateTime.AddDays(-31));
+        var recentSent = Add(OrderEventType.Placed, "2026-001041");
+        recentSent.MarkSent(Now.UtcDateTime.AddDays(-1));
+        var waiting = Add(OrderEventType.Placed, "2026-001042");
+
+        var deleted = await CreateProcessor().DeleteFinishedAsync(TimeSpan.FromDays(30), TimeSpan.FromDays(90));
+
+        Assert.Equal(1, deleted);
+        Assert.Equal([recentSent, waiting], _outbox.Items);
+        Assert.Equal((Now.UtcDateTime.AddDays(-30), Now.UtcDateTime.AddDays(-90)), _outbox.LastDelete);
+    }
+
+    [Fact]
     public void Messages_never_print_the_address()
     {
         var message = new OrderEventMessage(OrderEventType.Placed, Guid.NewGuid(), "2026-001000", "ana@test.local", "Ana", 1m, Now.UtcDateTime);

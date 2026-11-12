@@ -174,3 +174,22 @@ Migration: `AddChecksAndOrderDateIndex`.
     among themselves). `ProductImage.ImageId` stays v7 – it is not a key.
   - Docs: `Entity.cs`, `AppDbContext` comment, `architecture.md` §3 and §4.
   - Build 0 warnings; 26 + 103 + 176 unit tests, 120 integration tests twice – green.
+- 2026-11-12: Part B merged (PR 3), run 293 on `main` green.
+- 2026-11-12: **Part C done** (branch `fix/outbox-claim-and-retention`):
+  - C1: `OutboxMessage.LockedUntilUtc` + `IsDueAt` / `Claim` in the entity (released by `MarkSent` / `MarkFailed`).
+    `IOutboxRepository.ClaimDueAsync` = one `UPDATE` over a `TOP (n) … ORDER BY` CTE with `UPDLOCK, READPAST, ROWLOCK`
+    and `OUTPUT inserted.*` (`FromSqlRaw`, tracked). Lease: `OutboxProcessor.Lease` = 2 minutes (a constant, not a
+    setting – nothing to tune per environment).
+  - C2: saved after each message (`CancellationToken.None`); a failed save is logged per message.
+  - C3: `IOutboxProcessor.DeleteFinishedAsync` (Application decides the cut-off with `TimeProvider`),
+    `IOutboxRepository.DeleteFinishedAsync` (`ExecuteDeleteAsync`, 500 per statement). Settings `Outbox:SentRetention`
+    (30 d), `Outbox:FailedRetention` (90 d), `Outbox:RetentionInterval` (1 h), validated on start. Called by
+    `OutboxBackgroundService` after a round, the first time right after start.
+  - C4: `IX_OutboxMessages_Due` includes `LockedUntilUtc`; new filtered `IX_OutboxMessages_Sent`, `_Failed`.
+    Migration `AddOutboxLease` – additive only (nullable column, indexes), so the old app version keeps working while
+    the pipeline deploys.
+  - C5: Domain (claim, release, given up never due), Application (save per message, a claimed message is skipped until
+    the lease runs out, retention keeps waiting ones), integration `OutboxTests` (4 processors + the background service
+    in parallel → every message sent exactly once – checked that it **fails 3 of 3 runs with the old unlocked
+    `SELECT`**; retention deletes only old finished rows).
+  - Build 0 warnings; 26 + 106 + 179 unit tests, 122 integration tests twice – green.
