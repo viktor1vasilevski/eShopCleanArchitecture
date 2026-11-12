@@ -1,3 +1,4 @@
+using System.Data.SqlTypes;
 using eShopMonolith.Domain.Primitives;
 
 namespace eShopMonolith.Domain.Tests.Primitives;
@@ -15,11 +16,12 @@ public sealed class EntityTests
     }
 
     [Fact]
-    public void Id_is_a_time_ordered_version_7_guid()
+    public void Ids_of_new_entities_are_in_creation_order_for_sql_server()
     {
-        var entity = new TestEntity();
+        var first = new TestEntity();
+        var second = new TestEntity();
 
-        Assert.Equal(7, entity.Id.Version);
+        Assert.True(new SqlGuid(first.Id).CompareTo(new SqlGuid(second.Id)) < 0);
     }
 
     [Fact]

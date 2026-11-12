@@ -63,6 +63,25 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task The_basket_shows_its_lines_in_the_order_they_were_added()
+    {
+        // The basket orders its lines by Id in SQL. With version 7 GUIDs that was a random order (SQL Server compares
+        // the random end of a GUID first); SequentialGuid makes it the order of adding. Five lines: a random order
+        // matches by chance only once in 120 runs.
+        var categoryId = await factory.CreateCategoryAsync();
+        var names = Enumerable.Range(1, 5).Select(i => CatalogTestData.Unique($"Line {i}")).ToList();
+        var customer = await factory.RegisterCustomerAsync();
+        foreach (var name in names)
+            await customer.AddToBasketAsync(await factory.CreateProductAsync(categoryId, name));
+
+        var page = WebUtility.HtmlDecode(await customer.Client.GetStringAsync("/Basket"));
+
+        var positions = names.Select(name => page.IndexOf(name, StringComparison.Ordinal)).ToList();
+        Assert.All(positions, position => Assert.True(position >= 0));
+        Assert.Equal(positions.Order().ToList(), positions);
+    }
+
+    [Fact]
     public async Task Checkout_takes_the_stock_empties_the_basket_and_shows_the_order()
     {
         var productId = await NewProductAsync(stock: 5, price: 12.50m);

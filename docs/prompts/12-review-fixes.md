@@ -157,3 +157,20 @@ Migration: `AddChecksAndOrderDateIndex`.
   - A6: **Owner:** add the *Exclusive lock* check to environment `eshopmonolith-dev` (`azure-setup.md`, step 6).
   - Checked: `az bicep build` without warnings. The pipeline itself is proven only by the first run (what-if output,
     smoke test against `/health/ready`).
+- 2026-11-12: Part A merged (PR 2); owner added both branch policies and the Exclusive lock; run 291 on `main`
+  (what-if, deploy, smoke test `/health/ready`) green.
+- 2026-11-12: **Decision B1 = (a).** Branch names from now on: `type/what-it-changes` (`ways-of-working.md` §4).
+- 2026-11-12: **Part B done** (branch `fix/sql-sequential-ids`):
+  - `Domain/Primitives/SequentialGuid`: time (ms, big-endian) in bytes 10–15, a counter for the same millisecond in
+    bytes 8–9 (never goes back, also when the clock does), random bytes 0–7. `Entity.Id` uses it.
+  - **Differs from B3:** the tie-break in `PriceCalculator` uses `SequentialGuid.CreationOrder` (compares like SQL
+    Server) instead of `CreatedAtUtc` – `CreatedAtUtc` is empty until a discount is saved, so in memory it would not
+    decide anything. The Application tests' `FakeRepository` orders by the same comparer, like SQL Server.
+  - Tests: `SequentialGuidTests` (10,000 ids sorted with `SqlGuid` = creation order; unique in parallel; the comparer
+    agrees with `SqlGuid`; a v7 GUID is *not* in creation order for SQL Server); `EntityTests` updated; integration
+    `The_basket_shows_its_lines_in_the_order_they_were_added` – checked that it **fails 3 of 3 runs with
+    `Guid.CreateVersion7()`** and passes with `SequentialGuid`.
+  - No migration: the column stays `uniqueidentifier`; existing ids stay valid (only old rows keep a random order
+    among themselves). `ProductImage.ImageId` stays v7 – it is not a key.
+  - Docs: `Entity.cs`, `AppDbContext` comment, `architecture.md` §3 and §4.
+  - Build 0 warnings; 26 + 103 + 176 unit tests, 120 integration tests twice – green.
