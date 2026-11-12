@@ -346,6 +346,8 @@ namespace eShopMonolith.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAtUtc");
+
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("Number")
@@ -388,7 +390,12 @@ namespace eShopMonolith.Infrastructure.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("OrderLines", (string)null);
+                    b.ToTable("OrderLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderLines_Quantity", "[Quantity] BETWEEN 1 AND 99");
+
+                            t.HasCheckConstraint("CK_OrderLines_UnitPrice", "[UnitPrice] > 0 AND [ListUnitPrice] > 0");
+                        });
                 });
 
             modelBuilder.Entity("eShopMonolith.Domain.Entities.OutboxMessage", b =>
@@ -490,7 +497,12 @@ namespace eShopMonolith.Infrastructure.Migrations
 
                     b.HasIndex("IsActive");
 
-                    b.ToTable("Products", (string)null);
+                    b.ToTable("Products", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Products_Price", "[Price] > 0");
+
+                            t.HasCheckConstraint("CK_Products_Stock", "[Stock] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("eShopMonolith.Domain.Entities.Review", b =>

@@ -97,7 +97,9 @@ CheckoutService:  basket (+ items + products, Include) ──► Order.Place(...
   workaround.
 - Account deletion: refused while an order is open; otherwise one transaction – finished orders are anonymised
   (`Orders.CustomerId` → `NULL`, `ON DELETE SET NULL`), then the user is deleted and the database cascades to the
-  customer, basket and reviews.
+  customer, basket and reviews. The open-order check runs **inside** that transaction, which is `Serializable`
+  (Phase 12): reading the customer's orders takes a key-range lock, so a checkout cannot add an order between the
+  check and the delete.
 - The admin's customer list is one query over `Customers ⋈ AspNetUsers` with counts through `Customer.Orders` and
   `Customer.Reviews` (`ICustomerDirectory`, Infrastructure). Block = Identity lockout.
 
@@ -169,6 +171,10 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   Stored as EF **owned types** (`OwnsOne`) → plain columns of the owner's table (`Products.Name`, `Products.Price`).
   Queries use `.Value` (`p.Name.Value.Contains(search)`). Value converters were rejected: EF Core cannot translate
   `Contains`/`OrderBy` on `.Value` through a converter. Never share one value object instance between two entities.
+  The database repeats the most important rules as CHECK constraints (`Products.Stock >= 0`, `Products.Price > 0`,
+  order line quantity 1–99 and prices > 0, basket quantity, rating, discount target and dates), so hand-written SQL
+  cannot break them either. A violation is SQL error 547 – the same number as a foreign key, so `IUnitOfWork` reports
+  it as `CommonErrors.InUse`; the domain never lets it get that far.
 - **Navigations**: `Product.Category` + `CategoryId` (FK, `Restrict`). `Category.Products` is read-only and only for
   queries (`c.Products.Count`); a product changes category through `Product.MoveToCategory(category)`.
 - Broken rules throw `DomainException(code, message)`; codes are constants in `DomainErrorCodes`.

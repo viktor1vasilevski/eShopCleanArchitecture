@@ -49,6 +49,10 @@
     <div class="col-12 col-xl-8">
         <div class="admin-card admin-table-card mb-4">
             <div class="admin-card-title px-3 pt-3">Orders</div>
+            @if (Model.HasMoreOrders)
+            {
+                <p class="admin-card-text px-3 mb-2">The newest @Model.Orders.Count of @Model.Customer.OrderCount orders.</p>
+            }
             @if (Model.Orders.Count == 0)
             {
                 <p class="admin-card-text px-3 pb-3 mb-0">No orders yet.</p>
@@ -84,6 +88,10 @@
 
         <div class="admin-card">
             <div class="admin-card-title mb-3">Reviews</div>
+            @if (Model.HasMoreReviews)
+            {
+                <p class="admin-card-text mb-2">The newest @Model.Reviews.Count of @Model.Customer.ReviewCount reviews.</p>
+            }
             @if (Model.Reviews.Count == 0)
             {
                 <p class="admin-card-text mb-0">No reviews yet.</p>

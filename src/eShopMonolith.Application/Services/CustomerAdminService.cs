@@ -1,6 +1,7 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Requests.Shared;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
@@ -21,13 +22,17 @@ internal sealed class CustomerAdminService(
         if (customer is null)
             return Result.Failure<CustomerDetailsResponse>(CustomerErrors.NotFound);
 
-        var customerOrders = await orders.GetAsync(
+        // The newest few only: an admin page must not load an unbounded list. The totals are in the summary.
+        var latest = new PagedRequest { PageSize = CustomerDetailsResponse.LatestCount };
+        var customerOrders = await orders.GetPagedAsync(
+            latest,
             OrderProjections.Summary,
             filter: o => o.Customer != null && o.Customer.UserId == userId,
             orderBy: OrderProjections.NewestFirst,
             cancellationToken: cancellationToken);
 
-        var customerReviews = await reviews.GetAsync(
+        var customerReviews = await reviews.GetPagedAsync(
+            latest,
             r => new Responses.Review.MyReviewResponse(
                 r.Id, r.ProductId, r.Product.Name.Value, r.Rating.Value, r.Title, r.Text, r.Status, r.RejectionReason,
                 r.CreatedAtUtc, r.UpdatedAtUtc),
@@ -35,7 +40,7 @@ internal sealed class CustomerAdminService(
             orderBy: q => q.OrderByDescending(r => r.CreatedAtUtc).ThenBy(r => r.Id),
             cancellationToken: cancellationToken);
 
-        return Result.Success(new CustomerDetailsResponse(customer, customerOrders, customerReviews));
+        return Result.Success(new CustomerDetailsResponse(customer, customerOrders.Items, customerReviews.Items));
     }
 
     public Task<Result> BlockAsync(string userId, CancellationToken cancellationToken = default) =>

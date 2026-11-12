@@ -40,6 +40,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Status).IsRequired();
         builder.Property(o => o.Total).HasPrecision(18, UnitPrice.DecimalPlaces);
         builder.HasIndex(o => o.Status);
+        // The admin list and the MCP tool ListOrders sort by the order date and filter a date range.
+        builder.HasIndex(o => o.CreatedAtUtc);
 
         builder.Ignore(o => o.CanBeCancelled);
         builder.Ignore(o => o.IsOpen);

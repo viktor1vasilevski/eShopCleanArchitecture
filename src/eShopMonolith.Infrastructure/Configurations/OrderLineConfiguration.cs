@@ -9,7 +9,12 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
 {
     public void Configure(EntityTypeBuilder<OrderLine> builder)
     {
-        builder.ToTable("OrderLines");
+        // Same rules as Quantity and UnitPrice, kept by the database as well.
+        builder.ToTable("OrderLines", table =>
+        {
+            table.HasCheckConstraint("CK_OrderLines_Quantity", "[Quantity] BETWEEN 1 AND 99");
+            table.HasCheckConstraint("CK_OrderLines_UnitPrice", "[UnitPrice] > 0 AND [ListUnitPrice] > 0");
+        });
 
         // A real foreign key to the product, plus a snapshot of its name and price (what was bought and paid).
         builder.HasOne(l => l.Product)

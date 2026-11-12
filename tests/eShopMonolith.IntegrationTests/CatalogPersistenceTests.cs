@@ -5,7 +5,10 @@ using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.IntegrationTests.Infrastructure;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace eShopMonolith.IntegrationTests;
@@ -97,6 +100,23 @@ public sealed class CatalogPersistenceTests(EShopWebApplicationFactory factory)
         var saved = await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
 
         Assert.Equal(CommonErrors.InUse, saved.Error);
+    }
+
+    [Theory]
+    [InlineData("UPDATE [Products] SET [Stock] = -1 WHERE [Id] = @id")]
+    [InlineData("UPDATE [Products] SET [Price] = 0 WHERE [Id] = @id")]
+    public async Task Check_constraints_stop_hand_written_sql_that_breaks_a_domain_rule(string sql)
+    {
+        // The domain never writes such values; the database keeps them out of reach of any other writer too.
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var exception = await Assert.ThrowsAsync<SqlException>(() =>
+            db.Database.ExecuteSqlRawAsync(sql, new SqlParameter("@id", productId)));
+
+        Assert.Equal(547, exception.Number); // constraint violation
+        Assert.Contains("CK_Products_", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

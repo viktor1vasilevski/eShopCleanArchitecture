@@ -1,6 +1,7 @@
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Exceptions;
+using eShopMonolith.Domain.Services;
 using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Domain.Tests.Entities;
@@ -14,7 +15,28 @@ public sealed class OrderTests
 
     private static Product NewProduct(decimal price = 10m, int stock = 5) => Product.Create("Lamp", null, price, stock, Lamps);
 
-    private static Order Place(params (Product Product, int Quantity)[] items) => Order.Place("2026-001000", Ana, Address(), items);
+    // At the products' regular prices (no discounts); discounts: OrderWithDiscountTests.
+    private static Order Place(params (Product Product, int Quantity)[] items) =>
+        Order.Place("2026-001000", Ana, Address(), [.. items.Select(i => (i.Product, i.Quantity, PriceQuote.Regular(i.Product.Price.Value)))]);
+
+    [Fact]
+    public void A_line_without_a_product_is_a_domain_error_not_a_crash()
+    {
+        var exception = Assert.Throws<DomainException>(() =>
+            Order.Place("2026-001000", Ana, Address(), [(null!, 1, PriceQuote.Regular(10m))]));
+
+        Assert.Equal(DomainErrorCodes.OrderLineInvalid, exception.Code);
+    }
+
+    [Fact]
+    public void The_subtotal_of_an_order_loaded_without_its_lines_is_an_error_not_zero()
+    {
+        // What EF Core builds for an order loaded without Include: its private constructor, no lines.
+        var withoutLines = (Order)Activator.CreateInstance(typeof(Order), nonPublic: true)!;
+
+        Assert.Throws<InvalidOperationException>(() => withoutLines.Subtotal);
+        Assert.Throws<InvalidOperationException>(() => withoutLines.DiscountTotal);
+    }
 
     [Fact]
     public void Placing_takes_the_stock_and_freezes_name_and_price()

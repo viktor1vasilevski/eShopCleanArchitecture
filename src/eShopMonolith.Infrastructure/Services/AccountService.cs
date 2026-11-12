@@ -1,3 +1,4 @@
+using System.Data;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
@@ -6,7 +7,6 @@ using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Domain.Entities;
-using eShopMonolith.Domain.Enums;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -175,21 +175,22 @@ internal sealed class AccountService(
         if (!check.Succeeded)
             return Result.Failure(AccountErrors.IncorrectPassword);
 
-        // An order on its way still needs the customer's address.
-        if (await db.Orders.AnyAsync(o => o.Customer != null && o.Customer.UserId == userId
-                && (o.Status == OrderStatus.Placed || o.Status == OrderStatus.Shipped), cancellationToken))
-        {
-            return Result.Failure(OrderErrors.HasOpenOrders);
-        }
-
-        // One transaction: anonymise the finished orders, then delete the user. The database cascades the delete
-        // to the customer, their basket and their reviews, and sets Orders.CustomerId to NULL.
+        // One transaction: check for open orders, anonymise the finished ones, then delete the user. The database
+        // cascades the delete to the customer, their basket and their reviews, and sets Orders.CustomerId to NULL.
+        // The check is INSIDE the transaction, and the transaction is Serializable: reading the customer's orders takes a
+        // key-range lock (index IX_Orders_CustomerId), so a checkout cannot add an order between the check and the delete
+        // – it waits, and then fails because the customer is gone. Checked outside, an order placed a moment too late
+        // would have hit Anonymise() on an open order and ended as an exception page.
         var strategy = db.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async () =>
+        var result = await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
             var orders = await db.Orders.Where(o => o.Customer != null && o.Customer.UserId == userId).ToListAsync(cancellationToken);
+            // An order on its way still needs the customer's address.
+            if (orders.Any(o => o.IsOpen))
+                return Result.Failure(OrderErrors.HasOpenOrders);
+
             foreach (var order in orders)
                 order.Anonymise();
             await db.SaveChangesAsync(cancellationToken);
@@ -199,7 +200,15 @@ internal sealed class AccountService(
                 throw new InvalidOperationException(string.Join(" ", deleted.Errors.Select(e => e.Description)));
 
             await transaction.CommitAsync(cancellationToken);
+            return Result.Success();
         });
+
+        if (result.IsFailure)
+        {
+            // Nothing was committed; the loaded orders must not be saved by a later SaveChanges of this request.
+            db.ChangeTracker.Clear();
+            return result;
+        }
 
         await signInManager.SignOutAsync();
         return Result.Success();
