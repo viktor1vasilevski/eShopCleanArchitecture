@@ -114,9 +114,19 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    # Check: two policies.
    az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E --query "[].type.displayName" -o tsv
    ```
-   "Require a pull request" (1 approver, own vote counts) makes every change go through a PR – so the build runs
-   *before* the merge – without needing a second person. From then on: branch → push → PR → green build → approve →
-   complete. Direct pushes to `main` are refused. Cost: 0.
+   "Require a pull request" (1 approver, own vote counts) makes every change go through a PR without needing a second
+   person. Direct pushes to `main` are refused. Cost: 0.
+
+   **Since 2026-11-13 the "Build" policy is switched off** (owner's decision): a push to a branch with a known prefix
+   builds and tests the branch already (`azure-pipelines.yml`), and a second build for every PR only made the owner
+   wait. The way of working is now: branch → push (Build) → **green** → PR → approve → complete. The PR no longer
+   blocks a red build – check the branch's run before completing. The push to `main` still builds before it deploys.
+   ```powershell
+   # The policy's id, then switch it off (its settings stay; --enabled true switches it on again).
+   az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E `
+     --query "[?type.displayName=='Build'].{id:id, enabled:isEnabled}" -o table
+   az repos policy build update --id <id> --enabled false --org https://dev.azure.com/viktorvasilevski2 --project E
+   ```
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.

@@ -235,10 +235,9 @@ to a minute and may time out in the Claude app – the second one works.
 
 `azure-pipelines.yml`:
 - **Build** (every push to `main` and to a branch named `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or
-  `test/` …, and every pull request to `main` through the build-validation branch policy – Azure Repos ignores a YAML
-  `pr:` block; other branch names run nothing): restore → build (warnings are errors) → unit tests → integration tests →
-  publish the web app → EF migration bundle. Unit and integration tests appear as two test runs under **Tests**.
-  A PR whose build fails cannot be merged.
+  `test/` …; other branch names run nothing, and a pull request starts no run of its own): restore → build (warnings
+  are errors) → unit tests → integration tests → publish the web app → EF migration bundle. Unit and integration tests
+  appear as two test runs under **Tests**. Complete a PR only when its branch's last run is green.
 - **Deploy_Dev** (push to `main` only, after Build; one run at a time – *Exclusive lock* on the environment): Bicep
   what-if (preview in the log) → Bicep (`infra/main.bicep`) → migration bundle → `scripts/grant-sql-access.cs` (the
   app identity's database user) → deploy the web app → smoke test `/health/ready` (database + blob storage).

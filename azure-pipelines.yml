@@ -1,5 +1,5 @@
 # eShopMonolith CI/CD
-#   Every push to main, to a branch with a known prefix, and every PR to main:
+#   Every push to main and to a branch with a known prefix:
 #                                             Build (restore, build, unit tests, integration tests, package).
 #   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
 #                                             (Bicep what-if + deploy -> migration bundle -> SQL access -> app
@@ -7,9 +7,8 @@
 # Microsoft-hosted Ubuntu agents ship with Docker (Testcontainers) and the Azure CLI.
 
 # Branch prefixes = the types in docs/ways-of-working.md: a push there gets a Build (never a deploy, see Deploy_Dev's
-# condition), so a branch is checked before its PR exists. A branch with any other name runs nothing – a place for
-# experiments that cost no pipeline minutes. With a PR open, a push to its branch builds twice (this trigger and the
-# PR policy): the PR build tests the merge with main, this one the branch alone.
+# condition). This branch build is the check before a merge: merge a PR only when its branch's last run is green. A
+# branch with any other name runs nothing – a place for experiments that cost no pipeline minutes.
 trigger:
   branches:
     include:
@@ -22,9 +21,10 @@ trigger:
       - chore/*
       - test/*
 
-# No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). PR builds come from the
-# build-validation branch policy on main (docs/azure-setup.md, "Branch policies on main"), which also blocks the
-# merge when the build fails.
+# No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). The build-validation branch
+# policy on main that ran a second build for every PR is switched off at the owner's request (docs/azure-setup.md,
+# step 7): a PR is approved and completed at once. The push to main still builds and tests before Deploy_Dev, so a
+# broken merge never reaches Azure.
 
 pool:
   vmImage: ubuntu-latest
