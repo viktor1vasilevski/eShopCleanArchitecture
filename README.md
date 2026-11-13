@@ -75,6 +75,16 @@ the order. A background service in the app sends it within a few seconds. Locall
 e-mail is only logged – the subject, never the address: `[log-only e-mail] "We received your order 2026-001000"`.
 In Azure, `Email:Endpoint` is set by Bicep and the e-mails go out through Azure Communication Services.
 
+### Account e-mails (confirm the address, reset the password)
+
+Registration sends a link to confirm the e-mail address; a customer needs a confirmed address before the first order.
+"Forgot your password?" on the login page sends a reset link (valid 1 hour). The links start with `Shop:PublicBaseUrl`
+(`http://localhost:5214` in `appsettings.Development.json`; Bicep sets it in Azure).
+
+Locally there is no mail server: **in Development only**, the log-only sender writes the whole e-mail, so you can open
+the link from the console: `[log-only e-mail, Development] "Reset your password"` followed by the text. In any other
+environment only the subject is logged – the body contains a token, a key to the account.
+
 ### Telemetry locally (optional)
 
 The app is instrumented with OpenTelemetry (traces, metrics, logs). Nothing is exported unless configured. To see

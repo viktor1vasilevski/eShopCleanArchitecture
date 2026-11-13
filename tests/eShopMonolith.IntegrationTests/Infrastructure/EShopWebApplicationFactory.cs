@@ -54,6 +54,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("RateLimiting:McpPermitLimit", "10000");
         builder.UseSetting("Mcp:ApiKey", McpApiKey);
         builder.UseSetting("Mcp:AdminUserEmail", AdminEmail);
+        builder.UseSetting("Shop:PublicBaseUrl", BaseAddress.ToString()); // the links in account e-mails
         builder.UseSetting("Outbox:PollInterval", "00:00:00.200"); // tests should not wait 5 seconds per round
         // ExceptionHandlingTests checks the framework's own "request aborted" entry, which is logged at Debug.
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware", "Debug");

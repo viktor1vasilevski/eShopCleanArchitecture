@@ -10,4 +10,11 @@ public sealed class ShopOptions
     /// Dates are stored in UTC; only forms and labels use this zone.
     /// </summary>
     public string TimeZone { get; set; } = "Europe/Skopje";
+
+    /// <summary>
+    /// The shop's address as customers reach it, e.g. <c>https://app-eshopmonolith-dev-xxxx.azurewebsites.net</c>. The
+    /// links in e-mails start with it: they are written by the background sender, which has no request to take the
+    /// host from (and a request's <c>Host</c> header is chosen by the client). Required; set by Bicep in Azure.
+    /// </summary>
+    public Uri? PublicBaseUrl { get; set; }
 }

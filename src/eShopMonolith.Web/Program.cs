@@ -16,6 +16,7 @@ builder.Services
     .AddInfrastructure(builder.Configuration);
 
 builder.Services.AddShopTime(builder.Configuration);
+builder.Services.AddAccountLinks();
 builder.Services.AddShopCookies(builder.Environment.IsDevelopment());
 
 // Traces, metrics and logs (OpenTelemetry). Exported only where configured: Application Insights in Azure, OTLP locally.

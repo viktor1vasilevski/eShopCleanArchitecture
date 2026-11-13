@@ -65,6 +65,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 12. Fixes from an independent review – PR validation, SQL-ordered ids, outbox claim and retention, web hardening, database checks, clean-up ([`12-review-fixes.md`](prompts/12-review-fixes.md)).
 13. Fixes from a second review – paging overflow, deterministic stock conflict test, outbox sends inside their lease,
     at most 3 orders waiting to be shipped per customer, current SDK in CI, docs ([`13-second-review-fixes.md`](prompts/13-second-review-fixes.md)).
+14. Password reset and e-mail confirmation – links by e-mail through the outbox, the token made at send time and never
+    stored; a confirmed address before the first order ([`14-password-reset-email-confirmation.md`](prompts/14-password-reset-email-confirmation.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

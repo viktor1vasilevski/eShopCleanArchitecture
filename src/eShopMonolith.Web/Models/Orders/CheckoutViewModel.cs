@@ -35,6 +35,9 @@ public sealed class CheckoutViewModel
     [Phone(ErrorMessage = "Enter a phone number the courier can call.")]
     public string? Phone { get; set; }
 
+    /// <summary>Whether the customer confirmed the e-mail address; without it the page shows how to (an order needs it).</summary>
+    public bool EmailConfirmed { get; set; }
+
     /// <summary>Read-only summary; not posted back (the server always uses the stored basket).</summary>
     public BasketResponse Basket { get; set; } = BasketResponse.Empty;
 }

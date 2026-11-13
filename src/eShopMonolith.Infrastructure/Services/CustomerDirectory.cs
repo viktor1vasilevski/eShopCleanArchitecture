@@ -48,6 +48,9 @@ internal sealed class CustomerDirectory(
             .Select(x => new CustomerContact(x.User.Email!, x.Customer.DisplayName.Value))
             .SingleOrDefaultAsync(cancellationToken);
 
+    public Task<bool> IsEmailConfirmedAsync(string userId, CancellationToken cancellationToken = default) =>
+        db.Users.Where(u => u.Id == userId).Select(u => u.EmailConfirmed).SingleOrDefaultAsync(cancellationToken);
+
     public async Task<Result> SetBlockedAsync(string userId, bool blocked, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

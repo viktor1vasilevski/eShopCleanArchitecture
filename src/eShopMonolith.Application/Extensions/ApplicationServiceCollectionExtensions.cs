@@ -34,6 +34,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ICustomerAdminService, CustomerAdminService>();
 
         services.AddScoped<OrderEventRecorder>();
+        services.AddScoped<AccountEmailComposer>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();
 
         // Business metrics; IMeterFactory comes from the host (registered by every .NET 8+ host builder).

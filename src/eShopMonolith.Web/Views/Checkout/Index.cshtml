@@ -6,6 +6,11 @@
 <a class="shop-back" asp-controller="Basket" asp-action="Index">&lsaquo; Back to basket</a>
 <h1 class="shop-page-title">Checkout</h1>
 
+@if (!Model.EmailConfirmed)
+{
+    <partial name="_ConfirmEmailNotice" model="@Url.Action("Index", "Checkout")" />
+}
+
 <form asp-controller="Checkout" asp-action="Index" method="post">
     <div class="row g-4">
         <div class="col-12 col-lg-7">

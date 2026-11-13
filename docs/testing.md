@@ -57,7 +57,7 @@ factory and one database and run **one after another**. Consequences:
 | `factory.WithServiceAsync<TService, TResult>(...)` | use a service in its own DI scope, like a separate request |
 | `factory.CreateCategoryAsync()` / `CreateProductAsync(categoryId, ...)` | catalog data through the real services (`CatalogTestData`) |
 | `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
-| `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client |
+| `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client. The address is confirmed directly in Identity (a checkout needs it); `confirmEmail: false` keeps it unconfirmed (`AccountEmailTests` uses the real link) |
 | `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
 | `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync()` | basket and checkout through the real pages |
 | `factory.Logs.Entries` | every log entry of the app (`CapturingLoggerProvider`); filter by a marker unique to your test |
@@ -68,7 +68,7 @@ factory and one database and run **one after another**. Consequences:
 
 **E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`) and runs the outbox every
 200 ms. Wait for an e-mail with `factory.Emails.WaitForAsync(subject)` (polls with a timeout); filter by the order number,
-because all tests share the sender.
+because all tests share the sender. Account e-mails all have the same subject: `WaitForAsync(subject, to)`.
 
 **Concurrency**: run two operations with `Task.WhenAll`, each in its own scope (`factory.WithServiceAsync`), and assert
 that exactly one wins (see `OrderingTests.Two_customers_racing_for_the_last_unit_only_one_wins`). Accept every *correct*
