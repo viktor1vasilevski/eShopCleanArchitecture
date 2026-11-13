@@ -87,10 +87,22 @@ public static class InfrastructureServiceCollectionExtensions
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 options.Lockout.AllowedForNewUsers = true;
                 options.User.RequireUniqueEmail = true;
+                // Reset links get their own provider (and so their own lifespan); confirmation links use the default one.
+                options.Tokens.PasswordResetTokenProvider = AccountTokens.PasswordResetProviderName;
             })
             .AddEntityFrameworkStores<AppDbContext>()
             .AddDefaultTokenProviders()
+            .AddTokenProvider<PasswordResetTokenProvider>(AccountTokens.PasswordResetProviderName)
             .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>();
+
+        // The default provider makes the confirmation tokens; the reset provider has its own options type.
+        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = AccountTokens.EmailConfirmationLifespan);
+        services.Configure<PasswordResetTokenProviderOptions>(o =>
+        {
+            // Its own data-protection purpose: a confirmation token can never be used as a reset token.
+            o.Name = AccountTokens.PasswordResetProviderName;
+            o.TokenLifespan = AccountTokens.PasswordResetLifespan;
+        });
 
         // How often a sign-in cookie is checked against the user's security stamp (default 30 minutes). A blocked
         // customer or a changed password ends other sessions within this time; the price is one small query per
@@ -103,6 +115,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<ICustomerDirectory, CustomerDirectory>();
         services.AddScoped<IAdminLookup, AdminLookup>();
+        services.AddScoped<IAccountEmailContent, AccountEmailContent>();
     }
 
     /// <summary>Product images in Blob Storage: Azure (managed identity) or Azurite (connection string).</summary>

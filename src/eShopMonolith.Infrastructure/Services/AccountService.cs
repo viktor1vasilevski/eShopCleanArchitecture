@@ -2,6 +2,7 @@ using System.Data;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
@@ -30,6 +31,7 @@ internal sealed class AccountService(
     private const string PasswordMismatchCode = nameof(IdentityErrorDescriber.PasswordMismatch);
     private const string DuplicateEmailCode = nameof(IdentityErrorDescriber.DuplicateEmail);
     private const string DuplicateUserNameCode = nameof(IdentityErrorDescriber.DuplicateUserName);
+    private const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
 
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
@@ -122,7 +124,11 @@ internal sealed class AccountService(
                 throw new InvalidOperationException(
                     $"Adding a new user to the {Roles.Customer} role failed: {string.Join(" ", role.Errors.Select(e => e.Description))}");
 
-            db.Customers.Add(Customer.Create(newUser.Id, request.DisplayName));
+            var customer = Customer.Create(newUser.Id, request.DisplayName);
+            db.Customers.Add(customer);
+            // The confirmation e-mail, in the same transaction (outbox): no account without its e-mail, and no e-mail
+            // for an account that was not saved.
+            AddAccountEmail(customer.Id, newUser.Id, AccountEmailKind.ConfirmEmail);
             await db.SaveChangesAsync(cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
@@ -213,4 +219,107 @@ internal sealed class AccountService(
         await signInManager.SignOutAsync();
         return Result.Success();
     }
+
+    public async Task ResendConfirmationAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null || user.EmailConfirmed)
+            return;
+
+        await QueueAccountEmailAsync(user, AccountEmailKind.ConfirmEmail, cancellationToken);
+    }
+
+    public async Task<Result> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(request.UserId);
+        if (user is null)
+            return Result.Failure(AccountErrors.InvalidToken);
+        // A second click on the same link is not an error.
+        if (user.EmailConfirmed)
+            return Result.Success();
+
+        var confirmed = await userManager.ConfirmEmailAsync(user, request.Token);
+        return confirmed.Succeeded ? Result.Success() : Result.Failure(AccountErrors.InvalidToken);
+    }
+
+    public async Task RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Every "no" below ends silently: the page says the same for every address (no user enumeration). The work is
+        // small either way – at most one INSERT – so the response time does not tell much either.
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null || AccountRules.IsBlocked(user, timeProvider))
+            return;
+
+        await QueueAccountEmailAsync(user, AccountEmailKind.ResetPassword, cancellationToken);
+    }
+
+    public async Task<Result> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(request.UserId);
+        if (user is null)
+            return Result.Failure(AccountErrors.InvalidToken);
+
+        // Checks the token first (bound to the security stamp: used once, dead after a block or another reset), then the
+        // password policy; on success it writes a new security stamp, so every other session ends. The lockout stays
+        // as it is: a reset is never a way around "blocked".
+        var reset = await userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        if (!reset.Succeeded)
+        {
+            return reset.Errors.Any(e => e.Code == InvalidTokenCode)
+                ? Result.Failure(AccountErrors.InvalidToken)
+                : Result.Failure(AccountErrors.PasswordRejected(reset.Errors.Select(e => e.Description)));
+        }
+
+        // The link came through the mailbox, so the address is proven as well.
+        if (!user.EmailConfirmed)
+        {
+            user.EmailConfirmed = true;
+            var updated = await userManager.UpdateAsync(user);
+            if (!updated.Succeeded)
+                throw new InvalidOperationException(string.Join(" ", updated.Errors.Select(e => e.Description)));
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Queues an account e-mail for a customer – unless one of the same kind is still waiting or was sent less than
+    /// <see cref="AccountEmailMessage.MinInterval"/> ago. Not a customer (the admin): nothing.
+    /// </summary>
+    private async Task QueueAccountEmailAsync(AppUser user, AccountEmailKind kind, CancellationToken cancellationToken)
+    {
+        var customerId = await db.Customers
+            .Where(c => c.UserId == user.Id)
+            .Select(c => (Guid?)c.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (customerId is not { } id)
+            return;
+
+        var type = AccountEmailMessage.TypeFor(kind);
+        var recentSince = UtcNow - AccountEmailMessage.MinInterval;
+        var recent = await db.Set<OutboxMessage>().AnyAsync(
+            m => m.CustomerId == id && m.Type == type
+                && ((m.SentAtUtc == null && m.FailedAtUtc == null) || m.SentAtUtc > recentSince),
+            cancellationToken);
+        if (recent)
+            return;
+
+        AddAccountEmail(id, user.Id, kind);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>The outbox message holds only the kind and the user id – the token is made when it is sent.</summary>
+    private void AddAccountEmail(Guid customerId, string userId, AccountEmailKind kind) =>
+        db.Set<OutboxMessage>().Add(OutboxMessage.Create(
+            AccountEmailMessage.TypeFor(kind), new AccountEmailMessage(kind, userId).Serialize(), customerId, UtcNow));
+
+    private DateTime UtcNow => timeProvider.GetUtcNow().UtcDateTime;
 }

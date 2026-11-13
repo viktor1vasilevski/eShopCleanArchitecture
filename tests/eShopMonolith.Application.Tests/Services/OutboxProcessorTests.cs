@@ -17,13 +17,15 @@ public sealed class OutboxProcessorTests : IDisposable
     private readonly FakeEmailSender _sender = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeTimeProvider _clock = new(Now);
+    private readonly FakeAccountEmailContent _accountContent = new();
 
     private readonly TestMeterFactory _meters = new();
 
     public void Dispose() => _meters.Dispose();
 
     private OutboxProcessor CreateProcessor(TimeSpan? sendTimeout = null) =>
-        new(_outbox, _sender, _unitOfWork, _clock, _meters.Metrics, NullLogger<OutboxProcessor>.Instance)
+        new(_outbox, _sender, new AccountEmailComposer(_accountContent, new FakeAccountLinks()), _unitOfWork, _clock, _meters.Metrics,
+            NullLogger<OutboxProcessor>.Instance)
         {
             SendTimeout = sendTimeout ?? OutboxProcessor.DefaultSendTimeout,
         };

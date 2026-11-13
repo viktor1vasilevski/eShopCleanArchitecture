@@ -1,11 +1,18 @@
 using System.Net;
+using eShopMonolith.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.IntegrationTests.Infrastructure;
 
 internal static class CustomerTestData
 {
-    /// <summary>Registers a new customer (unique e-mail, random password). Registration signs them in.</summary>
-    public static async Task<TestCustomer> RegisterCustomerAsync(this EShopWebApplicationFactory factory, string? displayName = null)
+    /// <summary>
+    /// Registers a new customer (unique e-mail, random password). Registration signs them in. The address is confirmed
+    /// directly in Identity unless <paramref name="confirmEmail"/> is <c>false</c> – most tests are not about the
+    /// confirmation e-mail, but they all need it before a checkout (<c>AccountEmailTests</c> tests the real link).
+    /// </summary>
+    public static async Task<TestCustomer> RegisterCustomerAsync(
+        this EShopWebApplicationFactory factory, string? displayName = null, bool confirmEmail = true)
     {
         var email = $"customer-{Guid.NewGuid():N}@test.local";
         var password = $"Aa1!{Guid.NewGuid():N}";
@@ -21,6 +28,18 @@ internal static class CustomerTestData
         });
         if (response.StatusCode != HttpStatusCode.Redirect)
             throw new InvalidOperationException($"Registration failed with status {response.StatusCode}.");
+
+        if (confirmEmail)
+        {
+            await factory.WithServiceAsync<UserManager<AppUser>, bool>(async users =>
+            {
+                var user = await users.FindByEmailAsync(email) ?? throw new InvalidOperationException("The new customer was not found.");
+                var token = await users.GenerateEmailConfirmationTokenAsync(user);
+                return (await users.ConfirmEmailAsync(user, token)).Succeeded
+                    ? true
+                    : throw new InvalidOperationException("Confirming the new customer's e-mail failed.");
+            });
+        }
 
         return new TestCustomer(email, password, displayName, client);
     }

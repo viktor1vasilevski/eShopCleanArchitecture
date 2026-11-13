@@ -16,6 +16,7 @@ namespace eShopMonolith.Web.Controllers;
 public sealed class CheckoutController(
     IBasketService basketService,
     ICheckoutService checkoutService,
+    ICustomerDirectory customers,
     IValidator<CheckoutRequest> validator) : Controller
 {
     [HttpGet]
@@ -26,7 +27,12 @@ public sealed class CheckoutController(
             return RedirectToAction("Index", "Basket");
 
         // The display name is a sensible default; the customer can change it for this delivery.
-        return View(new CheckoutViewModel { Basket = basket, FullName = User.GetDisplayName() });
+        return View(new CheckoutViewModel
+        {
+            Basket = basket,
+            FullName = User.GetDisplayName(),
+            EmailConfirmed = await customers.IsEmailConfirmedAsync(UserId, cancellationToken),
+        });
     }
 
     [HttpPost]
@@ -58,6 +64,7 @@ public sealed class CheckoutController(
         }
 
         model.Basket = await basketService.GetAsync(UserId, cancellationToken);
+        model.EmailConfirmed = await customers.IsEmailConfirmedAsync(UserId, cancellationToken);
         return View(model);
     }
 

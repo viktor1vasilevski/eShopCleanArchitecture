@@ -17,6 +17,10 @@ public static class AccountErrors
     public static readonly Error IncorrectPassword = new("Account.IncorrectPassword", "The password is incorrect.");
     public static readonly Error NotACustomer = new("Account.NotACustomer", "Only customer accounts can be changed or deleted here.");
 
+    // E-mail links. One error for unknown user, wrong, used or expired token: the page must not tell which.
+    public static readonly Error InvalidToken = new(
+        "Account.InvalidToken", "This link is not valid any more. It may have expired or been used already – ask for a new one.");
+
     /// <summary>Identity rejected the new account; the message lists the reasons.</summary>
     public static Error RegistrationRejected(IEnumerable<string> reasons) =>
         new("Account.RegistrationRejected", string.Join(" ", reasons));

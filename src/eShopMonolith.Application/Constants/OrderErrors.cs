@@ -30,6 +30,11 @@ public static class OrderErrors
         "Order.TooManyPlacedOrders",
         $"You already have {Order.MaxPlacedOrdersPerCustomer} orders waiting to be shipped. You can order again as soon as one of them has shipped or been cancelled.");
 
+    /// <summary>Not "Basket.": the basket is fine, so the checkout page shows it (with the "send the link again" button).</summary>
+    public static readonly Error EmailNotConfirmed = new(
+        "Order.EmailNotConfirmed",
+        "Please confirm your e-mail address before your first order. We sent you a link when you registered.");
+
     public static readonly Error HasOpenOrders = new(
         "Account.HasOpenOrders",
         "You have orders that are not delivered yet. Your account can be deleted once they are delivered or cancelled.");

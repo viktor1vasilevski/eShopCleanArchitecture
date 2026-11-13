@@ -1,0 +1,12 @@
+@* Shown to a signed-in customer whose e-mail address is not confirmed yet. Model: the local URL to come back to. *@
+@model string
+
+<div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+    <span>
+        <strong>Please confirm your e-mail address.</strong>
+        We sent you a link when you registered. You need it before your first order.
+    </span>
+    <form asp-controller="Account" asp-action="ResendConfirmation" asp-route-returnUrl="@Model" method="post">
+        <button type="submit" class="btn btn-sm btn-outline-dark">Send the link again</button>
+    </form>
+</div>

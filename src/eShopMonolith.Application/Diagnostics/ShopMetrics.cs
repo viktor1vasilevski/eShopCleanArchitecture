@@ -24,7 +24,7 @@ public sealed class ShopMetrics
         _orderStatusChanges = meter.CreateCounter<long>(
             "shop.orders.status_changes", unit: "{order}", description: "Orders shipped, delivered or cancelled, by status and by who changed them.");
         _outboxMessages = meter.CreateCounter<long>(
-            "shop.outbox.messages", unit: "{message}", description: "Outbox messages handled, by outcome (sent, retry, given_up).");
+            "shop.outbox.messages", unit: "{message}", description: "Outbox messages handled, by outcome (sent, retry, given_up, skipped).");
     }
 
     public void OrderPlaced() => _ordersPlaced.Add(1);

@@ -65,8 +65,25 @@ IUnitOfWork             ◄────────── AppDbContext
 ### Customers and Identity
 - `AppUser` (Identity, Infrastructure) holds only sign-in data. The domain entity **`Customer`** (`UserId` → unique FK
   to `AspNetUsers`, cascade; `DisplayName`) is what reviews (and later orders) point to. The admin is not a customer.
-- Registration creates `AppUser` + role + `Customer` in **one transaction** (`AccountService.RegisterAsync`, explicit
-  transaction inside the EF execution strategy, because `UserManager` saves on every call).
+- Registration creates `AppUser` + role + `Customer` + the confirmation e-mail (outbox) in **one transaction**
+  (`AccountService.RegisterAsync`, explicit transaction inside the EF execution strategy, because `UserManager` saves on
+  every call).
+- **E-mail confirmation and password reset** (Phase 14): a confirmed address (`AspNetUsers.EmailConfirmed`) is needed
+  for **checkout only** (`CheckoutService`, `ICustomerDirectory.IsEmailConfirmedAsync`) – an order sends e-mails to the
+  address and takes stock. Sign-in, basket and reviews stay open. Links: `/Account/ConfirmEmail` (the page has a button;
+  a GET changes nothing, because mail scanners open links) and `/Account/ResetPassword`.
+  - Lifespans: reset **1 hour** (own provider `PasswordResetTokenProvider`, own data-protection purpose), confirmation
+    **3 days** (default provider). Both tokens are bound to the security stamp: a reset link works once, and blocking
+    the customer kills a waiting one. A reset ends every other session, confirms the address, and **never lifts a
+    lockout**.
+  - No user enumeration: "forgot password" answers the same for an unknown address, the admin and a blocked customer;
+    nothing is queued for them. At most one account e-mail of a kind per customer every 2 minutes
+    (`AccountEmailMessage.MinInterval`), on top of the `auth` rate limit per IP. Known gap: registration still says
+    "e-mail taken".
+  - Tokens in URLs: the OpenTelemetry ASP.NET Core instrumentation records `url.query=?userId=Redacted&token=Redacted`
+    (measured, kept by a test); request logging is at *Warning*; the pages load nothing from other origins.
+  - Links are built by `IAccountLinks` (Web, `LinkGenerator`) from **`Shop:PublicBaseUrl`** – the background sender has
+    no request, and a request's `Host` header is chosen by the client.
 - Account deletion is one `DELETE` of the `AppUser`; the database cascades it to `Customers` and `Reviews`.
 - The display name is stored once; reviews read it through `Review.Customer` (eShopAzure copied it onto every review).
   The header shows it from a claim (`AppClaimsPrincipalFactory`), re-issued after a rename.
@@ -140,8 +157,15 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   messages are never deleted. Filtered indexes `IX_OutboxMessages_Sent` / `_Failed` keep it a seek.
 - eShopAzure: outbox → Service Bus → Azure Function → e-mail. Here the web app sends the e-mail itself – same guarantee,
   no distributed system.
-- The payload contains the e-mail address: never logged (`ToString()` of the message types leaves it out); the messages
-  go with the customer's account (FK cascade) and, at the latest, with the retention above.
+- The payload of an **order** e-mail contains the e-mail address: never logged (`ToString()` of the message types leaves
+  it out); the messages go with the customer's account (FK cascade) and, at the latest, with the retention above.
+- **Account e-mails** (Phase 14, type `AccountEmail.ConfirmEmail` / `AccountEmail.ResetPassword`) store **only the kind
+  and the user id**. The token is a key to the account, so it never exists in the database: `AccountEmailComposer` asks
+  `IAccountEmailContent` (Infrastructure, Identity) for the address and a **fresh token when it sends**. A retry gets a
+  new token. A message whose user is gone, blocked or already confirmed is marked done without sending (outcome
+  `skipped`).
+- Locally (`LogOnlyEmailSender`) only the subject is logged – except in **Development**, where the body is logged too,
+  so the developer can open the links.
 
 ### Product images (Blob Storage)
 - `Product.Image` is an optional value object (`ProductImage`: `ImageId`, `BlobName`, `ContentType`, `SizeInBytes`),

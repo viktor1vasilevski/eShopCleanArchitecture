@@ -150,6 +150,12 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           value: '${names.webApp}.azurewebsites.net'
         }
         {
+          // The links in account e-mails (confirm the address, reset the password) start with it. The same host as
+          // AllowedHosts; change both for a custom domain.
+          name: 'Shop__PublicBaseUrl'
+          value: 'https://${names.webApp}.azurewebsites.net'
+        }
+        {
           name: 'BlobStorage__ServiceUri' // no key: the app signs in with its managed identity
           value: storage.properties.primaryEndpoints.blob
         }

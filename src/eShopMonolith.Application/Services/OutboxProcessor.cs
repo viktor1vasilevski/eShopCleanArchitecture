@@ -33,6 +33,7 @@ namespace eShopMonolith.Application.Services;
 internal sealed partial class OutboxProcessor(
     IOutboxRepository outbox,
     IEmailSender emailSender,
+    AccountEmailComposer accountEmails,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider,
     ShopMetrics metrics,
@@ -90,9 +91,21 @@ internal sealed partial class OutboxProcessor(
             using var sendCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
             try
             {
-                await emailSender.SendAsync(Compose(message), sendCancellation.Token);
-                message.MarkSent(UtcNow);
-                Handled(send, OutboxOutcomes.Sent);
+                // Composed inside the timeout: an account e-mail asks Identity for its token now, not when it was queued.
+                var email = await ComposeAsync(message, sendCancellation.Token);
+                if (email is null)
+                {
+                    // Not needed any more (the user is gone, blocked or already confirmed): done, nothing to send.
+                    message.MarkSent(UtcNow);
+                    LogSkipped(message.Id, message.Type);
+                    Handled(send, OutboxOutcomes.Skipped);
+                }
+                else
+                {
+                    await emailSender.SendAsync(email, sendCancellation.Token);
+                    message.MarkSent(UtcNow);
+                    Handled(send, OutboxOutcomes.Sent);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -157,11 +170,16 @@ internal sealed partial class OutboxProcessor(
         metrics.OutboxMessageHandled(outcome);
     }
 
-    private static EmailMessage Compose(OutboxMessage message) => message.Type switch
+    private async Task<EmailMessage?> ComposeAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
-        OrderEventMessage.MessageType => OrderEmailComposer.Compose(OrderEventMessage.Deserialize(message.Payload)),
-        _ => throw new JsonException($"Unknown outbox message type '{message.Type}'."),
-    };
+        if (message.Type == OrderEventMessage.MessageType)
+            return OrderEmailComposer.Compose(OrderEventMessage.Deserialize(message.Payload));
+
+        if (message.Type.StartsWith(AccountEmailMessage.TypePrefix, StringComparison.Ordinal))
+            return await accountEmails.ComposeAsync(AccountEmailMessage.Deserialize(message.Payload), cancellationToken);
+
+        throw new JsonException($"Unknown outbox message type '{message.Type}'.");
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox message {MessageId} ({Type}) could not be sent (attempt {Attempts}); it will be retried.")]
     private partial void LogSendFailed(Exception exception, Guid messageId, string type, int attempts);
@@ -174,6 +192,9 @@ internal sealed partial class OutboxProcessor(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The outbox lease is too short for the next send; {Count} claimed messages wait until it runs out.")]
     private partial void LogLeaseTooShort(int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Outbox message {MessageId} ({Type}) is not needed any more and was skipped.")]
+    private partial void LogSkipped(Guid messageId, string type);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted {Count} finished outbox messages past their retention.")]
     private partial void LogDeleted(int count);

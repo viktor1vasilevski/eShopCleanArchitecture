@@ -40,4 +40,26 @@ public interface IAccountService
     /// still open. Admins cannot be deleted this way.
     /// </summary>
     Task<Result> DeleteCustomerAsync(string userId, DeleteAccountRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Queues a new confirmation e-mail for the signed-in customer. Does nothing if the address is confirmed already or
+    /// one was queued less than <c>AccountEmailMessage.MinInterval</c> ago.
+    /// </summary>
+    Task ResendConfirmationAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Confirms the address with the token from the e-mail. Fails with <c>AccountErrors.InvalidToken</c>.</summary>
+    Task<Result> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Queues a reset e-mail – only for an existing, not blocked customer, and not again within
+    /// <c>AccountEmailMessage.MinInterval</c>. Returns nothing on purpose: the caller must answer the same for every
+    /// address, so nobody learns who has an account.
+    /// </summary>
+    Task RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sets a new password with the token from the e-mail. Every other session ends (new security stamp); the token
+    /// works once. Also confirms the address (the link proved the mailbox). A lockout is <b>not</b> lifted.
+    /// </summary>
+    Task<Result> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default);
 }

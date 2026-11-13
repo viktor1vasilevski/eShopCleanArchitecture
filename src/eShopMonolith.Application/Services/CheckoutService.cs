@@ -31,6 +31,7 @@ internal sealed class CheckoutService(
     IRepository<Customer> customers,
     IProductPricing pricing,
     OrderEventRecorder events,
+    ICustomerDirectory customerDirectory,
     IUnitOfWork unitOfWork,
     ShopMetrics metrics) : ICheckoutService
 {
@@ -65,6 +66,10 @@ internal sealed class CheckoutService(
         var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
         if (customer is null)
             return Result.Failure<Guid>(AccountErrors.NotACustomer);
+
+        // An order sends e-mails to the address and takes stock: only from somebody who proved the address is theirs.
+        if (!await customerDirectory.IsEmailConfirmedAsync(userId, cancellationToken))
+            return Result.Failure<Guid>(OrderErrors.EmailNotConfirmed);
 
         // Before the basket and the prices are loaded: a customer at the limit gets the answer cheaply. Two checkouts
         // of the same customer at the same moment could both pass this count; the rate limit on checkout keeps that

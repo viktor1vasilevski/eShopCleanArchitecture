@@ -42,7 +42,7 @@ public sealed class CheckoutServiceTests : IDisposable
 
     private CheckoutService CreateService() =>
         new(_baskets, _orders, _customers, new ProductPricing(_discounts, TimeProvider.System),
-            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _unitOfWork, _meters.Metrics);
+            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _directory, _unitOfWork, _meters.Metrics);
 
     [Fact]
     public async Task A_placed_order_is_counted()
@@ -183,6 +183,22 @@ public sealed class CheckoutServiceTests : IDisposable
 
         Assert.Equal(OrderErrors.TooManyPlacedOrders, result.Error);
         Assert.Equal(5, _lamp.Stock.Value);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task A_customer_without_a_confirmed_email_cannot_order_and_nothing_changes()
+    {
+        _directory.UnconfirmedUserIds.Add(UserId);
+        var basket = BasketWith(1);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Address);
+
+        Assert.Equal(OrderErrors.EmailNotConfirmed, result.Error);
+        Assert.Equal(5, _lamp.Stock.Value);
+        Assert.False(basket.IsEmpty);
+        Assert.Empty(_orders.Items);
+        Assert.Empty(_outbox.Items);
         Assert.Equal(0, _unitOfWork.SaveCount);
     }
 
