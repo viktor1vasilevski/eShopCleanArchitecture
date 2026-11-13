@@ -1,14 +1,26 @@
 # eShopMonolith CI/CD
-#   Every push to main and every PR to main:  Build (restore, build, unit tests, integration tests, package).
+#   Every push to main, to a branch with a known prefix, and every PR to main:
+#                                             Build (restore, build, unit tests, integration tests, package).
 #   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
 #                                             (Bicep what-if + deploy -> migration bundle -> SQL access -> app
 #                                             -> smoke test /health/ready).
 # Microsoft-hosted Ubuntu agents ship with Docker (Testcontainers) and the Azure CLI.
 
+# Branch prefixes = the types in docs/ways-of-working.md: a push there gets a Build (never a deploy, see Deploy_Dev's
+# condition), so a branch is checked before its PR exists. A branch with any other name runs nothing – a place for
+# experiments that cost no pipeline minutes. With a PR open, a push to its branch builds twice (this trigger and the
+# PR policy): the PR build tests the merge with main, this one the branch alone.
 trigger:
   branches:
     include:
       - main
+      - feature/*
+      - fix/*
+      - refactor/*
+      - ci/*
+      - docs/*
+      - chore/*
+      - test/*
 
 # No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). PR builds come from the
 # build-validation branch policy on main (docs/azure-setup.md, "Branch policies on main"), which also blocks the

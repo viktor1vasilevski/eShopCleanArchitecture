@@ -232,8 +232,9 @@ to a minute and may time out in the Claude app – the second one works.
 ## CI/CD and Azure
 
 `azure-pipelines.yml`:
-- **Build** (every push to `main`, and every pull request to `main` through the build-validation branch policy –
-  Azure Repos ignores a YAML `pr:` block): restore → build (warnings are errors) → unit tests → integration tests →
+- **Build** (every push to `main` and to a branch named `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or
+  `test/` …, and every pull request to `main` through the build-validation branch policy – Azure Repos ignores a YAML
+  `pr:` block; other branch names run nothing): restore → build (warnings are errors) → unit tests → integration tests →
   publish the web app → EF migration bundle. Unit and integration tests appear as two test runs under **Tests**.
   A PR whose build fails cannot be merged.
 - **Deploy_Dev** (push to `main` only, after Build; one run at a time – *Exclusive lock* on the environment): Bicep
