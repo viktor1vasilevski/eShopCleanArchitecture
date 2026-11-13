@@ -8,4 +8,5 @@ public sealed record CustomerSummaryResponse(
     DateTime RegisteredAtUtc,
     bool IsBlocked,
     int OrderCount,
-    int ReviewCount);
+    int ReviewCount,
+    Guid CustomerId);

@@ -59,14 +59,17 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 **Production-grade phases** (after the feature roadmap; goal: textbook quality and understanding the *why*):
 
 9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
-10. Security headers + CSP, central package management + analyzers. (The audit trail, Part C, was postponed – there is
-    no "who changed what" yet, only `CreatedAtUtc` / `UpdatedAtUtc`.)
+10. Security headers + CSP, central package management + analyzers. (The audit trail, Part C, was postponed – done in
+    Phase 15.)
 11. Remote MCP server – the admin use cases as tools for the Claude app (`/mcp`, API key, off unless configured).
 12. Fixes from an independent review – PR validation, SQL-ordered ids, outbox claim and retention, web hardening, database checks, clean-up ([`12-review-fixes.md`](prompts/12-review-fixes.md)).
 13. Fixes from a second review – paging overflow, deterministic stock conflict test, outbox sends inside their lease,
     at most 3 orders waiting to be shipped per customer, current SDK in CI, docs ([`13-second-review-fixes.md`](prompts/13-second-review-fixes.md)).
 14. Password reset and e-mail confirmation – links by e-mail through the outbox, the token made at send time and never
     stored; a confirmed address before the first order ([`14-password-reset-email-confirmation.md`](prompts/14-password-reset-email-confirmation.md)).
+15. Audit trail – who changed what, when and through which door (browser, Claude, background), in the same transaction;
+    values only for non-personal fields; admin page "Activity" ([`15-audit-trail.md`](prompts/15-audit-trail.md)).
+16. Two-factor sign-in for the admin – planned ([`16-admin-2fa.md`](prompts/16-admin-2fa.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

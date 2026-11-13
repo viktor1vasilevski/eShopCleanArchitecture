@@ -127,6 +127,6 @@ public sealed class CategoriesController(
     {
         Name = category.Name,
         Description = category.Description,
-        Audit = new AuditInfoViewModel(category.CreatedAtUtc, category.UpdatedAtUtc),
+        Audit = new AuditInfoViewModel(category.Id, category.CreatedAtUtc, category.UpdatedAtUtc),
     };
 }

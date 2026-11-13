@@ -1,5 +1,8 @@
+using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Domain.Entities;
+using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
@@ -18,6 +21,7 @@ namespace eShopMonolith.Infrastructure.Services;
 internal sealed class CustomerDirectory(
     AppDbContext db,
     UserManager<AppUser> userManager,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : ICustomerDirectory
 {
     public async Task<PagedResult<CustomerSummaryResponse>> GetPagedAsync(CustomerListRequest request, CancellationToken cancellationToken = default)
@@ -56,13 +60,16 @@ internal sealed class CustomerDirectory(
         cancellationToken.ThrowIfCancellationRequested();
 
         // Only customers: the admin has no Customer row and can never be blocked from this page.
-        if (!await db.Customers.AnyAsync(c => c.UserId == userId, cancellationToken)
-            || await userManager.FindByIdAsync(userId) is not { } user)
-        {
+        var customerId = await db.Customers.Where(c => c.UserId == userId).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(cancellationToken);
+        if (customerId is null || await userManager.FindByIdAsync(userId) is not { } user)
             return Result.Failure(CustomerErrors.NotFound);
-        }
 
         await userManager.SetLockoutEnabledAsync(user, true);
+        // A security event for the audit trail: Identity saves the lockout, which the audit interceptor cannot see. Added
+        // here, it is written by the same SaveChanges as the new lockout end (UserManager saves the whole context).
+        db.Add(AuditEntry.Create(
+            blocked ? AuditAction.CustomerBlocked : AuditAction.CustomerUnblocked, nameof(Customer), customerId.Value, [],
+            currentUser, timeProvider.GetUtcNow().UtcDateTime));
         var result = await userManager.SetLockoutEndDateAsync(user, blocked ? DateTimeOffset.MaxValue : null);
         if (!result.Succeeded)
             throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
@@ -97,7 +104,8 @@ internal sealed class CustomerDirectory(
             x.User.RegisteredAtUtc,
             x.User.LockoutEnd != null && x.User.LockoutEnd > now,
             x.Customer.Orders.Count,
-            x.Customer.Reviews.Count));
+            x.Customer.Reviews.Count,
+            x.Customer.Id));
     }
 
     /// <summary>A class (not an anonymous type) so it can be passed between the query steps above.</summary>

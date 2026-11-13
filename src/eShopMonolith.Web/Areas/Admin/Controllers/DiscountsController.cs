@@ -211,7 +211,7 @@ public sealed class DiscountsController(
         if (current is not null)
         {
             model.Current = current;
-            model.Audit = new AuditInfoViewModel(current.CreatedAtUtc, current.UpdatedAtUtc);
+            model.Audit = new AuditInfoViewModel(current.Id, current.CreatedAtUtc, current.UpdatedAtUtc);
         }
 
         return View(viewName, model);

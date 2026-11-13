@@ -31,7 +31,7 @@ public sealed class CustomerAdminServiceTests
             _reviews.Items.Add(Review.Create(product, customer, 5, null, "Fine"));
         }
 
-        _directory.Summaries[UserId] = new CustomerSummaryResponse(UserId, "ana@test.local", "Ana", DateTime.UtcNow, false, 25, 25);
+        _directory.Summaries[UserId] = new CustomerSummaryResponse(UserId, "ana@test.local", "Ana", DateTime.UtcNow, false, 25, 25, Guid.NewGuid());
 
         var details = (await CreateService().GetAsync(UserId)).Value;
 
@@ -44,7 +44,7 @@ public sealed class CustomerAdminServiceTests
     [Fact]
     public async Task A_customer_with_few_orders_has_nothing_more_to_show()
     {
-        _directory.Summaries[UserId] = new CustomerSummaryResponse(UserId, "ana@test.local", "Ana", DateTime.UtcNow, false, 0, 0);
+        _directory.Summaries[UserId] = new CustomerSummaryResponse(UserId, "ana@test.local", "Ana", DateTime.UtcNow, false, 0, 0, Guid.NewGuid());
 
         var details = (await CreateService().GetAsync(UserId)).Value;
 

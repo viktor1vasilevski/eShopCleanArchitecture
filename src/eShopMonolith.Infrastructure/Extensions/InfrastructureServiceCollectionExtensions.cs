@@ -1,6 +1,7 @@
 using Azure.Communication.Email;
 using Azure.Storage.Blobs;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.HealthChecks;
 using eShopMonolith.Infrastructure.Identity;
@@ -38,8 +39,23 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddShopIdentity(configuration);
         services.AddBlobStorage(configuration);
         services.AddOutbox(configuration);
+        services.AddAuditTrail(configuration);
 
         return services;
+    }
+
+    /// <summary>The read side of the audit trail and the daily deletion of old entries (the writing is an interceptor).</summary>
+    private static void AddAuditTrail(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<AuditTrailOptions>()
+            .Bind(configuration.GetSection(AuditTrailOptions.SectionName))
+            .Validate(o => o.Retention > TimeSpan.Zero && o.CleanupInterval > TimeSpan.Zero,
+                "The audit trail retention and cleanup interval must be positive.")
+            .ValidateOnStart();
+
+        services.AddScoped<IActivityLog, ActivityLog>();
+        services.AddScoped<AuditTrailCleanup>();
+        services.AddHostedService<AuditRetentionService>();
     }
 
     /// <summary>Adds a readiness check for the image storage. Call on the host's <see cref="IHealthChecksBuilder"/>.</summary>
@@ -53,11 +69,17 @@ public static class InfrastructureServiceCollectionExtensions
             ?? throw new InvalidOperationException($"Connection string '{ConnectionStringName}' is not configured.");
 
         services.AddSingleton<AuditInterceptor>();
+        services.AddSingleton<AuditTrailInterceptor>();
+        // Who is acting, for the audit trail. The web app registers its own (the request's user) after this one.
+        services.TryAddSingleton<ICurrentUser, SystemCurrentUser>();
 
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
             options
                 .UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure())
-                .AddInterceptors(serviceProvider.GetRequiredService<AuditInterceptor>()));
+                // Order matters: the timestamps first, then the audit trail (which ignores them).
+                .AddInterceptors(
+                    serviceProvider.GetRequiredService<AuditInterceptor>(),
+                    serviceProvider.GetRequiredService<AuditTrailInterceptor>()));
 
         // The context is the unit of work: same scoped instance, so every repository saves together.
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());

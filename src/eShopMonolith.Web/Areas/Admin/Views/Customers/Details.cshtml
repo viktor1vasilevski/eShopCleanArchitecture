@@ -30,6 +30,11 @@
                 <dt>Reviews</dt>
                 <dd>@customer.ReviewCount</dd>
             </dl>
+            <p class="small mb-3">
+                <a asp-controller="Activity" asp-action="Index" asp-route-actor="@customer.UserId">What this customer changed</a>
+                ·
+                <a asp-controller="Activity" asp-action="Index" asp-route-entityId="@customer.CustomerId">Account history</a>
+            </p>
             @if (customer.IsBlocked)
             {
                 <form method="post" asp-action="Unblock" asp-route-id="@customer.UserId">
