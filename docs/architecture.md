@@ -167,6 +167,32 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
 - Locally (`LogOnlyEmailSender`) only the subject is logged – except in **Development**, where the body is logged too,
   so the developer can open the links.
 
+### Audit trail (Phase 15)
+```
+any SaveChanges ──► AuditInterceptor (timestamps) ──► AuditTrailInterceptor ──► + AuditEntry per changed entity
+                                                         │ who: ICurrentUser (Web: the request's user; else the system)
+                                                         └ same SaveChanges = same transaction as the change
+Identity saves (block, unblock, password reset, account deletion) ──► an explicit AuditEntry (security event)
+Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntries ⟕ AspNetUsers (the actor's e-mail)
+```
+- **Who, what, when, which door**: actor user id, actor kind (`Admin` / `Customer` / `Anonymous` / `System`), channel
+  (`Web` / `Mcp` / `Background` – from the MCP scheme's `auth_method` claim), action, entity type and id, the changed
+  properties, the request's trace id (= `OperationId` in Application Insights).
+- **Values only from an allow-list** (`AuditAllowList`): product price, stock and active; order status; discount value,
+  dates and enabled; review status. Everything else by **name only** – names, addresses and review texts would
+  otherwise be copied into a table that account deletion does not clean.
+- Not audited: `OutboxMessage`, `Basket`, `BasketItem` (technical / high churn). A value object replaced by an equal
+  one is no change; only the timestamps changed is no change.
+- **A failed save writes nothing – also later.** The entries are tracked like any row; if the save fails, they are
+  detached, so a later save of the same context cannot write them. Done from `AppDbContext`'s `SaveChangesFailed`
+  **event**: for a concurrency conflict EF Core calls no interceptor (measured; a test fails without it).
+- **Account deletion**: `AuditEntries.ActorUserId` is a foreign key to `AspNetUsers` with `ON DELETE SET NULL`: the
+  entries stay, the link to the person goes – in the same `DELETE`. The deletion itself is one `AccountDeleted` event.
+- **Blind spots** (documented): bulk SQL (`ExecuteDelete`, the outbox claim) and what the database cascades on its own
+  (the deleted account's reviews and basket) never pass the change tracker.
+- Retention: one year (`AuditTrail:Retention`), deleted once a day by `AuditRetentionService`, 1,000 rows per statement.
+- `AuditEntry` lives in **Infrastructure**, not Domain: it describes the persistence of the entities, it is no entity.
+
 ### Product images (Blob Storage)
 - `Product.Image` is an optional value object (`ProductImage`: `ImageId`, `BlobName`, `ContentType`, `SizeInBytes`),
   mapped as an optional owned type → four nullable columns on `Products`.
@@ -344,8 +370,9 @@ weakening the rule.
 ```
 Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/  Helpers/
 Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Helpers/  Extensions/  Diagnostics/
+                Messaging/  Auditing/
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
-                Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/
+                Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/  Messaging/  Auditing/
 Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/  ErrorHandling/  Observability/
                 Security/  Mcp/  Mcp/Tools/
 ```

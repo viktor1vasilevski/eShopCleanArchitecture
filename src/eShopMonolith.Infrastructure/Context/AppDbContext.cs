@@ -15,9 +15,16 @@ namespace eShopMonolith.Infrastructure.Context;
 /// <c>dbo</c> schema, with one migration history. It is also the <see cref="IUnitOfWork"/>, so whatever a
 /// use case changed through any repository is saved together in one transaction.
 /// </summary>
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
-    : IdentityDbContext<AppUser>(options), IUnitOfWork
+public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
 {
+    public AppDbContext(DbContextOptions<AppDbContext> options)
+        : base(options)
+    {
+        // Every failed save – also a concurrency conflict, for which EF Core calls no interceptor – drops the audit
+        // entries it was about to write, so a later save of this context cannot write them.
+        SaveChangesFailed += (_, _) => Interceptors.AuditTrailInterceptor.Forget(this);
+    }
+
     // https://learn.microsoft.com/sql/relational-databases/errors-events/database-engine-events-and-errors
     private const int UniqueIndexViolation = 2601;
     private const int UniqueConstraintViolation = 2627;

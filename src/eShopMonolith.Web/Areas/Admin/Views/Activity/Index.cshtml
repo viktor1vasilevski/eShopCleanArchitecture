@@ -1,0 +1,133 @@
+@using eShopMonolith.Application.Auditing
+@using eShopMonolith.Web.Areas.Admin.Models.Activity
+@model ActivityIndexViewModel
+@inject eShopMonolith.Web.Services.ShopTime ShopTime
+@{
+    ViewData["Title"] = "Activity";
+}
+
+<div class="admin-toolbar">
+    <form method="get" asp-action="Index" class="admin-filters" role="search">
+        @if (Model.EntityId is not null)
+        {
+            <input type="hidden" name="entityId" value="@Model.EntityId" />
+        }
+        @if (Model.Actor is not null)
+        {
+            <input type="hidden" name="actor" value="@Model.Actor" />
+        }
+        <select name="entityType" class="form-select" aria-label="What">
+            <option value="">Everything</option>
+            @foreach (var type in ActivityIndexViewModel.EntityTypes)
+            {
+                <option value="@type" selected="@(type == Model.EntityType)">@type</option>
+            }
+        </select>
+        <select name="channel" class="form-select" aria-label="Through">
+            <option value="">Any way</option>
+            @foreach (var channel in Enum.GetValues<AuditChannel>())
+            {
+                <option value="@channel" selected="@(channel == Model.Channel)">@ActivityIndexViewModel.Describe(channel)</option>
+            }
+        </select>
+        <input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control" aria-label="From" />
+        <input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control" aria-label="To" />
+        <button type="submit" class="btn btn-outline-secondary">Filter</button>
+        @if (Model.IsFiltered)
+        {
+            <a class="btn btn-link" asp-action="Index">Clear</a>
+        }
+    </form>
+</div>
+
+@if (Model.EntityId is not null || Model.Actor is not null)
+{
+    <p class="text-muted small">
+        @(Model.EntityId is not null ? "The history of one item." : "The changes made by one person.")
+        <a asp-action="Index">Show all activity</a>
+    </p>
+}
+
+<div class="admin-card admin-table-card">
+    @if (Model.Entries.Items.Count == 0)
+    {
+        <div class="admin-empty">
+            <div class="admin-empty-title">No activity</div>
+            <p class="mb-0">Nothing matches this filter.</p>
+        </div>
+    }
+    else
+    {
+        <table class="table admin-table admin-table-stack">
+            <thead>
+                <tr>
+                    <th scope="col">When (@ShopTime.ZoneName)</th>
+                    <th scope="col">Who</th>
+                    <th scope="col">What</th>
+                    <th scope="col">Changes</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in Model.Entries.Items)
+                {
+                    var page = ActivityIndexViewModel.PageOf(entry.EntityType);
+                    <tr>
+                        <td>
+                            <div class="admin-row-title">@ShopTime.ToLocal(entry.OccurredAtUtc).ToString("d MMM yyyy HH:mm:ss")</div>
+                            <div class="admin-row-subtitle">@ActivityIndexViewModel.Describe(entry.Channel)</div>
+                        </td>
+                        <td class="admin-cell-inline" data-label="Who">
+                            @if (entry.ActorEmail is not null)
+                            {
+                                <a asp-action="Index" asp-route-actor="@entry.ActorUserId">@entry.ActorEmail</a>
+                            }
+                            else
+                            {
+                                <span class="text-muted">@(entry.ActorUserId is null && entry.ActorKind is AuditActorKind.Customer or AuditActorKind.Admin ? "Deleted account" : entry.ActorKind.ToString())</span>
+                            }
+                            <div class="admin-row-subtitle">@entry.ActorKind</div>
+                        </td>
+                        <td class="admin-cell-inline" data-label="What">
+                            <strong>@ActivityIndexViewModel.Describe(entry.Action)</strong>
+                            @entry.EntityType
+                            <div class="admin-row-subtitle">
+                                @if (page is { } target)
+                                {
+                                    <a asp-controller="@target.Controller" asp-action="@target.Action" asp-route-id="@entry.EntityId">Open</a>
+                                    <span aria-hidden="true">·</span>
+                                }
+                                <a asp-action="Index" asp-route-entityId="@entry.EntityId" title="@entry.EntityId">History</a>
+                            </div>
+                        </td>
+                        <td class="admin-cell-inline" data-label="Changes">
+                            @if (entry.Changes.Count == 0)
+                            {
+                                <span class="text-muted">–</span>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled mb-0 small">
+                                    @foreach (var change in entry.Changes)
+                                    {
+                                        <li>
+                                            @change.Property@if (change.HasValues)
+                                            {
+                                                <text>: @change.From → <strong>@change.To</strong></text>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (entry.TraceId is not null)
+                            {
+                                <div class="admin-row-subtitle" title="Trace id: the operation in Application Insights">@entry.TraceId</div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<partial name="_Pager" model="Model.Pager" />

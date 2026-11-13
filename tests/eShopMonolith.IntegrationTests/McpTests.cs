@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Responses.Category;
@@ -9,9 +10,14 @@ using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
+using eShopMonolith.Infrastructure.Auditing;
+using eShopMonolith.Infrastructure.Context;
+using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -252,6 +258,23 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.Contains("Common.ConcurrencyConflict", TextOf(second), StringComparison.Ordinal);
         var saved = await factory.WithServiceAsync<IProductService, ProductResponse>(async s => (await s.GetByIdAsync(productId)).Value);
         Assert.Equal(12m, saved.Price);
+    }
+
+    [Fact]
+    public async Task A_change_through_MCP_is_recorded_as_the_admin_through_Claude()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync(), price: 10m, stock: 5);
+        await using var mcp = await ConnectAsync();
+        var read = await ReadProductAsync(mcp, productId);
+
+        await mcp.CallToolAsync("UpdateProduct", UpdateArguments(read, price: 14m));
+
+        var entry = await factory.WithServiceAsync<AppDbContext, AuditEntry>(db =>
+            db.Set<AuditEntry>().SingleAsync(e => e.EntityId == productId && e.Action == AuditAction.Modified));
+        var adminId = await factory.WithServiceAsync<UserManager<AppUser>, string>(async users => (await users.FindByEmailAsync(factory.AdminEmail))!.Id);
+        Assert.Equal((adminId, AuditActorKind.Admin, AuditChannel.Mcp), (entry.ActorUserId, entry.ActorKind, entry.Channel));
+        var change = Assert.Single(entry.ReadChanges());
+        Assert.Equal(("Price", "10.00", "14.00"), (change.Property, change.From, change.To));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Data;
+using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
@@ -8,6 +9,7 @@ using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
@@ -25,6 +27,7 @@ internal sealed class AccountService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
     AppDbContext db,
+    ICurrentUser currentUser,
     TimeProvider timeProvider) : IAccountService
 {
     // Identity's error codes we react to.
@@ -199,6 +202,12 @@ internal sealed class AccountService(
 
             foreach (var order in orders)
                 order.Anonymise();
+
+            // The database cascades the delete to the customer, the basket and the reviews – the audit interceptor never
+            // sees those rows, so the deletion is recorded as one event. Its actor (the customer) becomes NULL with the
+            // rest of their entries when the user row goes (SET NULL).
+            var customerId = await db.Customers.Where(c => c.UserId == userId).Select(c => c.Id).SingleAsync(cancellationToken);
+            db.Add(AuditEntry.Create(AuditAction.AccountDeleted, nameof(Customer), customerId, [], currentUser, UtcNow));
             await db.SaveChangesAsync(cancellationToken);
 
             var deleted = await userManager.DeleteAsync(user);
@@ -267,12 +276,24 @@ internal sealed class AccountService(
         if (user is null)
             return Result.Failure(AccountErrors.InvalidToken);
 
+        // A security event, written by the same SaveChanges as the new password (UserManager saves the whole context).
+        // The visitor is not signed in, but the token proves who they are: the actor is that customer.
+        var customerId = await db.Customers.Where(c => c.UserId == user.Id).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(cancellationToken);
+        var resetEvent = customerId is { } id
+            ? db.Add(AuditEntry.Create(
+                AuditAction.PasswordReset, nameof(Customer), id, [], user.Id, AuditActorKind.Customer, currentUser.Channel, UtcNow))
+            : null;
+
         // Checks the token first (bound to the security stamp: used once, dead after a block or another reset), then the
         // password policy; on success it writes a new security stamp, so every other session ends. The lockout stays
         // as it is: a reset is never a way around "blocked".
         var reset = await userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
         if (!reset.Succeeded)
         {
+            // Nothing was saved: the event must not be written by a later save of this request.
+            if (resetEvent is not null)
+                resetEvent.State = EntityState.Detached;
+
             return reset.Errors.Any(e => e.Code == InvalidTokenCode)
                 ? Result.Failure(AccountErrors.InvalidToken)
                 : Result.Failure(AccountErrors.PasswordRejected(reset.Errors.Select(e => e.Description)));

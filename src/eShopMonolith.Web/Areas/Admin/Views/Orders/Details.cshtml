@@ -20,6 +20,7 @@
                     <text> · last change @updated.ToString("d MMM yyyy HH:mm") UTC</text>
                 }
                 · pay on delivery
+                · <a asp-controller="Activity" asp-action="Index" asp-route-entityId="@Model.Id">History</a>
             </p>
             <partial name="_OrderItems" model="Model" />
         </div>

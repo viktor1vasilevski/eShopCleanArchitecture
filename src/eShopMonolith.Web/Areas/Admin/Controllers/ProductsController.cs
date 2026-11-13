@@ -222,7 +222,7 @@ public sealed class ProductsController(
             model.IsActive = current.IsActive;
             model.ProductId = current.Id;
             model.ImageId = current.ImageId;
-            model.Audit = new AuditInfoViewModel(current.CreatedAtUtc, current.UpdatedAtUtc);
+            model.Audit = new AuditInfoViewModel(current.Id, current.CreatedAtUtc, current.UpdatedAtUtc);
         }
 
         return View(viewName, model);

@@ -15,6 +15,9 @@ builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration);
 
+// The actor of every audit entry: the request's user (after AddInfrastructure, whose default is "the system").
+builder.Services.AddCurrentUser();
+
 builder.Services.AddShopTime(builder.Configuration);
 builder.Services.AddAccountLinks();
 builder.Services.AddShopCookies(builder.Environment.IsDevelopment());
