@@ -114,9 +114,19 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    # Check: two policies.
    az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E --query "[].type.displayName" -o tsv
    ```
-   "Require a pull request" (1 approver, own vote counts) makes every change go through a PR – so the build runs
-   *before* the merge – without needing a second person. From then on: branch → push → PR → green build → approve →
-   complete. Direct pushes to `main` are refused. Cost: 0.
+   "Require a pull request" (1 approver, own vote counts) makes every change go through a PR without needing a second
+   person. Direct pushes to `main` are refused. Cost: 0.
+
+   **Since 2026-11-13 the "Build" policy is switched off** (owner's decision): a push to a branch with a known prefix
+   builds and tests the branch already (`azure-pipelines.yml`), and a second build for every PR only made the owner
+   wait. The way of working is now: branch → push (Build) → **green** → PR → approve → complete. The PR no longer
+   blocks a red build – check the branch's run before completing. The push to `main` still builds before it deploys.
+   ```powershell
+   # The policy's id, then switch it off (its settings stay; --enabled true switches it on again).
+   az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E `
+     --query "[?type.displayName=='Build'].{id:id, enabled:isEnabled}" -o table
+   az repos policy build update --id <id> --enabled false --org https://dev.azure.com/viktorvasilevski2 --project E
+   ```
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.
@@ -142,6 +152,21 @@ az webapp restart -g rg-eshopmonolith -n $app
 (`Read-Host -AsSecureString` keeps the password out of the console history.) The password must meet the Identity
 policy (8+ characters, upper, lower, digit, symbol). After the admin exists, the secrets are no longer needed for
 login – changing the password happens in the app.
+
+### Two-factor sign-in (Phase 16)
+The admin area needs a second factor. The **first sign-in after the deploy** leads to *Set up two-factor sign-in*:
+have your phone ready, scan the QR code, enter the code, and keep the 10 recovery codes safe (they are shown once).
+Until it is set up, `/mcp` answers 401 as well – the API key is not a way around the second factor.
+
+**Lost the phone and every recovery code?** There is no self-service way back (it would be another way in). Reset the
+second factor in the database – it is the same as "Reset authenticator" on the admin page. Azure portal → the SQL
+database → *Query editor* (sign in with Entra; you are in the SQL admin group; allow your IP when the portal asks):
+```sql
+DECLARE @id nvarchar(450) = (SELECT Id FROM AspNetUsers WHERE NormalizedEmail = UPPER(N'<your admin e-mail>'));
+UPDATE AspNetUsers SET TwoFactorEnabled = 0, SecurityStamp = CONVERT(nvarchar(36), NEWID()) WHERE Id = @id;
+DELETE FROM AspNetUserTokens WHERE UserId = @id AND Name IN (N'AuthenticatorKey', N'RecoveryCodes');
+```
+Then sign in with the password: the set-up page shows a new QR code. Remove your IP from the SQL firewall afterwards.
 
 ## MCP server (Phase 11)
 Optional. The remote MCP server (`/mcp`, see the README) is **off** until two Key Vault secrets exist; until then

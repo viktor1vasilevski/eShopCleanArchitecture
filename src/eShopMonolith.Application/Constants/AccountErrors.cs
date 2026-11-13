@@ -17,6 +17,14 @@ public static class AccountErrors
     public static readonly Error IncorrectPassword = new("Account.IncorrectPassword", "The password is incorrect.");
     public static readonly Error NotACustomer = new("Account.NotACustomer", "Only customer accounts can be changed or deleted here.");
 
+    // Two-factor sign-in.
+    public static readonly Error InvalidTwoFactorCode = new(
+        "Account.InvalidTwoFactorCode", "The code is not valid. Check that the time on your phone is right and try again.");
+    public static readonly Error TwoFactorSignInExpired = new(
+        "Account.TwoFactorSignInExpired", "Your sign-in took too long. Log in with your password again.");
+    public static readonly Error TwoFactorNotEnabled = new(
+        "Account.TwoFactorNotEnabled", "Two-factor sign-in is not set up for this account.");
+
     // E-mail links. One error for unknown user, wrong, used or expired token: the page must not tell which.
     public static readonly Error InvalidToken = new(
         "Account.InvalidToken", "This link is not valid any more. It may have expired or been used already – ask for a new one.");

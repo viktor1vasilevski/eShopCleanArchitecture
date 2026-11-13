@@ -69,7 +69,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     stored; a confirmed address before the first order ([`14-password-reset-email-confirmation.md`](prompts/14-password-reset-email-confirmation.md)).
 15. Audit trail – who changed what, when and through which door (browser, Claude, background), in the same transaction;
     values only for non-personal fields; admin page "Activity" ([`15-audit-trail.md`](prompts/15-audit-trail.md)).
-16. Two-factor sign-in for the admin – planned ([`16-admin-2fa.md`](prompts/16-admin-2fa.md)).
+16. Two-factor sign-in for the admin – required for the admin area and for `/mcp`; authenticator app (TOTP), QR code
+    drawn on the server, recovery codes ([`16-admin-2fa.md`](prompts/16-admin-2fa.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

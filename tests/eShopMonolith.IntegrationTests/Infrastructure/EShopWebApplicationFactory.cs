@@ -1,6 +1,9 @@
 using System.Net;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Domain.Constants;
 using eShopMonolith.Infrastructure.Extensions;
+using eShopMonolith.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -83,16 +86,52 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     public HttpClient CreateClientWithoutRedirects() =>
         CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = BaseAddress });
 
-    /// <summary>A client without auto-redirects, already logged in as the seeded admin.</summary>
+    /// <summary>
+    /// The authenticator key of the seeded admin: two-factor sign-in is on for them (Phase 16), as the admin area
+    /// requires. <see cref="Totp.Code"/> turns it into the code the phone would show.
+    /// </summary>
+    public string AdminAuthenticatorKey { get; private set; } = string.Empty;
+
+    /// <summary>A client without auto-redirects, already logged in as the seeded admin (password and code).</summary>
     public async Task<HttpClient> CreateAdminClientAsync()
     {
         var client = CreateClientWithoutRedirects();
-        var login = await client.LoginAsync(AdminEmail, AdminPassword);
+        var login = await client.LoginWithCodeAsync(AdminEmail, AdminPassword, AdminAuthenticatorKey);
         if (login.StatusCode != HttpStatusCode.Redirect)
             throw new InvalidOperationException($"Admin login failed with status {login.StatusCode}.");
 
         return client;
     }
+
+    /// <summary>
+    /// A new admin (unique e-mail, random password), with two-factor sign-in on unless <paramref name="withTwoFactor"/> is
+    /// <c>false</c>. Returns the authenticator key, or <c>null</c> without 2FA.
+    /// </summary>
+    public async Task<(string Email, string Password, string? Key)> CreateAdminAsync(bool withTwoFactor = true)
+    {
+        var email = $"admin-{Guid.NewGuid():N}@test.local";
+        var password = $"Aa1!{Guid.NewGuid():N}";
+        await WithServiceAsync<UserManager<AppUser>, bool>(async users =>
+        {
+            var user = new AppUser { UserName = email, Email = email, RegisteredAtUtc = DateTime.UtcNow };
+            var created = await users.CreateAsync(user, password);
+            var role = await users.AddToRoleAsync(user, Roles.Admin);
+            return created.Succeeded && role.Succeeded ? true : throw new InvalidOperationException("Creating the test admin failed.");
+        });
+
+        return (email, password, withTwoFactor ? await EnableTwoFactorAsync(email) : null);
+    }
+
+    /// <summary>Turns two-factor sign-in on directly in Identity (as the set-up page would) and returns the key.</summary>
+    public Task<string> EnableTwoFactorAsync(string email) =>
+        WithServiceAsync<UserManager<AppUser>, string>(async users =>
+        {
+            var user = await users.FindByEmailAsync(email) ?? throw new InvalidOperationException("No such user.");
+            await users.ResetAuthenticatorKeyAsync(user);
+            var key = await users.GetAuthenticatorKeyAsync(user) ?? throw new InvalidOperationException("No authenticator key.");
+            await users.SetTwoFactorEnabledAsync(user, true);
+            return key;
+        });
 
     /// <summary>Resolves a scoped service in its own scope, like a separate request would.</summary>
     public async Task<TResult> WithServiceAsync<TService, TResult>(Func<TService, Task<TResult>> action)
@@ -106,6 +145,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     {
         await Task.WhenAll(_sql.StartAsync(), _azurite.StartAsync());
         await Services.MigrateAndSeedAsync();
+        AdminAuthenticatorKey = await EnableTwoFactorAsync(AdminEmail);
     }
 
     public new async Task DisposeAsync()

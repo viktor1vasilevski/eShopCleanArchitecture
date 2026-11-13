@@ -103,6 +103,19 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.DoesNotContain(factory.Logs.Entries, e => e.Message.Contains(customer.Email, StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task An_admin_without_two_factor_sign_in_cannot_be_used_through_MCP()
+    {
+        // The admin area needs a second factor; the API key must not be a way around it.
+        var (email, _, _) = await factory.CreateAdminAsync(withTwoFactor: false);
+        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:AdminUserEmail", email));
+        using var client = host.CreateClient();
+
+        var response = await client.SendAsync(InitializeRequest(Authorize));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     // ---------------------------------------------------------------- the door: switched off, rate limit
 
     [Fact]

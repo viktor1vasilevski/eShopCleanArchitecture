@@ -9,7 +9,7 @@ namespace eShopMonolith.Web.Areas.Admin.Models.Activity;
 public sealed class ActivityIndexViewModel
 {
     /// <summary>The entity types that can be filtered by (the audited ones).</summary>
-    public static readonly string[] EntityTypes = ["Category", "Customer", "Discount", "Order", "OrderLine", "Product", "Review"];
+    public static readonly string[] EntityTypes = ["Category", "Customer", "Discount", "Order", "OrderLine", "Product", "Review", "User"];
 
     public required PagedResult<ActivityEntryResponse> Entries { get; init; }
 
@@ -60,6 +60,9 @@ public sealed class ActivityIndexViewModel
         AuditAction.CustomerUnblocked => "Unblocked",
         AuditAction.AccountDeleted => "Account deleted",
         AuditAction.PasswordReset => "Password reset",
+        AuditAction.TwoFactorEnabled => "Two-factor sign-in turned on",
+        AuditAction.TwoFactorReset => "Authenticator reset",
+        AuditAction.RecoveryCodesRenewed => "New recovery codes",
         _ => action.ToString(),
     };
 

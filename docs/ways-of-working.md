@@ -29,16 +29,16 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 
 ## 4. Git and CI
 - Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Default branch: `main`.
-  Work happens on a branch and reaches `main` through a pull request (branch policies, Phase 12: the build must pass;
-  one approval, the author's own vote counts).
+  Work happens on a branch and reaches `main` through a pull request (branch policy: one approval, the author's own
+  vote counts). There is no build for the PR itself (switched off 2026-11-13): **complete a PR only when the branch's
+  last run is green.**
 - Branch names: `type/what-it-changes` – lower case, English, 2–4 words joined with `-`. Types: `feature/` (new
   behaviour), `fix/` (wrong behaviour), `refactor/` (structure only), `ci/` (pipeline, Bicep), `docs/`, `chore/`
   (packages, configuration), `test/`. The name says *what* changes, not which phase (that is in the plan). Example:
   `fix/sql-sequential-ids`.
 - Commits are made by the owner. Messages in English, imperative ("Add catalog entities and admin pages").
-- Pipeline (`azure-pipelines.yml`) on every push to `main`, on every push to a branch with one of the prefixes above
-  (Build only), and on every PR to `main` (the PR build comes from the build-validation branch policy – Azure Repos
-  ignores a YAML `pr:` block). A branch with any other name runs nothing. Stage `Build` (restore → build → unit
+- Pipeline (`azure-pipelines.yml`) on every push to `main` and on every push to a branch with one of the prefixes above
+  (Build only). A branch with any other name runs nothing; a PR starts no run of its own. Stage `Build` (restore → build → unit
   tests → integration tests → package); tests are steps, not separate stages. Push to `main` only: stage `Deploy_Dev`
   (Bicep what-if → Bicep → migrations → SQL access → app → smoke test `/health/ready`), one run at a time (*Exclusive
   lock* on the environment). Azure details: [`azure-setup.md`](azure-setup.md).

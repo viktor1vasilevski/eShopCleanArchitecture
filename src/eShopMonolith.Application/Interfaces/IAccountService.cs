@@ -10,8 +10,36 @@ namespace eShopMonolith.Application.Interfaces;
 /// </summary>
 public interface IAccountService
 {
-    /// <summary>Signs the user in with a password. Failed attempts count towards lockout.</summary>
+    /// <summary>
+    /// Signs the user in with a password. Failed attempts count towards lockout. With two-factor sign-in on, the result
+    /// says <c>RequiresTwoFactor</c> and the user is not signed in until <see cref="SignInWithTwoFactorAsync"/>.
+    /// </summary>
     Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The second step of a sign-in, for the user whose password was just checked (Identity remembers them in a short-lived
+    /// cookie). A wrong code counts towards lockout, like a wrong password – also a wrong recovery code.
+    /// </summary>
+    Task<Result> SignInWithTwoFactorAsync(TwoFactorSignInRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>The key and QR link for the authenticator app (made the first time), and whether 2FA is on.</summary>
+    Task<Result<TwoFactorSetupResponse>> GetTwoFactorSetupAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Turns two-factor sign-in on if <paramref name="request"/> holds a valid code, signs the user in again as "signed in
+    /// with a second factor", and returns new recovery codes – shown once, never stored readable by the app.
+    /// </summary>
+    Task<Result<IReadOnlyList<string>>> EnableTwoFactorAsync(
+        string userId, EnableTwoFactorRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>New recovery codes; the old ones stop working.</summary>
+    Task<Result<IReadOnlyList<string>>> RenewRecoveryCodesAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A new authenticator key (e.g. a new phone): two-factor sign-in is off until it is set up again, and this session
+    /// counts as "password only" again, so the admin area sends the user to the set-up page.
+    /// </summary>
+    Task<Result> ResetAuthenticatorAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>Signs the current user out.</summary>
     Task LogoutAsync(CancellationToken cancellationToken = default);

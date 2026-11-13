@@ -1,15 +1,40 @@
+using System.Reflection;
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
-/// <summary>Base class for every controller in the Admin area. Requires the Admin role.</summary>
+/// <summary>
+/// Base class for every controller in the Admin area. Requires the Admin role <b>and</b> a session that signed in with a
+/// second factor (Phase 16): a password alone opens nothing here except the two-factor set-up page.
+/// </summary>
 [Area("Admin")]
 [Authorize(Roles = Roles.Admin)]
 public abstract class AdminControllerBase : Controller
 {
+    /// <summary>Whether this session signed in with password and code (Identity's <c>amr</c> claim is <c>mfa</c>).</summary>
+    protected bool SignedInWithSecondFactor =>
+        User.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.MultiFactor);
+
+    /// <summary>
+    /// Runs before every admin action (after authorization): without a second factor, the admin is sent to set it up –
+    /// unless the controller is the set-up page itself (<see cref="AllowWithoutSecondFactorAttribute"/>).
+    /// </summary>
+    public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        if (!SignedInWithSecondFactor && GetType().GetCustomAttribute<AllowWithoutSecondFactorAttribute>() is null)
+        {
+            context.Result = RedirectToAction("Index", "TwoFactor", new { area = "Admin" });
+            return;
+        }
+
+        await next();
+    }
+
     /// <summary>Shows a success message on the next page (survives the redirect via TempData).</summary>
     protected void SetStatusMessage(string message) => TempData.SetStatusMessage(message);
 

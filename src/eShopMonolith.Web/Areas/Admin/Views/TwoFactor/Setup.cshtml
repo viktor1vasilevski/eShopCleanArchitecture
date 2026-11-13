@@ -1,0 +1,46 @@
+@model eShopMonolith.Web.Areas.Admin.Models.TwoFactor.TwoFactorSetupViewModel
+@{
+    ViewData["Title"] = "Set up two-factor sign-in";
+}
+
+<div class="row">
+    <div class="col-12 col-md-10 col-xl-7">
+        <div class="admin-card">
+            <h2 class="admin-card-title">Protect the admin area with your phone</h2>
+            <p class="admin-card-text mb-4">
+                From now on you sign in with your password <strong>and</strong> a 6-digit code from an authenticator app
+                (Microsoft Authenticator, Google Authenticator, 1Password …). The admin pages open once this is set up.
+            </p>
+
+            <ol class="mb-4">
+                <li class="mb-3">
+                    Open the app on your phone, add an account and scan this code:
+                    <div class="my-3">
+                        <img src="@Model.QrCodeDataUri" alt="QR code for your authenticator app" width="246" height="246" />
+                    </div>
+                    <div class="small text-muted">
+                        Cannot scan? Enter this key in the app instead:
+                        <code class="d-block mt-1 fs-6">@Model.SharedKey</code>
+                    </div>
+                </li>
+                <li>Enter the code the app shows now:</li>
+            </ol>
+
+            <form asp-area="Admin" asp-controller="TwoFactor" asp-action="Enable" method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                <div class="mb-4">
+                    <label asp-for="Code" class="form-label"></label>
+                    <input asp-for="Code" class="form-control shop-narrow" inputmode="numeric" autocomplete="one-time-code" autofocus />
+                    <span asp-validation-for="Code" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary px-4">Turn on two-factor sign-in</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
