@@ -143,6 +143,21 @@ az webapp restart -g rg-eshopmonolith -n $app
 policy (8+ characters, upper, lower, digit, symbol). After the admin exists, the secrets are no longer needed for
 login – changing the password happens in the app.
 
+### Two-factor sign-in (Phase 16)
+The admin area needs a second factor. The **first sign-in after the deploy** leads to *Set up two-factor sign-in*:
+have your phone ready, scan the QR code, enter the code, and keep the 10 recovery codes safe (they are shown once).
+Until it is set up, `/mcp` answers 401 as well – the API key is not a way around the second factor.
+
+**Lost the phone and every recovery code?** There is no self-service way back (it would be another way in). Reset the
+second factor in the database – it is the same as "Reset authenticator" on the admin page. Azure portal → the SQL
+database → *Query editor* (sign in with Entra; you are in the SQL admin group; allow your IP when the portal asks):
+```sql
+DECLARE @id nvarchar(450) = (SELECT Id FROM AspNetUsers WHERE NormalizedEmail = UPPER(N'<your admin e-mail>'));
+UPDATE AspNetUsers SET TwoFactorEnabled = 0, SecurityStamp = CONVERT(nvarchar(36), NEWID()) WHERE Id = @id;
+DELETE FROM AspNetUserTokens WHERE UserId = @id AND Name IN (N'AuthenticatorKey', N'RecoveryCodes');
+```
+Then sign in with the password: the set-up page shows a new QR code. Remove your IP from the SQL firewall afterwards.
+
 ## MCP server (Phase 11)
 Optional. The remote MCP server (`/mcp`, see the README) is **off** until two Key Vault secrets exist; until then
 `/mcp` answers 404. No new resource and no Bicep parameter: the app already loads every Key Vault secret at startup

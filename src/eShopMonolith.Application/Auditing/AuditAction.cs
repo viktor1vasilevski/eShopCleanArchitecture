@@ -11,4 +11,8 @@ public enum AuditAction
     CustomerUnblocked = 11,
     AccountDeleted = 12,
     PasswordReset = 13,
+
+    TwoFactorEnabled = 14,
+    TwoFactorReset = 15,
+    RecoveryCodesRenewed = 16,
 }

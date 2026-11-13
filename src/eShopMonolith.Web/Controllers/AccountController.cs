@@ -1,3 +1,4 @@
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Domain.Constants;
@@ -17,7 +18,8 @@ public sealed class AccountController(
     IValidator<RegisterRequest> registerValidator,
     IValidator<ForgotPasswordRequest> forgotPasswordValidator,
     IValidator<ConfirmEmailRequest> confirmEmailValidator,
-    IValidator<ResetPasswordRequest> resetPasswordValidator) : Controller
+    IValidator<ResetPasswordRequest> resetPasswordValidator,
+    IValidator<TwoFactorSignInRequest> twoFactorValidator) : Controller
 {
     /// <summary>The same answer for every address, so the page does not tell who has an account.</summary>
     public const string ResetRequestedMessage =
@@ -61,6 +63,10 @@ public sealed class AccountController(
             return View(ClearPassword(model));
         }
 
+        // The password was right; the account wants the code from the phone next (the admin, Phase 16).
+        if (result.Value.RequiresTwoFactor)
+            return RedirectToAction(nameof(LoginWithCode), new { returnUrl = model.ReturnUrl, rememberMe = model.RememberMe });
+
         return this.RedirectToLocal(model.ReturnUrl, () => result.Value.IsAdmin
             ? RedirectToAction("Index", "Dashboard", new { area = "Admin" })
             : RedirectToAction("Index", "Home"));
@@ -101,6 +107,55 @@ public sealed class AccountController(
         TempData.SetStatusMessage(
             "Welcome! Your account is ready. We sent you an e-mail: please confirm your address before your first order.");
         return this.RedirectToLocal(model.ReturnUrl, () => RedirectToAction("Index", "Home"));
+    }
+
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult LoginWithCode(string? returnUrl = null, bool rememberMe = false) =>
+        View(new LoginWithCodeViewModel { ReturnUrl = returnUrl, RememberMe = rememberMe });
+
+    [HttpPost]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    public Task<IActionResult> LoginWithCode(LoginWithCodeViewModel model, CancellationToken cancellationToken) =>
+        SecondStepAsync(model, isRecoveryCode: false, cancellationToken);
+
+    [HttpGet]
+    [AllowAnonymous]
+    public IActionResult LoginWithRecoveryCode(string? returnUrl = null) =>
+        View(nameof(LoginWithCode), new LoginWithCodeViewModel { ReturnUrl = returnUrl, IsRecoveryCode = true });
+
+    [HttpPost]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    public Task<IActionResult> LoginWithRecoveryCode(LoginWithCodeViewModel model, CancellationToken cancellationToken) =>
+        SecondStepAsync(model, isRecoveryCode: true, cancellationToken);
+
+    /// <summary>The code (from the app, or a recovery code) for the user whose password was just checked.</summary>
+    private async Task<IActionResult> SecondStepAsync(LoginWithCodeViewModel model, bool isRecoveryCode, CancellationToken cancellationToken)
+    {
+        model.IsRecoveryCode = isRecoveryCode;
+        var request = new TwoFactorSignInRequest(model.Code ?? string.Empty, model.RememberMe, isRecoveryCode);
+
+        ModelState.AddValidationErrors(await twoFactorValidator.ValidateAsync(request, cancellationToken));
+        if (ModelState.IsValid)
+        {
+            var result = await accountService.SignInWithTwoFactorAsync(request, cancellationToken);
+            if (result.IsSuccess)
+                return this.RedirectToLocal(model.ReturnUrl, () => RedirectToAction("Index", "Dashboard", new { area = "Admin" }));
+
+            // The password step is too long ago: back to the start, with the reason.
+            if (result.Error == AccountErrors.TwoFactorSignInExpired)
+            {
+                TempData.SetErrorMessage(result.Error.Message);
+                return RedirectToAction(nameof(Login), new { returnUrl = model.ReturnUrl });
+            }
+
+            ModelState.AddResultError(result.Error);
+        }
+
+        model.Code = string.Empty;
+        return View(nameof(LoginWithCode), model);
     }
 
     [HttpPost]

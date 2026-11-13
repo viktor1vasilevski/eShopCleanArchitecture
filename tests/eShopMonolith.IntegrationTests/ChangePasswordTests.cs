@@ -1,8 +1,5 @@
 using System.Net;
-using eShopMonolith.Domain.Constants;
-using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.IntegrationTests.Infrastructure;
-using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.IntegrationTests;
 
@@ -10,27 +7,20 @@ namespace eShopMonolith.IntegrationTests;
 [Collection(WebAppCollection.Name)]
 public sealed class ChangePasswordTests(EShopWebApplicationFactory factory)
 {
-    private async Task<(string Email, string Password)> CreateAdminAsync()
+    /// <summary>An admin of its own, with two-factor sign-in (the admin area needs it).</summary>
+    private async Task<(string Email, string Password, string Key)> CreateAdminAsync()
     {
-        var email = $"admin-{Guid.NewGuid():N}@test.local";
-        var password = $"Aa1!{Guid.NewGuid():N}";
-        await factory.WithServiceAsync<UserManager<AppUser>, bool>(async users =>
-        {
-            var user = new AppUser { UserName = email, Email = email, RegisteredAtUtc = DateTime.UtcNow };
-            Assert.True((await users.CreateAsync(user, password)).Succeeded);
-            Assert.True((await users.AddToRoleAsync(user, Roles.Admin)).Succeeded);
-            return true;
-        });
-        return (email, password);
+        var (email, password, key) = await factory.CreateAdminAsync();
+        return (email, password, key!);
     }
 
     [Fact]
     public async Task After_a_change_only_the_new_password_works()
     {
-        var (email, oldPassword) = await CreateAdminAsync();
+        var (email, oldPassword, key) = await CreateAdminAsync();
         var newPassword = $"Bb2@{Guid.NewGuid():N}";
         using var client = factory.CreateClientWithoutRedirects();
-        await client.LoginAsync(email, oldPassword);
+        await client.LoginWithCodeAsync(email, oldPassword, key);
 
         var change = await client.SubmitFormAsync("/Admin/Account/ChangePassword", new Dictionary<string, string>
         {
@@ -51,9 +41,9 @@ public sealed class ChangePasswordTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task Wrong_current_password_is_reported()
     {
-        var (email, password) = await CreateAdminAsync();
+        var (email, password, key) = await CreateAdminAsync();
         using var client = factory.CreateClientWithoutRedirects();
-        await client.LoginAsync(email, password);
+        await client.LoginWithCodeAsync(email, password, key);
         var newPassword = $"Bb2@{Guid.NewGuid():N}";
 
         var change = await client.SubmitFormAsync("/Admin/Account/ChangePassword", new Dictionary<string, string>

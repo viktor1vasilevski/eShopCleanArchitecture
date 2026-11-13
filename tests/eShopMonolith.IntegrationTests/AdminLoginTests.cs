@@ -27,7 +27,13 @@ public sealed class AdminLoginTests(EShopWebApplicationFactory factory)
     {
         using var client = factory.CreateClientWithoutRedirects();
 
-        var login = await client.LoginAsync(factory.AdminEmail, factory.AdminPassword);
+        var password = await client.LoginAsync(factory.AdminEmail, factory.AdminPassword);
+        // The admin has two-factor sign-in: the password alone leads to the code page, not into the admin area.
+        Assert.StartsWith("/Account/LoginWithCode", password.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/Admin/Dashboard")).StatusCode);
+
+        var login = await client.SubmitFormAsync(password.Headers.Location.OriginalString, "/Account/LoginWithCode",
+            new Dictionary<string, string> { ["Code"] = Totp.Code(factory.AdminAuthenticatorKey) });
 
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         // The area route defaults to the dashboard, so the generated link is the short "/Admin".

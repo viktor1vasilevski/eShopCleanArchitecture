@@ -14,6 +14,34 @@ internal static partial class HttpClientExtensions
         });
 
     /// <summary>
+    /// Both steps of a two-factor sign-in: the password (which redirects to the code page) and the code the
+    /// authenticator app shows now. Returns the code step's response (a redirect on success).
+    /// </summary>
+    public static async Task<HttpResponseMessage> LoginWithCodeAsync(
+        this HttpClient client, string email, string password, string authenticatorKey, string? returnUrl = null)
+    {
+        var passwordStep = await client.SubmitFormAsync(
+            returnUrl is null ? "/Account/Login" : $"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}", "/Account/Login",
+            new Dictionary<string, string>
+            {
+                ["Email"] = email,
+                ["Password"] = password,
+                ["RememberMe"] = "false",
+                ["ReturnUrl"] = returnUrl ?? "",
+            });
+        var codePage = passwordStep.Headers.Location?.OriginalString;
+        if (codePage is null || !codePage.StartsWith("/Account/LoginWithCode", StringComparison.Ordinal))
+            return passwordStep; // not a two-factor account, or the password was wrong: the caller sees what happened
+
+        return await client.SubmitFormAsync(codePage, "/Account/LoginWithCode", new Dictionary<string, string>
+        {
+            ["Code"] = Totp.Code(authenticatorKey),
+            ["RememberMe"] = "false",
+            ["ReturnUrl"] = returnUrl ?? "",
+        });
+    }
+
+    /// <summary>
     /// GETs the page at <paramref name="path"/> to obtain the anti-forgery cookie and token,
     /// then POSTs <paramref name="fields"/> back to the same path, like a browser submitting the form.
     /// </summary>

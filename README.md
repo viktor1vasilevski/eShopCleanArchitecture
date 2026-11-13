@@ -51,8 +51,10 @@ If either secret is missing, a warning is logged and no admin is created – the
 The password must satisfy the Identity policy: at least 8 characters, with an uppercase letter, a lowercase letter,
 a digit and a non-alphanumeric character. After 5 failed logins the account is locked for 15 minutes.
 
-Then open the URL printed by `dotnet run` (`http://localhost:5214`), click **Log in**, and you land on the admin
-dashboard (`/Admin`).
+Then open the URL printed by `dotnet run` (`http://localhost:5214`) and click **Log in**. The admin area needs
+**two-factor sign-in** (Phase 16): the first time, you land on *Set up two-factor sign-in* – scan the QR code with an
+authenticator app (Microsoft Authenticator, Google Authenticator, 1Password …), enter its code, and save the 10
+recovery codes. From then on every admin sign-in asks for the password and the code from the app.
 
 ### Product images (Azurite)
 

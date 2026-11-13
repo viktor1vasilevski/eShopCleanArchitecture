@@ -252,6 +252,22 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   `SignInManager`/`UserManager`. Password: min. 8 characters; lockout after 5 failed attempts for 15 minutes.
 - `IdentitySeeder`: roles `Admin`, `Customer`; the admin only from `Seed:Admin:Email` / `Seed:Admin:Password`, only if
   no admin exists; missing settings → warning, never a default password. The e-mail is not logged.
+- **Two-factor sign-in for the admin** (Phase 16): TOTP (RFC 6238) through Identity's authenticator provider – any
+  authenticator app, no SMS, no e-mail codes.
+  - **Required for the admin area**: `AdminControllerBase` lets a session in only if its `amr` claim is `mfa` (Identity
+    writes `pwd` after a password, `mfa` after password + code); otherwise every admin page redirects to
+    `Admin/TwoFactor` (the one page marked `[AllowWithoutSecondFactor]`). Customers are never asked.
+  - Set-up: the key is made on the first visit; the QR code is a PNG drawn on the server (`QRCoder`) in a `data:` image,
+    so the strict CSP stays; the first valid code turns it on, signs the session in again as `mfa` and shows 10
+    recovery codes once. No "remember this device". "Reset authenticator" = a new key and set-up again.
+  - Wrong codes count towards the lockout (5 / 15 minutes) – also wrong recovery codes, which Identity itself does not
+    count. Recovery codes keep their dash (`ABCDE-FGHIJ`; Identity compares them exactly).
+  - The security stamp check (every 5 minutes) builds the principal anew and would drop `amr`:
+    `SecurityStampValidatorOptions.OnRefreshingPrincipal` carries it over (a test fails without it).
+  - `/mcp` needs the configured admin to have 2FA on (`AdminLookup`), so the API key is no way around it.
+  - Security events in the audit trail (entity type `User`): turned on, reset, new recovery codes.
+  - Identity keeps the authenticator key and the recovery codes in `AspNetUserTokens` as they are; access to the
+    database is already full control, so they are not encrypted on top (noted, not changed).
 - Migrations run automatically only in `Development` (`MigrateAndSeedAsync`).
 - `DesignTimeDbContextFactory` lets the EF tools work without the web app's configuration.
 
@@ -311,7 +327,7 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
   cookie. Only the endpoint's policy names the scheme, so the key means nothing to MVC. Keys are compared in constant
   time (SHA-256 of both, then `FixedTimeEquals`).
 - **Runs as a real admin.** `IAdminLookup` (Application; Infrastructure asks `UserManager`) resolves
-  `Mcp:AdminUserEmail` on every request: the user must exist, be in role `Admin` and not be locked out. The principal
+  `Mcp:AdminUserEmail` on every request: the user must exist, be in role `Admin`, not be locked out and (Phase 16) have two-factor sign-in on. The principal
   carries the user id, the role and `auth_method = mcp`.
 - **Stateless**: no MCP session in memory, so any instance answers any request and a restart loses nothing.
 - **Failures are tool errors, not exceptions**: `isError` with "Validation failed …" or `Code: message` – text the

@@ -113,6 +113,13 @@
                 </svg>
                 Change password
             </a>
+            <a class="admin-nav-link @NavState("TwoFactor")" aria-current="@AriaCurrent("TwoFactor")"
+               asp-area="Admin" asp-controller="TwoFactor" asp-action="Index">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /><path d="M10 9.5l1.5 1.5 3-3" />
+                </svg>
+                Two-factor sign-in
+            </a>
             <a class="admin-nav-link" asp-area="" asp-controller="Home" asp-action="Index">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v11H3z" /><path d="M9 20v-6h6v6" />

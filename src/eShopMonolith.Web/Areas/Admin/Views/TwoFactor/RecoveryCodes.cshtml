@@ -1,0 +1,30 @@
+@model eShopMonolith.Web.Areas.Admin.Models.TwoFactor.TwoFactorRecoveryCodesViewModel
+@{
+    ViewData["Title"] = "Your recovery codes";
+}
+
+<div class="row">
+    <div class="col-12 col-md-10 col-xl-7">
+        @if (Model.IsFirstSetup)
+        {
+            <div class="alert alert-success" role="status">Two-factor sign-in is on.</div>
+        }
+        <div class="admin-card">
+            <h2 class="admin-card-title">Save these recovery codes now</h2>
+            <p class="admin-card-text">
+                If you lose your phone, each code signs you in <strong>once</strong>. This page shows them only this time –
+                write them down or keep them in your password manager. Without the phone and without these codes, only a
+                change in the database lets you back in.
+            </p>
+
+            <ul class="list-unstyled row row-cols-2 g-2 mb-4">
+                @foreach (var code in Model.Codes)
+                {
+                    <li class="col"><code class="fs-6">@code</code></li>
+                }
+            </ul>
+
+            <a class="btn btn-primary px-4" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">I saved them – go to the dashboard</a>
+        </div>
+    </div>
+</div>

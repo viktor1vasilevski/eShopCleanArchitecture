@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Azure.Communication.Email;
+using eShopMonolith.Application.Constants;
 using Azure.Storage.Blobs;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Auditing;
@@ -129,7 +131,25 @@ public static class InfrastructureServiceCollectionExtensions
         // How often a sign-in cookie is checked against the user's security stamp (default 30 minutes). A blocked
         // customer or a changed password ends other sessions within this time; the price is one small query per
         // signed-in user every 5 minutes.
-        services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = SecurityStampInterval);
+        services.Configure<SecurityStampValidatorOptions>(options =>
+        {
+            options.ValidationInterval = SecurityStampInterval;
+            // The check builds the principal anew and would drop how the session signed in ("amr": pwd / mfa) – the admin
+            // would lose "signed in with a second factor" every 5 minutes. Carry it over.
+            options.OnRefreshingPrincipal = context =>
+            {
+                if (context.NewPrincipal?.Identity is ClaimsIdentity identity && context.CurrentPrincipal is { } current)
+                {
+                    foreach (var claim in current.FindAll(AuthenticationMethods.ClaimType))
+                    {
+                        if (!identity.HasClaim(claim.Type, claim.Value))
+                            identity.AddClaim(new Claim(claim.Type, claim.Value));
+                    }
+                }
+
+                return Task.CompletedTask;
+            };
+        });
 
         services.AddOptions<AdminSeedOptions>().Bind(configuration.GetSection(AdminSeedOptions.SectionName));
         services.AddScoped<IdentitySeeder>();

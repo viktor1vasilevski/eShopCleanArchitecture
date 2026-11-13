@@ -1,0 +1,44 @@
+@model eShopMonolith.Web.Areas.Admin.Models.TwoFactor.TwoFactorManageViewModel
+@{
+    ViewData["Title"] = "Two-factor sign-in";
+}
+
+<div class="row">
+    <div class="col-12 col-md-10 col-xl-7">
+        <div class="admin-card mb-4">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="admin-card-title mb-0">Two-factor sign-in</h2>
+                <span class="admin-badge admin-badge-success">On</span>
+            </div>
+            <p class="admin-card-text mb-0">
+                Every sign-in asks for the code from your authenticator app. It cannot be turned off for the admin.
+            </p>
+        </div>
+
+        <div class="admin-card mb-4">
+            <h2 class="admin-card-title">Recovery codes</h2>
+            <p class="admin-card-text">
+                <strong>@Model.RecoveryCodesLeft</strong> of 10 left. Each one signs you in once without the phone.
+            </p>
+            @if (Model.RecoveryCodesLeft < eShopMonolith.Web.Areas.Admin.Models.TwoFactor.TwoFactorManageViewModel.FewCodesLeft)
+            {
+                <div class="alert alert-warning">Only a few codes are left – make new ones and keep them safe.</div>
+            }
+            <form asp-area="Admin" asp-controller="TwoFactor" asp-action="RenewRecoveryCodes" method="post"
+                  data-confirm="Make 10 new recovery codes? The old ones stop working.">
+                <button type="submit" class="btn btn-outline-secondary">Make new recovery codes</button>
+            </form>
+        </div>
+
+        <div class="admin-card">
+            <h2 class="admin-card-title">New phone?</h2>
+            <p class="admin-card-text">
+                Reset the authenticator and scan a new QR code. The old app stops working at once.
+            </p>
+            <form asp-area="Admin" asp-controller="TwoFactor" asp-action="Reset" method="post"
+                  data-confirm="Reset the authenticator? You set it up again right after this.">
+                <button type="submit" class="btn btn-outline-danger">Reset authenticator</button>
+            </form>
+        </div>
+    </div>
+</div>

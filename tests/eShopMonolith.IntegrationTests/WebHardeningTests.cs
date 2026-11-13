@@ -18,9 +18,15 @@ public sealed class WebHardeningTests(EShopWebApplicationFactory factory)
         var client = factory.CreateClientWithoutRedirects();
 
         var page = await client.GetAsync("/Account/Login");
-        var login = await client.LoginAsync(factory.AdminEmail, factory.AdminPassword);
+        var password = await client.LoginAsync(factory.AdminEmail, factory.AdminPassword); // the two-factor cookie
+        var login = await client.SubmitFormAsync(password.Headers.Location!.OriginalString, "/Account/LoginWithCode",
+            new Dictionary<string, string> { ["Code"] = Totp.Code(factory.AdminAuthenticatorKey) }); // the sign-in cookie
 
-        var cookies = page.Headers.GetValues("Set-Cookie").Concat(login.Headers.GetValues("Set-Cookie")).ToList();
+        var cookies = page.Headers.GetValues("Set-Cookie")
+            .Concat(password.Headers.GetValues("Set-Cookie"))
+            .Concat(login.Headers.GetValues("Set-Cookie"))
+            .ToList();
+        Assert.Contains(cookies, c => c.StartsWith("Identity.TwoFactorUserId=", StringComparison.Ordinal));
         Assert.Contains(cookies, c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
         Assert.Contains(cookies, c => c.StartsWith(".AspNetCore.Identity.Application=", StringComparison.Ordinal));
         Assert.All(cookies, c => Assert.Contains("; secure", c, StringComparison.OrdinalIgnoreCase));
@@ -52,13 +58,8 @@ public sealed class WebHardeningTests(EShopWebApplicationFactory factory)
         // Open redirect: a link to our login page must not send the user on to a look-alike site after signing in.
         var client = factory.CreateClientWithoutRedirects();
 
-        var response = await client.SubmitFormAsync($"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}", "/Account/Login",
-            new Dictionary<string, string>
-            {
-                ["Email"] = factory.AdminEmail,
-                ["Password"] = factory.AdminPassword,
-                ["ReturnUrl"] = returnUrl,
-            });
+        // Both steps carry the return URL: the password step to the code page, the code step to the target.
+        var response = await client.LoginWithCodeAsync(factory.AdminEmail, factory.AdminPassword, factory.AdminAuthenticatorKey, returnUrl);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/Admin", response.Headers.Location?.OriginalString);
