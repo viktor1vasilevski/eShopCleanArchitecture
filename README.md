@@ -54,7 +54,9 @@ a digit and a non-alphanumeric character. After 5 failed logins the account is l
 Then open the URL printed by `dotnet run` (`http://localhost:5214`) and click **Log in**. The admin area needs
 **two-factor sign-in** (Phase 16): the first time, you land on *Set up two-factor sign-in* – scan the QR code with an
 authenticator app (Microsoft Authenticator, Google Authenticator, 1Password …), enter its code, and save the 10
-recovery codes. From then on every admin sign-in asks for the password and the code from the app.
+recovery codes. From then on an admin sign-in asks for the password and the code from the app. Tick *Don't ask for a
+code on this device for 30 days* on the code page to sign in with the password alone from that browser (Phase 17);
+*Two-factor sign-in → Forget remembered devices* in the admin area takes that back for every device.
 
 ### Product images (Azurite)
 

@@ -15,4 +15,6 @@ public enum AuditAction
     TwoFactorEnabled = 14,
     TwoFactorReset = 15,
     RecoveryCodesRenewed = 16,
+    TwoFactorDeviceRemembered = 17,
+    TwoFactorDevicesForgotten = 18,
 }

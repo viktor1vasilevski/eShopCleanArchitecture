@@ -63,6 +63,8 @@ public sealed class ActivityIndexViewModel
         AuditAction.TwoFactorEnabled => "Two-factor sign-in turned on",
         AuditAction.TwoFactorReset => "Authenticator reset",
         AuditAction.RecoveryCodesRenewed => "New recovery codes",
+        AuditAction.TwoFactorDeviceRemembered => "Device remembered for two-factor sign-in",
+        AuditAction.TwoFactorDevicesForgotten => "Remembered devices forgotten",
         _ => action.ToString(),
     };
 

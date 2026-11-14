@@ -71,6 +71,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     values only for non-personal fields; admin page "Activity" ([`15-audit-trail.md`](prompts/15-audit-trail.md)).
 16. Two-factor sign-in for the admin – required for the admin area and for `/mcp`; authenticator app (TOTP), QR code
     drawn on the server, recovery codes ([`16-admin-2fa.md`](prompts/16-admin-2fa.md)).
+17. "Remember this device" for the admin's two-factor sign-in – a browser that entered the code may skip it for 30
+    days; "Forget remembered devices" ([`17-admin-2fa-remember-device.md`](prompts/17-admin-2fa-remember-device.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

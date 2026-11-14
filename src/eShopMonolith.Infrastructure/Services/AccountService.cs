@@ -61,6 +61,14 @@ internal sealed class AccountService(
         if (!result.Succeeded)
             return Result.Failure<LoginResponse>(AccountErrors.InvalidCredentials);
 
+        // Two-factor sign-in is on, yet the password was enough: this browser was told to remember the second factor
+        // (Phase 17). Identity signed the session in as "pwd"; say what it really is, so the admin area lets it in.
+        if (await userManager.GetTwoFactorEnabledAsync(user) && await signInManager.IsTwoFactorClientRememberedAsync(user))
+        {
+            await signInManager.SignInWithClaimsAsync(
+                user, request.RememberMe, [new Claim(AuthenticationMethods.ClaimType, AuthenticationMethods.RememberedDevice)]);
+        }
+
         return Result.Success(new LoginResponse(user.Email!, isAdmin));
     }
 
@@ -84,9 +92,20 @@ internal sealed class AccountService(
         }
         else
         {
-            // No "remember this device" (decision C5): every sign-in asks for a code.
+            // "Don't ask for a code on this device" (Phase 17): Identity adds a second cookie that lets this browser skip
+            // the code step until it expires or the user's security stamp changes.
             result = await signInManager.TwoFactorAuthenticatorSignInAsync(
-                TwoFactorCodeRules.Normalize(request.Code), request.RememberMe, rememberClient: false);
+                TwoFactorCodeRules.Normalize(request.Code), request.RememberMe, rememberClient: request.RememberDevice);
+
+            if (result.Succeeded && request.RememberDevice)
+            {
+                // The request started signed out, so the actor is named explicitly: the code proved who it is.
+                var actorKind = await userManager.IsInRoleAsync(user, Roles.Admin) ? AuditActorKind.Admin : AuditActorKind.Customer;
+                db.Add(AuditEntry.Create(
+                    AuditAction.TwoFactorDeviceRemembered, TwoFactorKeys.AuditEntityType, AuditEntityId(user), [],
+                    user.Id, actorKind, currentUser.Channel, UtcNow));
+                await db.SaveChangesAsync(cancellationToken);
+            }
         }
 
         if (result.Succeeded)
@@ -180,6 +199,25 @@ internal sealed class AccountService(
         return Result.Success();
     }
 
+    public async Task<Result> ForgetRememberedDevicesAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null)
+            return Result.Failure(AccountErrors.UserNotFound);
+
+        // Identity keeps no list of remembered browsers – each holds a cookie bound to the security stamp. A new stamp
+        // makes all of them worthless (and ends every other session); the event is saved by the same SaveChanges.
+        AddAccountEvent(AuditAction.TwoFactorDevicesForgotten, user);
+        await userManager.UpdateSecurityStampAsync(user);
+
+        // This browser: drop its remember cookie, and renew the session's cookie so it survives the new stamp.
+        await signInManager.ForgetTwoFactorClientAsync();
+        await signInManager.RefreshSignInAsync(user);
+        return Result.Success();
+    }
+
     /// <summary>Recovery codes: 10, single use; Identity keeps them in <c>AspNetUserTokens</c>.</summary>
     private async Task<IReadOnlyList<string>> NewRecoveryCodesAsync(AppUser user) =>
         [.. await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorKeys.RecoveryCodeCount) ?? []];
@@ -189,7 +227,9 @@ internal sealed class AccountService(
     /// user). Added to the context: the next UserManager save writes it together with the change.
     /// </summary>
     private void AddAccountEvent(AuditAction action, AppUser user) =>
-        db.Add(AuditEntry.Create(action, TwoFactorKeys.AuditEntityType, Guid.TryParse(user.Id, out var id) ? id : Guid.Empty, [], currentUser, UtcNow));
+        db.Add(AuditEntry.Create(action, TwoFactorKeys.AuditEntityType, AuditEntityId(user), [], currentUser, UtcNow));
+
+    private static Guid AuditEntityId(AppUser user) => Guid.TryParse(user.Id, out var id) ? id : Guid.Empty;
 
     public Task LogoutAsync(CancellationToken cancellationToken = default)
     {

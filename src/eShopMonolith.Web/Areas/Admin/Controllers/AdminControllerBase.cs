@@ -10,15 +10,20 @@ namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 /// <summary>
 /// Base class for every controller in the Admin area. Requires the Admin role <b>and</b> a session that signed in with a
-/// second factor (Phase 16): a password alone opens nothing here except the two-factor set-up page.
+/// second factor (Phase 16) or on a remembered device (Phase 17): a password alone opens nothing here except the
+/// two-factor set-up page.
 /// </summary>
 [Area("Admin")]
 [Authorize(Roles = Roles.Admin)]
 public abstract class AdminControllerBase : Controller
 {
-    /// <summary>Whether this session signed in with password and code (Identity's <c>amr</c> claim is <c>mfa</c>).</summary>
+    /// <summary>
+    /// Whether this session signed in with password and code (Identity's <c>amr</c> claim is <c>mfa</c>) – or with the
+    /// password on a browser that entered the code earlier and was told to remember it (Phase 17).
+    /// </summary>
     protected bool SignedInWithSecondFactor =>
-        User.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.MultiFactor);
+        User.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.MultiFactor)
+        || User.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.RememberedDevice);
 
     /// <summary>
     /// Runs before every admin action (after authorization): without a second factor, the admin is sent to set it up –
