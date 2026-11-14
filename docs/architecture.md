@@ -259,13 +259,24 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
     `Admin/TwoFactor` (the one page marked `[AllowWithoutSecondFactor]`). Customers are never asked.
   - Set-up: the key is made on the first visit; the QR code is a PNG drawn on the server (`QRCoder`) in a `data:` image,
     so the strict CSP stays; the first valid code turns it on, signs the session in again as `mfa` and shows 10
-    recovery codes once. No "remember this device". "Reset authenticator" = a new key and set-up again.
+    recovery codes once. "Reset authenticator" = a new key and set-up again.
+  - **Remember this device** (Phase 17): the code page has "Don't ask for a code on this device for 30 days"
+    (unticked by default, not for recovery codes). Identity then adds the cookie `Identity.TwoFactorRememberMe` (30 days
+    from the code, not sliding, same flags as the sign-in cookie) and the next password sign-in from that browser skips
+    the code step. Identity signs such a session in as `pwd`; `AccountService.LoginAsync` signs it in again with
+    `amr = pwd+remembered-device`, which `AdminControllerBase` accepts like `mfa` – otherwise the admin would be sent to
+    the set-up page and signed out. One `amr` value only: `RefreshSignInAsync` keeps just the first.
+  - The remember cookie is bound to the security stamp: "Forget remembered devices" (`Admin/TwoFactor`), a password
+    change and an authenticator reset write a new stamp and so forget every device. Identity checks that stamp only for
+    a cookie older than the validation interval (5 minutes); `ShopSignInManager.IsTwoFactorClientRememberedAsync`
+    compares it on every password sign-in, so "forget" works at once.
   - Wrong codes count towards the lockout (5 / 15 minutes) – also wrong recovery codes, which Identity itself does not
     count. Recovery codes keep their dash (`ABCDE-FGHIJ`; Identity compares them exactly).
   - The security stamp check (every 5 minutes) builds the principal anew and would drop `amr`:
     `SecurityStampValidatorOptions.OnRefreshingPrincipal` carries it over (a test fails without it).
   - `/mcp` needs the configured admin to have 2FA on (`AdminLookup`), so the API key is no way around it.
-  - Security events in the audit trail (entity type `User`): turned on, reset, new recovery codes.
+  - Security events in the audit trail (entity type `User`): turned on, reset, new recovery codes, device
+    remembered, remembered devices forgotten.
   - Identity keeps the authenticator key and the recovery codes in `AspNetUserTokens` as they are; access to the
     database is already full control, so they are not encrypted on top (noted, not changed).
 - Migrations run automatically only in `Development` (`MigrateAndSeedAsync`).

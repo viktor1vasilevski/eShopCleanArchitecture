@@ -18,7 +18,8 @@ internal static partial class HttpClientExtensions
     /// authenticator app shows now. Returns the code step's response (a redirect on success).
     /// </summary>
     public static async Task<HttpResponseMessage> LoginWithCodeAsync(
-        this HttpClient client, string email, string password, string authenticatorKey, string? returnUrl = null)
+        this HttpClient client, string email, string password, string authenticatorKey, string? returnUrl = null,
+        bool rememberDevice = false)
     {
         var passwordStep = await client.SubmitFormAsync(
             returnUrl is null ? "/Account/Login" : $"/Account/Login?returnUrl={Uri.EscapeDataString(returnUrl)}", "/Account/Login",
@@ -37,6 +38,7 @@ internal static partial class HttpClientExtensions
         {
             ["Code"] = Totp.Code(authenticatorKey),
             ["RememberMe"] = "false",
+            ["RememberDevice"] = rememberDevice ? "true" : "false",
             ["ReturnUrl"] = returnUrl ?? "",
         });
     }

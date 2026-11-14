@@ -12,7 +12,8 @@ public interface IAccountService
 {
     /// <summary>
     /// Signs the user in with a password. Failed attempts count towards lockout. With two-factor sign-in on, the result
-    /// says <c>RequiresTwoFactor</c> and the user is not signed in until <see cref="SignInWithTwoFactorAsync"/>.
+    /// says <c>RequiresTwoFactor</c> and the user is not signed in until <see cref="SignInWithTwoFactorAsync"/> – unless
+    /// this browser was told to remember the second factor (Phase 17): then the password signs in.
     /// </summary>
     Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
 
@@ -40,6 +41,12 @@ public interface IAccountService
     /// counts as "password only" again, so the admin area sends the user to the set-up page.
     /// </summary>
     Task<Result> ResetAuthenticatorAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Ends "don't ask for a code on this device" for every browser (a new security stamp): the next sign-in asks for
+    /// the code everywhere. Every other session ends too; this one stays signed in.
+    /// </summary>
+    Task<Result> ForgetRememberedDevicesAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>Signs the current user out.</summary>
     Task LogoutAsync(CancellationToken cancellationToken = default);

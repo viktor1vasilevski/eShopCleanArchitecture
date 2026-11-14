@@ -117,7 +117,8 @@ public static class InfrastructureServiceCollectionExtensions
             .AddEntityFrameworkStores<AppDbContext>()
             .AddDefaultTokenProviders()
             .AddTokenProvider<PasswordResetTokenProvider>(AccountTokens.PasswordResetProviderName)
-            .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>();
+            .AddClaimsPrincipalFactory<AppClaimsPrincipalFactory>()
+            .AddSignInManager<ShopSignInManager>();
 
         // The default provider makes the confirmation tokens; the reset provider has its own options type.
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = AccountTokens.EmailConfirmationLifespan);

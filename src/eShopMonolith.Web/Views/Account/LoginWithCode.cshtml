@@ -31,6 +31,15 @@
                 <span asp-validation-for="Code" class="text-danger small"></span>
             </div>
 
+            @if (!Model.IsRecoveryCode)
+            {
+                <div class="form-check mb-3">
+                    <input asp-for="RememberDevice" class="form-check-input" />
+                    <label asp-for="RememberDevice" class="form-check-label"></label>
+                    <div class="form-text">Only on a computer that is yours. Every other device still asks for the code.</div>
+                </div>
+            }
+
             <button type="submit" class="btn btn-primary w-100">Log in</button>
         </form>
 

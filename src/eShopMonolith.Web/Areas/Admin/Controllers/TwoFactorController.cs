@@ -88,6 +88,21 @@ public sealed class TwoFactorController(
         return RedirectToAction(nameof(Index));
     }
 
+    [HttpPost]
+    public async Task<IActionResult> ForgetDevices(CancellationToken cancellationToken)
+    {
+        if (!SignedInWithSecondFactor)
+            return RedirectToAction(nameof(Index));
+
+        var forgotten = await accountService.ForgetRememberedDevicesAsync(UserId, cancellationToken);
+        if (forgotten.IsFailure)
+            SetErrorMessage(forgotten.Error.Message);
+        else
+            SetStatusMessage("Done. Every device asks for the code again at the next sign-in, and your other sessions are signed out.");
+
+        return RedirectToAction(nameof(Index));
+    }
+
     private async Task<IActionResult> SignInAgainAsync(CancellationToken cancellationToken)
     {
         await accountService.LogoutAsync(cancellationToken);

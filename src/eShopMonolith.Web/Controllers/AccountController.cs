@@ -135,7 +135,9 @@ public sealed class AccountController(
     private async Task<IActionResult> SecondStepAsync(LoginWithCodeViewModel model, bool isRecoveryCode, CancellationToken cancellationToken)
     {
         model.IsRecoveryCode = isRecoveryCode;
-        var request = new TwoFactorSignInRequest(model.Code ?? string.Empty, model.RememberMe, isRecoveryCode);
+        // A recovery code is the emergency way in: it never makes the browser a remembered one.
+        var request = new TwoFactorSignInRequest(
+            model.Code ?? string.Empty, model.RememberMe, isRecoveryCode, RememberDevice: !isRecoveryCode && model.RememberDevice);
 
         ModelState.AddValidationErrors(await twoFactorValidator.ValidateAsync(request, cancellationToken));
         if (ModelState.IsValid)

@@ -11,8 +11,23 @@
                 <span class="admin-badge admin-badge-success">On</span>
             </div>
             <p class="admin-card-text mb-0">
-                Every sign-in asks for the code from your authenticator app. It cannot be turned off for the admin.
+                A sign-in asks for the code from your authenticator app, unless you told that device not to ask.
+                It cannot be turned off for the admin.
             </p>
+        </div>
+
+        <div class="admin-card mb-4">
+            <h2 class="admin-card-title">Remembered devices</h2>
+            <p class="admin-card-text">
+                A device where you ticked "Don't ask for a code on this device" signs in with the password alone for
+                @eShopMonolith.Web.Extensions.AuthCookieExtensions.RememberDeviceDays days. Lost or sold one? Forget them
+                all – every device asks for the code again. Changing the password or resetting the authenticator does
+                the same.
+            </p>
+            <form asp-area="Admin" asp-controller="TwoFactor" asp-action="ForgetDevices" method="post"
+                  data-confirm="Forget all remembered devices? Your other sessions are signed out too.">
+                <button type="submit" class="btn btn-outline-secondary">Forget remembered devices</button>
+            </form>
         </div>
 
         <div class="admin-card mb-4">
