@@ -40,8 +40,11 @@ public sealed class CatalogPersistenceTests(EShopWebApplicationFactory factory)
         var id = await factory.CreateCategoryAsync();
         var created = (await LoadCategoryAsync(id))!.CreatedAtUtc;
 
-        var result = await factory.WithServiceAsync<ICategoryService, Result>(s =>
-            s.UpdateAsync(id, new UpdateCategoryRequest(CatalogTestData.Unique("Renamed"), null)));
+        var result = await factory.WithServiceAsync<ICategoryService, Result>(async s =>
+        {
+            var token = (await s.GetByIdAsync(id)).Value.ConcurrencyToken;
+            return await s.UpdateAsync(id, new UpdateCategoryRequest(CatalogTestData.Unique("Renamed"), null, token));
+        });
         Assert.True(result.IsSuccess);
 
         var category = await LoadCategoryAsync(id);

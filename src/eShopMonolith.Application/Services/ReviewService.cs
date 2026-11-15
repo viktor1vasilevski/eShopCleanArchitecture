@@ -18,18 +18,15 @@ internal sealed class ReviewService(
     IRepository<Customer> customers,
     IUnitOfWork unitOfWork) : IReviewService
 {
-    public async Task<MyReviewResponse?> GetMyReviewAsync(string userId, Guid productId, CancellationToken cancellationToken = default)
-    {
-        var found = await reviews.GetAsync(
-            ReviewProjections.Mine, filter: r => r.Customer.UserId == userId && r.ProductId == productId, cancellationToken: cancellationToken);
-        return found.Count == 0 ? null : found[0];
-    }
+    public Task<MyReviewResponse?> GetMyReviewAsync(string userId, Guid productId, CancellationToken cancellationToken = default) =>
+        reviews.FirstOrDefaultAsync(
+            ReviewProjections.Mine, filter: r => r.Customer.UserId == userId && r.ProductId == productId, cancellationToken);
 
     public async Task<Result<MyReviewResponse>> GetMyReviewByIdAsync(string userId, Guid reviewId, CancellationToken cancellationToken = default)
     {
-        var found = await reviews.GetAsync(
-            ReviewProjections.Mine, filter: r => r.Customer.UserId == userId && r.Id == reviewId, cancellationToken: cancellationToken);
-        return found.Count == 0 ? Result.Failure<MyReviewResponse>(ReviewErrors.NotFound) : Result.Success(found[0]);
+        var review = await reviews.FirstOrDefaultAsync(
+            ReviewProjections.Mine, filter: r => r.Customer.UserId == userId && r.Id == reviewId, cancellationToken);
+        return review is null ? Result.Failure<MyReviewResponse>(ReviewErrors.NotFound) : Result.Success(review);
     }
 
     public Task<PagedResult<MyReviewResponse>> GetMyReviewsAsync(

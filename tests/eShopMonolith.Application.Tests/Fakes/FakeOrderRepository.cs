@@ -10,6 +10,9 @@ internal sealed class FakeOrderRepository : FakeRepository<Order>, IOrderReposit
     public Task<Order?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Items.FirstOrDefault(o => o.Id == id));
 
+    public Task<Order?> GetWithLinesForCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.FirstOrDefault(o => o.Id == id && o.Customer?.UserId == userId));
+
     public Task<string> NextNumberAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult($"2026-{_next++:D6}");
 }

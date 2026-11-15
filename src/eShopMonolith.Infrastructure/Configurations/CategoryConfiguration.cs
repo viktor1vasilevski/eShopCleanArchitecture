@@ -7,6 +7,9 @@ namespace eShopMonolith.Infrastructure.Configurations;
 
 internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 {
+    /// <summary>Shadow property: the domain does not need it, only persistence does.</summary>
+    public const string RowVersion = "RowVersion";
+
     public void Configure(EntityTypeBuilder<Category> builder)
     {
         builder.ToTable("Categories");
@@ -34,5 +37,9 @@ internal sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
 
         // The read-only collection is backed by the private _products list.
         builder.Navigation(c => c.Products).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // SQL Server rowversion, as on products (Phase 20): the admin in the browser and Claude through MCP editing the
+        // same category at once -> the second save fails instead of silently overwriting the first.
+        builder.Property<byte[]>(RowVersion).IsRowVersion();
     }
 }

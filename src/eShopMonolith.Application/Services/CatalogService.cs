@@ -45,7 +45,7 @@ internal sealed class CatalogService(
 
     public async Task<Result<CatalogProductDetailsResponse>> GetProductAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var found = await products.GetAsync(
+        var product = await products.FirstOrDefaultAsync(
             p => new CatalogProductDetailsResponse(
                 p.Id, p.Name.Value, p.Description, p.Price.Value, p.Stock.Value, p.CategoryId, p.Category.Name.Value,
                 p.Image != null ? p.Image.ImageId : null,
@@ -54,10 +54,9 @@ internal sealed class CatalogService(
             filter: p => p.Id == id && p.IsActive,
             cancellationToken: cancellationToken);
 
-        if (found.Count == 0)
+        if (product is null)
             return Result.Failure<CatalogProductDetailsResponse>(CatalogErrors.ProductNotFound);
 
-        var product = found[0];
         var prices = await pricing.QuoteAsync([new ProductPriceInput(product.Id, product.CategoryId, product.ListPrice)], cancellationToken);
         return Result.Success(product with { Price = prices[product.Id] });
     }

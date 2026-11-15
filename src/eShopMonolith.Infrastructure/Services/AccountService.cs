@@ -44,7 +44,12 @@ internal sealed class AccountService(
 
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user is null)
+        {
+            // The same work as for a known address – one password hash check – so the response time does not tell
+            // whether the address is registered (Phase 20). The forgot-password page answers the same for both already.
+            VerifyAgainstDummyHash(request.Password);
             return Result.Failure<LoginResponse>(AccountErrors.InvalidCredentials);
+        }
 
         var result = await signInManager.PasswordSignInAsync(
             user, request.Password, request.RememberMe, lockoutOnFailure: true);
@@ -71,6 +76,16 @@ internal sealed class AccountService(
 
         return Result.Success(new LoginResponse(user.Email!, isAdmin));
     }
+
+    /// <summary>
+    /// A hash of a random password nobody knows, made once per process with Identity's default hasher – the one the app
+    /// uses, so checking against it costs the same as checking a real user's password.
+    /// </summary>
+    private static readonly Lazy<string> DummyPasswordHash = new(() =>
+        new PasswordHasher<AppUser>().HashPassword(new AppUser(), Guid.NewGuid().ToString("N")));
+
+    private void VerifyAgainstDummyHash(string password) =>
+        userManager.PasswordHasher.VerifyHashedPassword(new AppUser(), DummyPasswordHash.Value, password);
 
     public async Task<Result> SignInWithTwoFactorAsync(TwoFactorSignInRequest request, CancellationToken cancellationToken = default)
     {

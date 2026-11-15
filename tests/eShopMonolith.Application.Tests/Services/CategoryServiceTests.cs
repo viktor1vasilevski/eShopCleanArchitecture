@@ -10,9 +10,14 @@ namespace eShopMonolith.Application.Tests.Services;
 
 public sealed class CategoryServiceTests
 {
-    private readonly FakeRepository<Category> _categories = new();
-    private readonly FakeRepository<Product> _products = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeCategoryRepository _categories;
+    private readonly FakeRepository<Product> _products = new();
+
+    public CategoryServiceTests() => _categories = new FakeCategoryRepository(_unitOfWork);
+
+    private static UpdateCategoryRequest Update(string name, string? description = null, string token = FakeCategoryRepository.ValidToken) =>
+        new(name, description, token);
 
     private CategoryService CreateService() => new(_categories, _products, _unitOfWork);
 
@@ -63,7 +68,7 @@ public sealed class CategoryServiceTests
         var category = Category.Create("Lamps", null);
         _categories.Items.Add(category);
 
-        var result = await CreateService().UpdateAsync(category.Id, new UpdateCategoryRequest("Lamps", "New text"));
+        var result = await CreateService().UpdateAsync(category.Id, Update("Lamps", "New text"));
 
         Assert.True(result.IsSuccess);
         Assert.Equal("New text", category.Description);
@@ -72,9 +77,36 @@ public sealed class CategoryServiceTests
     [Fact]
     public async Task Update_of_a_missing_category_is_not_found()
     {
-        var result = await CreateService().UpdateAsync(Guid.NewGuid(), new UpdateCategoryRequest("Lamps", null));
+        var result = await CreateService().UpdateAsync(Guid.NewGuid(), Update("Lamps"));
 
         Assert.Equal(CatalogErrors.CategoryNotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task An_update_made_on_an_older_version_is_a_conflict()
+    {
+        // Somebody else saved the category after this form was opened: the database refuses the stale version.
+        var category = Category.Create("Lamps", null);
+        _categories.Items.Add(category);
+        const string staleToken = "AAAAAAAAB9A=";
+        _categories.StaleTokens.Add(staleToken);
+
+        var result = await CreateService().UpdateAsync(category.Id, Update("Lamps", "Mine", staleToken));
+
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+    }
+
+    [Fact]
+    public async Task An_unreadable_token_is_a_conflict_and_nothing_is_saved()
+    {
+        var category = Category.Create("Lamps", null);
+        _categories.Items.Add(category);
+
+        var result = await CreateService().UpdateAsync(category.Id, Update("Lamps", "Mine", token: "not base64!"));
+
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+        Assert.Null(category.Description);
     }
 
     [Fact]

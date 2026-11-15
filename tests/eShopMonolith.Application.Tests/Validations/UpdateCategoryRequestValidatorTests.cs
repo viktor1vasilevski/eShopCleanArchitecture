@@ -8,13 +8,17 @@ namespace eShopMonolith.Application.Tests.Validations;
 
 public sealed class UpdateCategoryRequestValidatorTests
 {
-    private static readonly UpdateCategoryRequest Valid = new("Beard Oils", "Nourishing oils.");
+    private static readonly UpdateCategoryRequest Valid = new("Beard Oils", "Nourishing oils.", "AAAAAAAAB9E=");
 
     private readonly UpdateCategoryRequestValidator _validator = new();
 
     [Fact]
     public void Valid_request_passes() =>
         _validator.TestValidate(Valid).ShouldNotHaveAnyValidationErrors();
+
+    [Fact]
+    public void The_concurrency_token_is_required() =>
+        _validator.TestValidate(Valid with { ConcurrencyToken = "" }).ShouldHaveValidationErrorFor(x => x.ConcurrencyToken);
 
     [Fact]
     public void Description_is_optional() =>

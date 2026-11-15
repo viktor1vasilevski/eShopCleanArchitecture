@@ -21,7 +21,7 @@ internal sealed class BasketService(
 {
     public async Task<BasketResponse> GetAsync(string userId, CancellationToken cancellationToken = default)
     {
-        var found = await baskets.GetAsync(
+        var rows = await baskets.FirstOrDefaultAsync(
             b => b.Items
                 .OrderBy(i => i.Id)
                 .Select(i => new BasketRow(
@@ -38,11 +38,10 @@ internal sealed class BasketService(
             filter: b => b.Customer.UserId == userId,
             cancellationToken: cancellationToken);
 
-        if (found.Count == 0)
+        if (rows is null)
             return BasketResponse.Empty;
 
         // The current discounts, one query for the whole basket.
-        var rows = found[0];
         var prices = await pricing.QuoteAsync(
             rows.Select(r => new ProductPriceInput(r.ProductId, r.CategoryId, r.ListPrice)).ToList(), cancellationToken);
 
@@ -60,14 +59,12 @@ internal sealed class BasketService(
     private sealed record BasketRow(
         Guid ProductId, Guid CategoryId, string Name, Guid? ImageId, decimal ListPrice, int Quantity, int Stock, bool IsAvailable);
 
-    public async Task<int> GetItemCountAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        var counts = await baskets.GetAsync(
+    /// <summary>The number of units in the basket; 0 when the customer has no basket (the default of <c>int</c>).</summary>
+    public Task<int> GetItemCountAsync(string userId, CancellationToken cancellationToken = default) =>
+        baskets.FirstOrDefaultAsync(
             b => b.Items.Sum(i => i.Quantity.Value),
             filter: b => b.Customer.UserId == userId,
             cancellationToken: cancellationToken);
-        return counts.Count == 0 ? 0 : counts[0];
-    }
 
     public async Task<Result> AddAsync(string userId, Guid productId, int quantity, CancellationToken cancellationToken = default)
     {

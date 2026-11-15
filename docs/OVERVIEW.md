@@ -78,6 +78,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     ([`18-database-idle-cost.md`](prompts/18-database-idle-cost.md)).
 19. A key for the readiness probe (new per deployment, never stored; without it 404 and no database call) and Bicep
     build + lint in the Build stage ([`19-readiness-key-bicep-check.md`](prompts/19-readiness-key-bicep-check.md)).
+20. Consistency gaps closed – category concurrency token (+ MCP `GetCategory`), login timing, owner check in the cancel
+    query, `FirstOrDefaultAsync` for single reads, a smoke test of `/` and `/mcp`
+    ([`20-consistency-gaps.md`](prompts/20-consistency-gaps.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

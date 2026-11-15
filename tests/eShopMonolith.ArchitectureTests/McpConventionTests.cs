@@ -32,7 +32,7 @@ public sealed class McpConventionTests
         // take on purpose (plan, descriptions, docs), not something that slips in with a commit.
         string[] expected =
         [
-            "ApproveReview", "CancelOrder", "CreateCategory", "CreateDiscount", "CreateProduct", "GetOrder", "GetProduct",
+            "ApproveReview", "CancelOrder", "CreateCategory", "CreateDiscount", "CreateProduct", "GetCategory", "GetOrder", "GetProduct",
             "ListCategories", "ListCustomers", "ListOrders", "ListPendingReviews", "ListProducts", "MarkOrderShipped",
             "RejectReview", "UpdateCategory", "UpdateProduct",
         ];

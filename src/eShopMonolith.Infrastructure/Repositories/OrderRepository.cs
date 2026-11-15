@@ -11,11 +11,16 @@ namespace eShopMonolith.Infrastructure.Repositories;
 internal sealed class OrderRepository(AppDbContext db, TimeProvider timeProvider) : Repository<Order>(db), IOrderRepository
 {
     public Task<Order?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default) =>
+        WithLines().FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+
+    public Task<Order?> GetWithLinesForCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default) =>
+        WithLines().FirstOrDefaultAsync(o => o.Id == id && o.Customer != null && o.Customer.UserId == userId, cancellationToken);
+
+    private IQueryable<Order> WithLines() =>
         Set
             .Include(o => o.Customer)
             .Include(o => o.Lines)
-            .ThenInclude(l => l.Product)
-            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+            .ThenInclude(l => l.Product);
 
     public async Task<string> NextNumberAsync(CancellationToken cancellationToken = default)
     {

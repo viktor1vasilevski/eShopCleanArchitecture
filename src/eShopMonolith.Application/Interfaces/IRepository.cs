@@ -28,6 +28,16 @@ public interface IRepository<T> where T : Entity
     /// </summary>
     Task<T?> FindAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Projects the <b>one</b> row matching <paramref name="filter"/> (the first by <see cref="Entity.Id"/> if several
+    /// match), or <c>default</c> if none – <c>null</c> for a reference type. Not tracked; the SQL reads one row
+    /// (<c>TOP 1</c>). For "the item with this id" and "the customer's basket".
+    /// </summary>
+    Task<TResult?> FirstOrDefaultAsync<TResult>(
+        Expression<Func<T, TResult>> selector,
+        Expression<Func<T, bool>> filter,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Projects the matching rows (all rows when <paramref name="filter"/> is <c>null</c>). Not tracked.</summary>
     /// <param name="orderBy">Sort order; the default is by <see cref="Entity.Id"/>, i.e. creation order.</param>
     Task<IReadOnlyList<TResult>> GetAsync<TResult>(

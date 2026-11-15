@@ -50,14 +50,18 @@ IUnitOfWork             ◄────────── AppDbContext
 - **Writes**: `GetByIdAsync` or `FindAsync(predicate)` (tracked) → call the entity's intent-named methods →
   `IUnitOfWork.SaveChangesAsync`.
   New entities: `Add`; deletes: `Remove`.
-- **Reads**: `GetAsync` / `GetPagedAsync` with a `selector` that projects straight into a response.
+- **Reads**: `FirstOrDefaultAsync` (one item, `TOP 1`), `GetAsync` (a list) / `GetPagedAsync` (a page) with a
+  `selector` that projects straight into a response. A read says what it wants: one item is never "a list, then
+  `[0]`" (Phase 20).
   A projection can follow navigations (`p => p.Category.Name`) without `Include`, is not tracked and fetches only
   the columns it needs. Default order is by `Id` (creation order, see `SequentialGuid` in section 4); paging always has a stable order.
 - **Specific repository** only when an entity must be loaded **with** its children for a change
   (`Include`/`ThenInclude`, e.g. an order with its lines) or needs EF Core directly. The first one is
   `IProductRepository : IRepository<Product>` (Phase 2): it reads and sets the shadow `RowVersion` for optimistic
-  concurrency; `IReviewRepository` (Phase 4) does the same for moderation; `IBasketRepository` and `IOrderRepository`
-  (Phase 5) load the entity **with** its lines and their products. The `Include` stays in Infrastructure.
+  concurrency; `IReviewRepository` (Phase 4), `IDiscountRepository` (Phase 6) and `ICategoryRepository` (Phase 20) do
+  the same; `IBasketRepository` and `IOrderRepository` (Phase 5) load the entity **with** its lines and their products
+  – for the customer's cancel with the owner in the query (`GetWithLinesForCustomerAsync`), so someone else's order is
+  never loaded. The `Include` stays in Infrastructure.
 - Filter **before** projecting to a response: EF cannot translate a `Where` on a constructed DTO.
 - `CountAsync` for counters (dashboard) without loading rows.
 - Filters and orderings are LINQ expressions (`System.Linq`), not EF Core – Application stays free of EF Core.
@@ -77,7 +81,8 @@ IUnitOfWork             ◄────────── AppDbContext
     the customer kills a waiting one. A reset ends every other session, confirms the address, and **never lifts a
     lockout**.
   - No user enumeration: "forgot password" answers the same for an unknown address, the admin and a blocked customer;
-    nothing is queued for them. At most one account e-mail of a kind per customer every 2 minutes
+    nothing is queued for them. Login takes the same time for both: an unknown address is checked against a dummy
+    password hash, so the response time does not tell (Phase 20). At most one account e-mail of a kind per customer every 2 minutes
     (`AccountEmailMessage.MinInterval`), on top of the `auth` rate limit per IP. Known gap: registration still says
     "e-mail taken".
   - Tokens in URLs: the OpenTelemetry ASP.NET Core instrumentation records `url.query=?userId=Redacted&token=Redacted`
@@ -241,9 +246,11 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   existing row and its INSERT becomes an UPDATE that fails as a concurrency conflict), `CreatedAtUtc`, `UpdatedAtUtc`. The timestamps have private setters and are filled by
   `AuditInterceptor` using `TimeProvider` – also when only an owned value object was replaced (the owner itself
   stays "Unchanged" for EF Core in that case). All times are **UTC** (`UtcDateTimeConverter` on every `DateTime`).
-- **Optimistic concurrency**: a shadow `RowVersion` on `Product`, `Review`, `Order` and `Discount`, round-tripped as
-  base64 in a hidden form field (and in the MCP tools' `concurrencyToken`); set by `Repository.TrySetRowVersion`.
-  Categories: last write wins.
+- **Optimistic concurrency**: a shadow `RowVersion` on `Category` (Phase 20), `Product`, `Review`, `Order` and
+  `Discount`, round-tripped as base64 in a hidden form field (and in the MCP tools' `concurrencyToken`); set by
+  `Repository.TrySetRowVersion`. The rule: **every form or tool that overwrites what was read carries the token.**
+  Deletes and one-click state changes (block a customer) do not – they confirm one thing and overwrite nothing typed.
+  On a conflict the form keeps the user's input and the old token, so saving keeps failing until they reload.
 - **Value objects** (`ValueObject` base, equality by components): `CategoryName`, `ProductName`, `DiscountName`,
   `DisplayName`, `UnitPrice`, `StockQuantity`, `Quantity`, `Rating`, `DeliveryAddress`, `ProductImage`. Validation
   lives in their `Create`; a change replaces the whole value.
@@ -367,8 +374,9 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
 - **Stateless**: no MCP session in memory, so any instance answers any request and a restart loses nothing.
 - **Failures are tool errors, not exceptions**: `isError` with "Validation failed …" or `Code: message` – text the
   model can act on. The error code also travels in the result's `_meta` and into the log.
-- **Concurrency tokens** are part of the tools (`UpdateProduct`, `ApproveReview`, `RejectReview`): Claude changes
-  exactly what it read, like the hidden form field.
+- **Concurrency tokens** are part of the tools (`UpdateCategory`, `UpdateProduct`, `ApproveReview`, `RejectReview`;
+  read with `GetCategory` / `GetProduct` / `ListPendingReviews`): Claude changes exactly what it read, like the
+  hidden form field.
 - **Dates** are ISO 8601 with an offset, converted to UTC in the tool; the server instructions name `Shop:TimeZone`.
 - **Rate limit** `mcp` (per IP, `RateLimiting:McpPermitLimit`). The limiter runs after authorization (unchanged order),
   so it limits calls with a valid key; a wrong key is answered 401 before it.

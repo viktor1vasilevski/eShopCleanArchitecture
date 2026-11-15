@@ -9,11 +9,12 @@ using eShopMonolith.Domain.Entities;
 namespace eShopMonolith.Application.Services;
 
 /// <summary>
-/// Category management with the <b>generic</b> repository only: reads are projections (the product count comes
-/// through the <c>Products</c> navigation, no <c>Include</c>), writes load the entity and save with the unit of work.
+/// Category management: reads are projections (the product count comes through the <c>Products</c> navigation, no
+/// <c>Include</c>), writes load the entity and save with the unit of work. Like products, an edit carries the row version
+/// it was made on (<see cref="ICategoryRepository"/>, Phase 20).
 /// </summary>
 internal sealed class CategoryService(
-    IRepository<Category> categories,
+    ICategoryRepository categories,
     IRepository<Product> products,
     IUnitOfWork unitOfWork) : ICategoryService
 {
@@ -36,14 +37,10 @@ internal sealed class CategoryService(
 
     public async Task<Result<CategoryResponse>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var found = await categories.GetAsync(
-            c => new CategoryResponse(c.Id, c.Name.Value, c.Description, c.Products.Count, c.CreatedAtUtc, c.UpdatedAtUtc),
-            filter: c => c.Id == id,
-            cancellationToken: cancellationToken);
-
-        return found.Count == 0
+        var category = await categories.GetForEditAsync(id, cancellationToken);
+        return category is null
             ? Result.Failure<CategoryResponse>(CatalogErrors.CategoryNotFound)
-            : Result.Success(found[0]);
+            : Result.Success(category);
     }
 
     public async Task<Result<Guid>> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default)
@@ -68,6 +65,10 @@ internal sealed class CategoryService(
         var category = await categories.GetByIdAsync(id, cancellationToken);
         if (category is null)
             return Result.Failure(CatalogErrors.CategoryNotFound);
+
+        // A token that cannot be read cannot match the stored version either.
+        if (!categories.TrySetConcurrencyToken(category, request.ConcurrencyToken))
+            return Result.Failure(CommonErrors.ConcurrencyConflict);
 
         var changed = DomainResult.Try(() =>
         {

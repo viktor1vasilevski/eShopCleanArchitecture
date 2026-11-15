@@ -40,6 +40,35 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Saving_a_category_someone_else_changed_shows_the_conflict_and_keeps_their_change()
+    {
+        // Phase 20: the admin opens the edit form; meanwhile Claude (MCP) – here the service – renames the category.
+        var categoryId = await factory.CreateCategoryAsync();
+        using var client = await factory.CreateAdminClientAsync();
+        var editPath = $"/Admin/Categories/Edit/{categoryId}";
+        var openedToken = WebUtility.HtmlDecode(
+            System.Text.RegularExpressions.Regex.Match(await client.GetStringAsync(editPath), "name=\"ConcurrencyToken\" value=\"([^\"]*)\"").Groups[1].Value);
+        Assert.NotEmpty(openedToken);
+
+        var otherName = CatalogTestData.Unique("Renamed by Claude");
+        var other = await factory.WithServiceAsync<ICategoryService, Result>(s =>
+            s.UpdateAsync(categoryId, new Application.Requests.Category.UpdateCategoryRequest(otherName, null, openedToken)));
+        Assert.True(other.IsSuccess);
+
+        var save = await client.SubmitFormAsync(editPath, new Dictionary<string, string>
+        {
+            ["Name"] = CatalogTestData.Unique("Renamed in the browser"),
+            ["Description"] = "",
+            ["ConcurrencyToken"] = openedToken,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, save.StatusCode); // the form again, not a redirect
+        Assert.Contains("changed by someone else", await save.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        var saved = await factory.WithServiceAsync<ICategoryService, CategoryResponse>(async s => (await s.GetByIdAsync(categoryId)).Value);
+        Assert.Equal(otherName, saved.Name);
+    }
+
+    [Fact]
     public async Task Admin_creates_a_category_and_a_product_through_the_forms()
     {
         using var client = await factory.CreateAdminClientAsync();
