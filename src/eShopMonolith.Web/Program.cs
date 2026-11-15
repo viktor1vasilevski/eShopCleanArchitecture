@@ -42,7 +42,7 @@ builder.Services.AddShopRateLimiting(builder.Configuration);
 // The admin use cases as tools for an AI assistant (MCP, /mcp) – only when Mcp:ApiKey is configured.
 builder.Services.AddShopMcp(builder.Configuration);
 
-builder.Services.AddShopHealthChecks();
+builder.Services.AddShopHealthChecks(builder.Configuration);
 
 // No "Server: Kestrel" header: it tells an attacker nothing useful to us, but saves them a lookup.
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);

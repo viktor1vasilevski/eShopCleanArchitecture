@@ -150,7 +150,7 @@ The pipeline runs the same what-if before every deployment (step *Preview infras
 The app seeds the roles and – only when `Seed:Admin:Email` and `Seed:Admin:Password` exist – the admin once per app
 start, in the background work's first sweep: right after the first request that uses the database (not at start-up,
 Phase 18). Set the secrets in Key Vault (you have *Key Vault Secrets Officer*), restart the app, then open any page
-that reads the database (or `/health/ready`); a few seconds later the admin can sign in. If the portal says the secret is
+that reads the database (e.g. the shop's home page); a few seconds later the admin can sign in. If the portal says the secret is
 "in a deleted but recoverable state", open *Manage deleted secrets* → *Recover*, then add a *New Version*.
 ```powershell
 $kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
@@ -207,6 +207,16 @@ without a key → 401 (before the secrets: 404).
 ## Check it
 - `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage (the
   pipeline's smoke test asks this one, so a deployment that cannot reach its data fails).
+- `/health/ready` answers only with the key of the current deployment (Phase 19); without it: 404, and the database is
+  not touched. The key is new for every deployment and stored nowhere but in the app's settings. To ask by hand:
+  ```powershell
+  $app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
+  $key = az webapp config appsettings list -g rg-eshopmonolith -n $app --query "[?name=='Health__ReadyKey'].value | [0]" -o tsv
+  Invoke-WebRequest "https://$app.azurewebsites.net/health/ready" -Headers @{ 'X-Health-Key' = $key }
+  ```
+- A what-if or deployment **by hand** needs a key in the environment (the parameter file reads it; without it the file
+  does not compile):
+  `$env:HEALTH_READY_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
 - App Service *Health check* (`healthCheckPath: /health`) is set only on paid plans (B1+). On F1 it cannot replace an
   instance, and its ping every minute would keep the free app and the serverless database awake.
 - Log in as admin, upload a product image, place an order → an e-mail from `DoNotReply@<guid>.azurecomm.net`

@@ -13,3 +13,8 @@ param sqlAdminGroupObjectId = '4b2ae1f9-5260-40f5-ae69-11b4eba4fb4f'
 
 // The developer's Entra user (sets the Key Vault secret values by hand).
 param developerUserObjectId = '20d65f70-96c3-4162-a38c-497034beeddd'
+
+// Made by the pipeline for every deployment (random, never stored) and passed in through this environment variable.
+// No default: without the variable the file does not compile, so nothing can ever be deployed with an open probe.
+// By hand (what-if): $env:HEALTH_READY_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+param healthReadyKey = readEnvironmentVariable('HEALTH_READY_KEY')
