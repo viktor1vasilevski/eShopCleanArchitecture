@@ -26,6 +26,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IReviewModerationService, ReviewModerationService>();
         services.AddScoped<IReviewQueryService, ReviewQueryService>();
         services.AddScoped<ICustomerService, CustomerService>();
+        services.AddScoped<IAccountService, AccountService>();
 
         services.AddScoped<IBasketService, BasketService>();
         services.AddScoped<ICheckoutService, CheckoutService>();

@@ -15,6 +15,7 @@ namespace eShopMonolith.Web.Controllers;
 [Authorize(Roles = Roles.Customer)]
 public sealed class ProfileController(
     IAccountService accountService,
+    ICredentialService credentials,
     ICustomerService customerService,
     IReviewService reviewService,
     IValidator<ChangeDisplayNameRequest> displayNameValidator,
@@ -43,7 +44,7 @@ public sealed class ProfileController(
             if (result.IsSuccess)
             {
                 // The name is a claim in the cookie; re-issue it so the header shows the new name.
-                await accountService.RefreshSignInAsync(UserId, cancellationToken);
+                await credentials.RefreshSignInAsync(UserId, cancellationToken);
                 TempData.SetStatusMessage("Your display name was saved.");
                 return RedirectToAction(nameof(Index));
             }
@@ -69,7 +70,7 @@ public sealed class ProfileController(
         if (!ModelState.IsValid)
             return View(new ChangePasswordViewModel());
 
-        var result = await accountService.ChangePasswordAsync(UserId, request, cancellationToken);
+        var result = await credentials.ChangePasswordAsync(UserId, request, cancellationToken);
         if (result.IsFailure)
         {
             ModelState.AddResultError(result.Error);

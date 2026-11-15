@@ -81,6 +81,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 20. Consistency gaps closed – category concurrency token (+ MCP `GetCategory`), login timing, owner check in the cancel
     query, `FirstOrDefaultAsync` for single reads, a smoke test of `/` and `/mcp`
     ([`20-consistency-gaps.md`](prompts/20-consistency-gaps.md)).
+21. Account rules in Application – the former 519-line `AccountService` split into `IAccountService` (Application, the
+    rules), `ICredentialService` and `ITwoFactorService` (Infrastructure, pure Identity); Identity behind the port
+    `IIdentityAccounts`; `IUnitOfWork.ExecuteInTransactionAsync`
+    ([`21-account-rules-to-application.md`](prompts/21-account-rules-to-application.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

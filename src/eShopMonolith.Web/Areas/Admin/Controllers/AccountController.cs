@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 public sealed class AccountController(
-    IAccountService accountService,
+    ICredentialService credentials,
     IValidator<ChangePasswordRequest> changePasswordValidator) : AdminControllerBase
 {
     [HttpGet]
@@ -31,7 +31,7 @@ public sealed class AccountController(
         if (User.GetUserId() is not { } userId)
             return Challenge();
 
-        var result = await accountService.ChangePasswordAsync(userId, request, cancellationToken);
+        var result = await credentials.ChangePasswordAsync(userId, request, cancellationToken);
         if (result.IsFailure)
         {
             ModelState.AddResultError(result.Error);

@@ -14,13 +14,14 @@ namespace eShopMonolith.Web.Areas.Admin.Controllers;
 /// </summary>
 [AllowWithoutSecondFactor]
 public sealed class TwoFactorController(
-    IAccountService accountService,
+    ITwoFactorService twoFactor,
+    ICredentialService credentials,
     IValidator<EnableTwoFactorRequest> enableValidator) : AdminControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var setup = await accountService.GetTwoFactorSetupAsync(UserId, cancellationToken);
+        var setup = await twoFactor.GetSetupAsync(UserId, cancellationToken);
         if (setup.IsFailure)
             return Challenge();
 
@@ -45,7 +46,7 @@ public sealed class TwoFactorController(
 
         if (ModelState.IsValid)
         {
-            var enabled = await accountService.EnableTwoFactorAsync(UserId, request, cancellationToken);
+            var enabled = await twoFactor.EnableAsync(UserId, request, cancellationToken);
             if (enabled.IsSuccess)
                 return View("RecoveryCodes", new TwoFactorRecoveryCodesViewModel { Codes = enabled.Value, IsFirstSetup = true });
 
@@ -53,7 +54,7 @@ public sealed class TwoFactorController(
         }
 
         // The same key again (it is made only once): the QR code the admin already scanned stays valid.
-        var setup = await accountService.GetTwoFactorSetupAsync(UserId, cancellationToken);
+        var setup = await twoFactor.GetSetupAsync(UserId, cancellationToken);
         return setup.IsFailure ? Challenge() : View("Setup", SetupModel(setup.Value));
     }
 
@@ -63,7 +64,7 @@ public sealed class TwoFactorController(
         if (!SignedInWithSecondFactor)
             return RedirectToAction(nameof(Index));
 
-        var renewed = await accountService.RenewRecoveryCodesAsync(UserId, cancellationToken);
+        var renewed = await twoFactor.RenewRecoveryCodesAsync(UserId, cancellationToken);
         if (renewed.IsFailure)
         {
             SetErrorMessage(renewed.Error.Message);
@@ -79,7 +80,7 @@ public sealed class TwoFactorController(
         if (!SignedInWithSecondFactor)
             return RedirectToAction(nameof(Index));
 
-        var reset = await accountService.ResetAuthenticatorAsync(UserId, cancellationToken);
+        var reset = await twoFactor.ResetAuthenticatorAsync(UserId, cancellationToken);
         if (reset.IsFailure)
             SetErrorMessage(reset.Error.Message);
         else
@@ -94,7 +95,7 @@ public sealed class TwoFactorController(
         if (!SignedInWithSecondFactor)
             return RedirectToAction(nameof(Index));
 
-        var forgotten = await accountService.ForgetRememberedDevicesAsync(UserId, cancellationToken);
+        var forgotten = await twoFactor.ForgetRememberedDevicesAsync(UserId, cancellationToken);
         if (forgotten.IsFailure)
             SetErrorMessage(forgotten.Error.Message);
         else
@@ -105,7 +106,7 @@ public sealed class TwoFactorController(
 
     private async Task<IActionResult> SignInAgainAsync(CancellationToken cancellationToken)
     {
-        await accountService.LogoutAsync(cancellationToken);
+        await credentials.LogoutAsync(cancellationToken);
         TempData.SetStatusMessage("Two-factor sign-in is on for your account. Log in again with your password and the code from your phone.");
         return RedirectToAction("Login", "Account", new { area = "" });
     }

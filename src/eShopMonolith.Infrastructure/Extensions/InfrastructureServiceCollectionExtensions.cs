@@ -195,7 +195,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<AdminSeedOptions>().Bind(configuration.GetSection(AdminSeedOptions.SectionName));
         services.AddScoped<IdentitySeeder>();
 
-        services.AddScoped<IAccountService, AccountService>();
+        // Identity behind ports (Phase 21): the account rules live in Application (IAccountService) and reach Identity
+        // through IIdentityAccounts; signing in and the second factor are pure Identity and stay here.
+        services.AddScoped<IIdentityAccounts, IdentityAccounts>();
+        services.AddScoped<ISecurityEvents, SecurityEvents>();
+        services.AddScoped<ICredentialService, CredentialService>();
+        services.AddScoped<ITwoFactorService, TwoFactorService>();
         services.AddScoped<ICustomerDirectory, CustomerDirectory>();
         services.AddScoped<IAdminLookup, AdminLookup>();
         services.AddScoped<IAccountEmailContent, AccountEmailContent>();
