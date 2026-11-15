@@ -14,6 +14,7 @@ namespace eShopMonolith.Web.Controllers;
 
 public sealed class AccountController(
     IAccountService accountService,
+    ICredentialService credentials,
     IValidator<LoginRequest> loginValidator,
     IValidator<RegisterRequest> registerValidator,
     IValidator<ForgotPasswordRequest> forgotPasswordValidator,
@@ -56,7 +57,7 @@ public sealed class AccountController(
         if (!ModelState.IsValid)
             return View(ClearPassword(model));
 
-        var result = await accountService.LoginAsync(request, cancellationToken);
+        var result = await credentials.LoginAsync(request, cancellationToken);
         if (result.IsFailure)
         {
             ModelState.AddResultError(result.Error);
@@ -142,7 +143,7 @@ public sealed class AccountController(
         ModelState.AddValidationErrors(await twoFactorValidator.ValidateAsync(request, cancellationToken));
         if (ModelState.IsValid)
         {
-            var result = await accountService.SignInWithTwoFactorAsync(request, cancellationToken);
+            var result = await credentials.SignInWithTwoFactorAsync(request, cancellationToken);
             if (result.IsSuccess)
                 return this.RedirectToLocal(model.ReturnUrl, () => RedirectToAction("Index", "Dashboard", new { area = "Admin" }));
 
@@ -163,7 +164,7 @@ public sealed class AccountController(
     [HttpPost]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
-        await accountService.LogoutAsync(cancellationToken);
+        await credentials.LogoutAsync(cancellationToken);
         return RedirectToAction("Index", "Home");
     }
 

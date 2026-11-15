@@ -14,6 +14,12 @@ public interface IOrderRepository : IRepository<Order>
     /// </summary>
     Task<Order?> GetWithLinesForCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Every order of the customer with this Identity user id, tracked (to anonymise them when the account is deleted).
+    /// Run inside a serializable transaction, the read locks the key range of the customer's orders.
+    /// </summary>
+    Task<IReadOnlyList<Order>> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default);
+
     /// <summary>The next readable order number, e.g. "2026-001042" (from a SQL sequence).</summary>
     Task<string> NextNumberAsync(CancellationToken cancellationToken = default);
 }

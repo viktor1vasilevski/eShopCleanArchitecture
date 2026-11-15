@@ -69,9 +69,22 @@ IUnitOfWork             ◄────────── AppDbContext
 ### Customers and Identity
 - `AppUser` (Identity, Infrastructure) holds only sign-in data. The domain entity **`Customer`** (`UserId` → unique FK
   to `AspNetUsers`, cascade; `DisplayName`) is what reviews (and later orders) point to. The admin is not a customer.
-- Registration creates `AppUser` + role + `Customer` + the confirmation e-mail (outbox) in **one transaction**
-  (`AccountService.RegisterAsync`, explicit transaction inside the EF execution strategy, because `UserManager` saves on
-  every call).
+- **Account rules in Application, Identity behind ports** (Phase 21). Three services, one job each:
+  - `IAccountService` (**Application**, `Services/AccountService`) – the shop's rules: registration, profile, deleting
+    the account (open orders refuse it, finished ones are anonymised), the confirmation and reset e-mails (at most one
+    of a kind every 2 minutes, none for a blocked customer or the admin), a reset link confirms the address.
+  - `ICredentialService` (Infrastructure) – log in, the 2FA step, log out, refresh the sign-in, change the password.
+  - `ITwoFactorService` (Infrastructure) – the admin's authenticator, recovery codes, remembered devices.
+
+  The rules reach Identity only through **`IIdentityAccounts`** (find, create a *customer* user – the port has no
+  parameter for a role –, check the password, delete, confirm, reset, sign in/out) and record security events
+  through **`ISecurityEvents`**. No Identity or EF Core type reaches Application, and the rules have fast unit tests
+  (`AccountServiceTests`).
+- **One transaction although Identity saves on its own**: `IUnitOfWork.ExecuteInTransactionAsync(work, isolation)`.
+  Application says *that* it is one transaction (registration: user + role + `Customer` + confirmation e-mail;
+  deletion: `Serializable`; reset: password + confirmed address + event); `AppDbContext` knows *how* – the work runs
+  inside the retrying execution strategy and a transaction, is committed only on a successful `Result`, and on a
+  failure the change tracker is cleared (`UnitOfWorkTransactionTests`).
 - **E-mail confirmation and password reset** (Phase 14): a confirmed address (`AspNetUsers.EmailConfirmed`) is needed
   for **checkout only** (`CheckoutService`, `ICustomerDirectory.IsEmailConfirmedAsync`) – an order sends e-mails to the
   address and takes stock. Sign-in, basket and reviews stay open. Links: `/Account/ConfirmEmail` (the page has a button;
@@ -275,8 +288,8 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
 
 ## 6. Infrastructure
 - One `IEntityTypeConfiguration<T>` per entity in `Configurations/` (picked up by `ApplyConfigurationsFromAssembly`).
-- Identity: `AppUser : IdentityUser` (display name, registration date) in the same context. `AccountService` wraps
-  `SignInManager`/`UserManager`. Password: min. 8 characters; lockout after 5 failed attempts for 15 minutes.
+- Identity: `AppUser : IdentityUser` (display name, registration date) in the same context. `CredentialService`,
+  `TwoFactorService` and the port `IdentityAccounts` wrap `SignInManager`/`UserManager` (Phase 21). Password: min. 8 characters; lockout after 5 failed attempts for 15 minutes.
 - `IdentitySeeder`: roles `Admin`, `Customer`; the admin only from `Seed:Admin:Email` / `Seed:Admin:Password`, only if
   no admin exists; missing settings → warning, never a default password. The e-mail is not logged.
 - **Two-factor sign-in for the admin** (Phase 16): TOTP (RFC 6238) through Identity's authenticator provider – any
@@ -290,7 +303,7 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   - **Remember this device** (Phase 17): the code page has "Don't ask for a code on this device for 30 days"
     (unticked by default, not for recovery codes). Identity then adds the cookie `Identity.TwoFactorRememberMe` (30 days
     from the code, not sliding, same flags as the sign-in cookie) and the next password sign-in from that browser skips
-    the code step. Identity signs such a session in as `pwd`; `AccountService.LoginAsync` signs it in again with
+    the code step. Identity signs such a session in as `pwd`; `CredentialService.LoginAsync` signs it in again with
     `amr = pwd+remembered-device`, which `AdminControllerBase` accepts like `mfa` – otherwise the admin would be sent to
     the set-up page and signed out. One `amr` value only: `RefreshSignInAsync` keeps just the first.
   - The remember cookie is bound to the security stamp: "Forget remembered devices" (`Admin/TwoFactor`), a password

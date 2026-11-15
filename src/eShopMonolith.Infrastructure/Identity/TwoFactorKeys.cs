@@ -13,6 +13,9 @@ internal static class TwoFactorKeys
     /// <summary>The entity type of 2FA security events in the audit trail: the Identity user (an admin has no Customer).</summary>
     public const string AuditEntityType = "User";
 
+    /// <summary>The entity id of a 2FA security event: the Identity user's id (a GUID string).</summary>
+    public static Guid AuditEntityId(AppUser user) => Guid.TryParse(user.Id, out var id) ? id : Guid.Empty;
+
     /// <summary>"abcd efgh ijkl …" – lower case in groups of four, easier to type than one long block.</summary>
     public static string FormatForTyping(string key)
     {

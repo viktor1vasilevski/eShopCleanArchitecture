@@ -1,3 +1,4 @@
+using System.Data;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Responses.Shared;
@@ -32,8 +33,6 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
 
     /// <summary>For Infrastructure-only queries that join with Identity (claims, profile). Application uses repositories.</summary>
     internal DbSet<Customer> Customers => Set<Customer>();
-
-    internal DbSet<Order> Orders => Set<Order>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -87,5 +86,32 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
         {
             return Result.Failure(CommonErrors.InUse);
         }
+    }
+
+    /// <summary>
+    /// One transaction around a use case that saves more than once – Identity's <c>UserManager</c> saves this context on
+    /// every call (Phase 21). With retry-on-failure enabled, a transaction of our own must run inside the execution
+    /// strategy: after a transient error the strategy runs <paramref name="work"/> again from the start. Committed only
+    /// on success; otherwise the transaction is rolled back (disposed without commit) and whatever the failed attempt
+    /// left in the change tracker is forgotten, so a later save of this request cannot write it.
+    /// </summary>
+    async Task<Result> IUnitOfWork.ExecuteInTransactionAsync(
+        Func<CancellationToken, Task<Result>> work, IsolationLevel isolationLevel, CancellationToken cancellationToken)
+    {
+        var strategy = Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await Database.BeginTransactionAsync(isolationLevel, cancellationToken);
+            var outcome = await work(cancellationToken);
+            if (outcome.IsSuccess)
+                await transaction.CommitAsync(cancellationToken);
+
+            return outcome;
+        });
+
+        if (result.IsFailure)
+            ChangeTracker.Clear();
+
+        return result;
     }
 }
