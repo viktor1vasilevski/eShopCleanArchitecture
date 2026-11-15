@@ -279,17 +279,37 @@ stages:
                 # version reaches its database and blob storage with its managed identity. 20 x 15 s because a paused
                 # serverless database needs up to a minute to resume (and an F1 app a cold start). Without the key of
                 # this deployment the probe answers 404 (Phase 19). A secret variable reaches a script only through env.
+                #
+                # Then two pages that need no secret (Phase 20), once the app is ready:
+                #   GET /          -> 200: the layout, a view and the catalog queries render.
+                #   POST /mcp      -> 401 (MCP on, no key) or 404 (MCP off): the MCP part started. A 500 means it broke.
                 - script: |
                     set -u
-                    url="https://$(webAppHostName)/health/ready"
+                    base="https://$(webAppHostName)"
+                    ready=""
                     for i in $(seq 1 20); do
-                      code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -H "X-Health-Key: ${HEALTH_READY_KEY}" "$url" || true)
-                      echo "Attempt $i: $url -> $code"
-                      [ "$code" = "200" ] && exit 0
+                      code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -H "X-Health-Key: ${HEALTH_READY_KEY}" "$base/health/ready" || true)
+                      echo "Attempt $i: /health/ready -> $code"
+                      if [ "$code" = "200" ]; then ready=yes; break; fi
                       sleep 15
                     done
-                    echo "##vso[task.logissue type=error]Smoke test failed: $url did not return 200."
-                    exit 1
-                  displayName: Smoke test /health/ready
+                    if [ -z "$ready" ]; then
+                      echo "##vso[task.logissue type=error]Smoke test failed: /health/ready did not return 200."
+                      exit 1
+                    fi
+
+                    home=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$base/" || true)
+                    echo "GET / -> $home"
+                    mcp=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -X POST -H "Content-Type: application/json" -d '{}' "$base/mcp" || true)
+                    echo "POST /mcp without a key -> $mcp"
+
+                    failed=""
+                    [ "$home" = "200" ] || { echo "##vso[task.logissue type=error]Smoke test failed: GET / returned $home, expected 200."; failed=yes; }
+                    case "$mcp" in
+                      401|404) ;;
+                      *) echo "##vso[task.logissue type=error]Smoke test failed: POST /mcp returned $mcp, expected 401 or 404."; failed=yes ;;
+                    esac
+                    [ -z "$failed" ]
+                  displayName: Smoke test (/health/ready, /, /mcp)
                   env:
                     HEALTH_READY_KEY: $(healthReadyKey)

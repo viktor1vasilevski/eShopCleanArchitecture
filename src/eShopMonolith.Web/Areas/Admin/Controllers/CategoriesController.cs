@@ -63,7 +63,7 @@ public sealed class CategoriesController(
     [HttpPost]
     public async Task<IActionResult> Edit(Guid id, CategoryFormViewModel model, CancellationToken cancellationToken)
     {
-        var request = new UpdateCategoryRequest(model.Name ?? string.Empty, model.Description);
+        var request = new UpdateCategoryRequest(model.Name ?? string.Empty, model.Description, model.ConcurrencyToken ?? string.Empty);
         ModelState.AddValidationErrors(await updateValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return await EditViewAsync(id, model, cancellationToken);
@@ -74,6 +74,8 @@ public sealed class CategoriesController(
             if (result.Error == CatalogErrors.CategoryNotFound)
                 return NotFound();
 
+            // As for products: on a conflict the user's input is kept, but the old token too – saving again keeps
+            // failing until they reload and see the other person's change.
             ModelState.AddResultError(result.Error, FieldsByErrorCode);
             return await EditViewAsync(id, model, cancellationToken);
         }
@@ -127,6 +129,7 @@ public sealed class CategoriesController(
     {
         Name = category.Name,
         Description = category.Description,
-        Audit = new AuditInfoViewModel(category.Id, category.CreatedAtUtc, category.UpdatedAtUtc),
+        ConcurrencyToken = category.ConcurrencyToken,
+        Audit =new AuditInfoViewModel(category.Id, category.CreatedAtUtc, category.UpdatedAtUtc),
     };
 }

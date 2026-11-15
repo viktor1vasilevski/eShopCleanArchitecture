@@ -8,6 +8,12 @@ public interface IOrderRepository : IRepository<Order>
     /// <summary>The order with its customer, lines and the lines' products (tracked), or <c>null</c>.</summary>
     Task<Order?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Like <see cref="GetWithLinesAsync"/>, but only if the order belongs to the customer with this Identity user id –
+    /// the owner is part of the query, so someone else's order is never loaded. <c>null</c> otherwise.
+    /// </summary>
+    Task<Order?> GetWithLinesForCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default);
+
     /// <summary>The next readable order number, e.g. "2026-001042" (from a SQL sequence).</summary>
     Task<string> NextNumberAsync(CancellationToken cancellationToken = default);
 }

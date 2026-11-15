@@ -33,8 +33,8 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
 
     public async Task<Result<OrderDetailsResponse>> GetAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
-        var found = await orders.GetAsync(OrderProjections.Details, filter: o => o.Id == orderId, cancellationToken: cancellationToken);
-        return found.Count == 0 ? Result.Failure<OrderDetailsResponse>(OrderErrors.NotFound) : Result.Success(found[0]);
+        var order = await orders.FirstOrDefaultAsync(OrderProjections.Details, filter: o => o.Id == orderId, cancellationToken);
+        return order is null ? Result.Failure<OrderDetailsResponse>(OrderErrors.NotFound) : Result.Success(order);
     }
 
     public Task<Result> ShipAsync(Guid orderId, CancellationToken cancellationToken = default) =>

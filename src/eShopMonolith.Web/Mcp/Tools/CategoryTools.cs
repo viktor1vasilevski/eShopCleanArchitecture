@@ -30,6 +30,14 @@ public sealed class CategoryTools(
         return ToolResults.Ok(await categoryService.GetPagedAsync(request, cancellationToken));
     }
 
+    [McpServerTool(Name = "GetCategory", Title = "Get category", ReadOnly = true, OpenWorld = false)]
+    [Description("Returns one category with its name, description, number of products and the concurrencyToken that "
+        + "UpdateCategory needs.")]
+    public async Task<CallToolResult> GetCategoryAsync(
+        [Description("The category's id (a GUID), as returned by ListCategories.")] Guid categoryId,
+        CancellationToken cancellationToken = default) =>
+        ToolResults.From(await categoryService.GetByIdAsync(categoryId, cancellationToken));
+
     [McpServerTool(Name = "CreateCategory", Title = "Create category", Destructive = false, OpenWorld = false)]
     [Description("Creates a new, empty product category and returns its categoryId. Fails if the name is already used.")]
     public async Task<CallToolResult> CreateCategoryAsync(
@@ -48,16 +56,20 @@ public sealed class CategoryTools(
             : ToolResults.Ok(new { categoryId = result.Value, message = "The category was created." });
     }
 
-    [McpServerTool(Name = "UpdateCategory", Title = "Update category", Destructive = true, Idempotent = true, OpenWorld = false)]
-    [Description("Renames a category and replaces its description. Both values are overwritten: to keep the current "
-        + "description, send it again (ListCategories returns it). Customers see the change at once.")]
+    // Not idempotent any more (Phase 20): the same call a second time carries a stale token and is refused – as UpdateProduct.
+    [McpServerTool(Name = "UpdateCategory", Title = "Update category", Destructive = true, OpenWorld = false)]
+    [Description("Renames a category and replaces its description. Call GetCategory first: both values are "
+        + "overwritten, so send the current description again to keep it, together with the concurrencyToken from that "
+        + "GetCategory call. If the category was changed in the meantime the update is refused instead of overwriting "
+        + "the other change. Customers see the change at once.")]
     public async Task<CallToolResult> UpdateCategoryAsync(
-        [Description("The category's id (a GUID), as returned by ListCategories.")] Guid categoryId,
+        [Description("The category's id (a GUID), as returned by ListCategories or GetCategory.")] Guid categoryId,
         [Description("The new name. Must be unique.")] string name,
+        [Description("The concurrencyToken returned by GetCategory for this category.")] string concurrencyToken,
         [Description("The new description; omit or null to clear it.")] string? description = null,
         CancellationToken cancellationToken = default)
     {
-        var request = new UpdateCategoryRequest(name ?? string.Empty, description);
+        var request = new UpdateCategoryRequest(name ?? string.Empty, description, concurrencyToken ?? string.Empty);
         var validation = await updateValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return ToolResults.Invalid(validation);

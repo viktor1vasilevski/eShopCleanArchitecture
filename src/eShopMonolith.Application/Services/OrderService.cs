@@ -23,18 +23,19 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
 
     public async Task<Result<OrderDetailsResponse>> GetMyOrderAsync(string userId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        var found = await orders.GetAsync(
+        var order = await orders.FirstOrDefaultAsync(
             OrderProjections.Details,
             filter: o => o.Id == orderId && o.Customer != null && o.Customer.UserId == userId,
-            cancellationToken: cancellationToken);
-        return found.Count == 0 ? Result.Failure<OrderDetailsResponse>(OrderErrors.NotFound) : Result.Success(found[0]);
+            cancellationToken);
+        return order is null ? Result.Failure<OrderDetailsResponse>(OrderErrors.NotFound) : Result.Success(order);
     }
 
     public async Task<Result> CancelAsync(string userId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        var order = await orders.GetWithLinesAsync(orderId, cancellationToken);
-        // Someone else's order is "not found", exactly like an order that does not exist.
-        if (order?.Customer is null || order.Customer.UserId != userId)
+        // The owner is part of the query, as in every read: someone else's order is never loaded, and is "not found"
+        // exactly like an order that does not exist.
+        var order = await orders.GetWithLinesForCustomerAsync(orderId, userId, cancellationToken);
+        if (order is null)
             return Result.Failure(OrderErrors.NotFound);
 
         // Cancel gives the stock back through the lines' products – saved together with the new status.

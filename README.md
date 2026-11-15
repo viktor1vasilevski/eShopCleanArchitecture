@@ -166,7 +166,7 @@ Beard Oils"*, *"put 10% discount on all soaps"*, *"how many orders this week"*. 
 
 | | |
 |---|---|
-| Read-only | `ListCategories`, `ListProducts`, `GetProduct`, `ListOrders`, `GetOrder`, `ListCustomers`, `ListPendingReviews` |
+| Read-only | `ListCategories`, `GetCategory`, `ListProducts`, `GetProduct`, `ListOrders`, `GetOrder`, `ListCustomers`, `ListPendingReviews` |
 | Write | `CreateCategory`, `UpdateCategory`, `CreateProduct`, `UpdateProduct`, `CreateDiscount`, `ApproveReview`, `RejectReview`, `MarkOrderShipped`, `CancelOrder` |
 
 - **Off by default.** Without `Mcp:ApiKey` the endpoint does not exist (`/mcp` → 404) and the app is unchanged.
@@ -245,7 +245,8 @@ to a minute and may time out in the Claude app – the second one works.
   Complete a PR only when its branch's last run is green.
 - **Deploy_Dev** (push to `main` only, after Build; one run at a time – *Exclusive lock* on the environment): Bicep
   what-if (preview in the log) → Bicep (`infra/main.bicep`) → migration bundle → `scripts/grant-sql-access.cs` (the
-  app identity's database user) → deploy the web app → smoke test `/health/ready` (database + blob storage).
+  app identity's database user) → deploy the web app → smoke test: `/health/ready` (database + blob storage), then
+  `GET /` → 200 and `POST /mcp` without a key → 401/404 (the pages and the MCP part started).
   The Bicep step makes a new random readiness key for every deployment (never stored); the app gets it as
   `Health__ReadyKey`, the smoke test sends it as `X-Health-Key`. Without it `/health/ready` answers 404 and does not
   touch the database (Phase 19). Locally no key is set, so the probe is open.

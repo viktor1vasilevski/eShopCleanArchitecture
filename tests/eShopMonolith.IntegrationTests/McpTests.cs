@@ -5,6 +5,7 @@ using System.Text.Json;
 using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
+using eShopMonolith.Application.Requests.Category;
 using eShopMonolith.Application.Responses.Category;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Product;
@@ -170,7 +171,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
 
         var tools = await mcp.ListToolsAsync();
 
-        Assert.Equal(16, tools.Count);
+        Assert.Equal(17, tools.Count);
         Assert.All(tools, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
 
         var list = tools.Single(t => t.Name == "ListOrders").ProtocolTool;
@@ -204,21 +205,47 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task UpdateCategory_renames_the_category()
+    public async Task GetCategory_then_UpdateCategory_renames_the_category()
     {
         var categoryId = await factory.CreateCategoryAsync(CatalogTestData.Unique("Beard Oild"));
         var newName = CatalogTestData.Unique("Beard Oils");
         await using var mcp = await ConnectAsync();
+        var read = await ReadCategoryAsync(mcp, categoryId);
 
         var result = await mcp.CallToolAsync("UpdateCategory", new Dictionary<string, object?>
         {
             ["categoryId"] = categoryId,
             ["name"] = newName,
+            ["concurrencyToken"] = read.GetProperty("concurrencyToken").GetString(),
         });
 
         Assert.NotEqual(true, result.IsError);
         var saved = await factory.WithServiceAsync<ICategoryService, CategoryResponse>(async s => (await s.GetByIdAsync(categoryId)).Value);
         Assert.Equal(newName, saved.Name);
+    }
+
+    [Fact]
+    public async Task UpdateCategory_with_a_stale_token_is_refused_instead_of_overwriting()
+    {
+        // Phase 20: the admin in the browser saved the category after Claude read it.
+        var categoryId = await factory.CreateCategoryAsync(CatalogTestData.Unique("Soaps"));
+        await using var mcp = await ConnectAsync();
+        var read = await ReadCategoryAsync(mcp, categoryId);
+        var browserName = CatalogTestData.Unique("Soaps by the admin");
+        await factory.WithServiceAsync<ICategoryService, Application.Responses.Shared.Result>(s =>
+            s.UpdateAsync(categoryId, new UpdateCategoryRequest(browserName, null, read.GetProperty("concurrencyToken").GetString()!)));
+
+        var result = await mcp.CallToolAsync("UpdateCategory", new Dictionary<string, object?>
+        {
+            ["categoryId"] = categoryId,
+            ["name"] = CatalogTestData.Unique("Soaps by Claude"),
+            ["concurrencyToken"] = read.GetProperty("concurrencyToken").GetString(),
+        });
+
+        Assert.True(result.IsError);
+        Assert.Contains("Common.ConcurrencyConflict", TextOf(result), StringComparison.Ordinal);
+        var saved = await factory.WithServiceAsync<ICategoryService, CategoryResponse>(async s => (await s.GetByIdAsync(categoryId)).Value);
+        Assert.Equal(browserName, saved.Name);
     }
 
     [Fact]
@@ -233,6 +260,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         {
             ["categoryId"] = categoryId,
             ["name"] = "",
+            ["concurrencyToken"] = (await ReadCategoryAsync(mcp, categoryId)).GetProperty("concurrencyToken").GetString(),
         });
 
         Assert.True(result.IsError);
@@ -408,6 +436,13 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     }
 
     private static string TextOf(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+
+    private static async Task<JsonElement> ReadCategoryAsync(McpClient mcp, Guid categoryId)
+    {
+        var result = await mcp.CallToolAsync("GetCategory", new Dictionary<string, object?> { ["categoryId"] = categoryId });
+        Assert.NotEqual(true, result.IsError);
+        return JsonSerializer.Deserialize<JsonElement>(TextOf(result));
+    }
 
     private static async Task<JsonElement> ReadProductAsync(McpClient mcp, Guid productId)
     {

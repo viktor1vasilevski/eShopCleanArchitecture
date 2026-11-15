@@ -84,15 +84,15 @@ internal sealed class ProductImageService(
         Guid productId, Guid imageId, bool includeHidden, CancellationToken cancellationToken = default)
     {
         // A projection through the generic repository: no special query needed.
-        var locations = await products.GetAsync(
+        var location = await products.FirstOrDefaultAsync(
             p => new { p.Image!.BlobName, p.IsActive },
             filter: p => p.Id == productId && p.Image != null && p.Image.ImageId == imageId,
-            cancellationToken: cancellationToken);
+            cancellationToken);
 
-        if (locations.Count == 0 || (!locations[0].IsActive && !includeHidden))
+        if (location is null || (!location.IsActive && !includeHidden))
             return Result.Failure<ProductImageContent>(CatalogErrors.ImageNotFound);
 
-        var file = await storage.OpenReadAsync(locations[0].BlobName, cancellationToken);
+        var file = await storage.OpenReadAsync(location.BlobName, cancellationToken);
         return file is null
             ? Result.Failure<ProductImageContent>(CatalogErrors.ImageNotFound)
             : Result.Success(file);

@@ -11,5 +11,6 @@ public sealed class UpdateCategoryRequestValidator : AbstractValidator<UpdateCat
     {
         RuleFor(x => x.Name).NotEmpty().WithMessage("Name is required.").MaximumLength(CategoryName.MaxLength);
         RuleFor(x => x.Description).MaximumLength(CategoryEntity.DescriptionMaxLength);
+        RuleFor(x => x.ConcurrencyToken).NotEmpty();
     }
 }
