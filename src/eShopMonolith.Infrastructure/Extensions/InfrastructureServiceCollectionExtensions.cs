@@ -4,6 +4,7 @@ using eShopMonolith.Application.Constants;
 using Azure.Storage.Blobs;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Auditing;
+using eShopMonolith.Infrastructure.Background;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.HealthChecks;
 using eShopMonolith.Infrastructure.Identity;
@@ -42,8 +43,38 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddBlobStorage(configuration);
         services.AddOutbox(configuration);
         services.AddAuditTrail(configuration);
+        services.AddBackgroundWork(configuration);
 
         return services;
+    }
+
+    /// <summary>
+    /// Seeds the roles and the first admin in the background work's first sweep, instead of at start-up (Phase 18). For
+    /// hosts that do not seed at start-up themselves (Production).
+    /// </summary>
+    public static IServiceCollection AddIdentitySeedingInBackground(this IServiceCollection services)
+    {
+        services.AddSingleton<ISweepTask, IdentitySeedingTask>();
+        return services;
+    }
+
+    /// <summary>
+    /// The one background service: outbox on a signal, known retries, and sweeps while the database is awake anyway
+    /// (<see cref="BackgroundWorkService"/>).
+    /// </summary>
+    private static void AddBackgroundWork(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<BackgroundWorkOptions>()
+            .Bind(configuration.GetSection(BackgroundWorkOptions.SectionName))
+            .Validate(o => o.SweepInterval > TimeSpan.Zero && o.ActivityWindow > TimeSpan.Zero
+                    && o.CheckInterval > TimeSpan.Zero && o.FailureRetryDelay > TimeSpan.Zero,
+                "The background work intervals must be positive.")
+            // Otherwise a request could come and go between two looks, and its sweep would be missed.
+            .Validate(o => o.CheckInterval <= o.ActivityWindow,
+                $"{BackgroundWorkOptions.SectionName}:CheckInterval must not be longer than ActivityWindow.")
+            .ValidateOnStart();
+
+        services.AddHostedService<BackgroundWorkService>();
     }
 
     /// <summary>The read side of the audit trail and the daily deletion of old entries (the writing is an interceptor).</summary>
@@ -57,7 +88,7 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddScoped<IActivityLog, ActivityLog>();
         services.AddScoped<AuditTrailCleanup>();
-        services.AddHostedService<AuditRetentionService>();
+        services.AddSingleton<ISweepTask, AuditRetentionTask>();
     }
 
     /// <summary>Adds a readiness check for the image storage. Call on the host's <see cref="IHealthChecksBuilder"/>.</summary>
@@ -72,6 +103,12 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<AuditInterceptor>();
         services.AddSingleton<AuditTrailInterceptor>();
+        // Phase 18: when the database was last used (so the background work never wakes it) and the signal for new
+        // outbox messages (so nothing has to poll for them).
+        services.AddSingleton<DatabaseActivity>();
+        services.AddSingleton<DatabaseActivityInterceptor>();
+        services.AddSingleton<OutboxSignal>();
+        services.AddSingleton<OutboxSignalInterceptor>();
         // Who is acting, for the audit trail. The web app registers its own (the request's user) after this one.
         services.TryAddSingleton<ICurrentUser, SystemCurrentUser>();
 
@@ -81,7 +118,9 @@ public static class InfrastructureServiceCollectionExtensions
                 // Order matters: the timestamps first, then the audit trail (which ignores them).
                 .AddInterceptors(
                     serviceProvider.GetRequiredService<AuditInterceptor>(),
-                    serviceProvider.GetRequiredService<AuditTrailInterceptor>()));
+                    serviceProvider.GetRequiredService<AuditTrailInterceptor>(),
+                    serviceProvider.GetRequiredService<OutboxSignalInterceptor>(),
+                    serviceProvider.GetRequiredService<DatabaseActivityInterceptor>()));
 
         // The context is the unit of work: same scoped instance, so every repository saves together.
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
@@ -189,16 +228,15 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IProductImageStorage, BlobProductImageStorage>();
     }
 
-    /// <summary>The outbox processor (a background service) and the e-mail sender.</summary>
+    /// <summary>The outbox retention and the e-mail sender (the sending itself is the background work's).</summary>
     private static void AddOutbox(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<OutboxOptions>()
             .Bind(configuration.GetSection(OutboxOptions.SectionName))
-            .Validate(o => o.PollInterval > TimeSpan.Zero, "The outbox poll interval must be positive.")
             .Validate(o => o.SentRetention > TimeSpan.Zero && o.FailedRetention > TimeSpan.Zero && o.RetentionInterval > TimeSpan.Zero,
                 "The outbox retention periods and interval must be positive.")
             .ValidateOnStart();
-        services.AddHostedService<OutboxBackgroundService>();
+        services.AddSingleton<ISweepTask, OutboxRetentionTask>();
 
         var emailSection = configuration.GetSection(EmailOptions.SectionName);
         services.AddOptions<EmailOptions>()

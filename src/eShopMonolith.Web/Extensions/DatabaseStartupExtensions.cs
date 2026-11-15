@@ -3,38 +3,33 @@ using eShopMonolith.Infrastructure.Extensions;
 namespace eShopMonolith.Web.Extensions;
 
 /// <summary>What happens to the database when the app starts – it depends on the environment.</summary>
-public static partial class DatabaseStartupExtensions
+public static class DatabaseStartupExtensions
 {
+    /// <summary>
+    /// <b>Production</b> (Azure): the roles and the first admin (from Key Vault) are seeded by the background work, in its
+    /// first sweep – once something else has woken the database (Phase 18). Start-up never touches the database there:
+    /// on the free App Service plan every cold start would otherwise wake the serverless database. A failure is logged
+    /// and tried again in the next sweep.
+    /// </summary>
+    public static IServiceCollection AddDatabaseStartup(this IServiceCollection services, IHostEnvironment environment)
+    {
+        if (environment.IsProduction())
+            services.AddIdentitySeedingInBackground();
+
+        return services;
+    }
+
     /// <summary>
     /// <list type="bullet">
     /// <item><b>Development</b>: create/upgrade the database and seed roles + admin from User Secrets.</item>
-    /// <item><b>Production</b> (Azure): the schema comes from the pipeline's migration bundle, never from startup.
-    /// Seeding is idempotent, so it runs on every start (admin from Key Vault). A failure is logged instead of crashing
-    /// the app, so <c>/health</c> and the logs stay reachable.</item>
+    /// <item><b>Production</b> (Azure): nothing. The schema comes from the pipeline's migration bundle, the seeding from
+    /// the background work (<see cref="AddDatabaseStartup"/>).</item>
     /// <item><b>Testing</b>: nothing – the tests migrate and seed themselves.</item>
     /// </list>
     /// </summary>
     public static async Task PrepareDatabaseAsync(this WebApplication app)
     {
-        var stopping = app.Lifetime.ApplicationStopping;
-
         if (app.Environment.IsDevelopment())
-        {
-            await app.Services.MigrateAndSeedAsync(stopping);
-        }
-        else if (app.Environment.IsProduction())
-        {
-            try
-            {
-                await app.Services.SeedIdentityAsync(stopping);
-            }
-            catch (Exception ex)
-            {
-                LogSeedingFailed(app.Logger, ex);
-            }
-        }
+            await app.Services.MigrateAndSeedAsync(app.Lifetime.ApplicationStopping);
     }
-
-    [LoggerMessage(Level = LogLevel.Critical, Message = "Identity seeding failed. Have the migrations been applied?")]
-    private static partial void LogSeedingFailed(ILogger logger, Exception exception);
 }

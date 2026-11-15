@@ -136,9 +136,28 @@ CheckoutService:  basket (+ items + products, Include) ──► Order.Place(...
 ### Order e-mails – transactional outbox
 ```
 Checkout / Ship / Cancel ──► order change + OutboxMessage   (one SaveChanges)
-OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEmailComposer ──► IEmailSender
+        commit ──► OutboxSignal (in memory)
+BackgroundWorkService (signal | known retry | sweep) ──► OutboxProcessor ──► OrderEmailComposer ──► IEmailSender
                                                               LogOnlyEmailSender (local, tests) | AcsEmailSender (Azure)
 ```
+- **Never wake the database just to look** (Phase 18). The serverless Azure SQL database pauses after 15 idle minutes
+  and is billed while awake (past the free amount), so `BackgroundWorkService` waits **in memory** and uses the database
+  only for:
+  - **a signal**: `OutboxSignalInterceptor` sees a save that adds outbox messages and, once it is **committed** (after
+    the save, or after the caller's own transaction – registration), wakes the background work. Signalled before the
+    commit, the claim would skip the still-locked row (READPAST);
+  - **a known retry**: `OutboxProcessor.ProcessDueAsync` returns `OutboxRound.NextDueAtUtc` – the earliest back-off end
+    or lease end of its round – and the background work wakes then;
+  - **a sweep**: at most every `BackgroundWork:SweepInterval` (5 min), and only if a request used the database within
+    `BackgroundWork:ActivityWindow` (5 min) – then it is awake anyway. One claim for messages nobody announced (a
+    crashed instance's lease, retries from before a restart, another instance's message), then the `ISweepTask`s:
+    outbox retention, audit retention, and in Production the identity seeding (once per process).
+- "Used by a request" is `DatabaseActivity`, fed by `DatabaseActivityInterceptor` on every opened connection. The
+  background work marks its own async flow (`AsyncLocal`), so its own connections never count – otherwise each sweep
+  would allow the next. Metric `shop.database.connections` (tag `source` = `foreground` / `background`) shows it in
+  Application Insights; on a quiet day the background count is zero.
+- Nothing runs at start-up: a cold start of the free App Service plan does not wake the database. Proven by
+  `BackgroundWorkTests` (an idle app opens no connection; an unannounced message waits until the database is used).
 - `OrderEventRecorder` adds the message in the same unit of work as the order change: never an order without its
   e-mail, never an e-mail for an order that was not saved. No message for *Delivered*.
 - **Claim before send** (Phase 12): `IOutboxRepository.ClaimDueAsync` picks the due rows and writes a 2-minute lease
@@ -148,11 +167,11 @@ OutboxBackgroundService (every 5 s) ──► OutboxProcessor ──► OrderEma
   `OutboxTests.Processors_running_at_the_same_time_send_every_message_exactly_once` (fails without the claim).
 - **Never send past the lease** (Phase 13): 5 messages per batch, each send at most 30 s (`OutboxProcessor.SendTimeout`,
   then it counts as a failed attempt), and a send starts only while at least that much of the lease is left – so no
-  other instance can claim a message while it is still being sent. Each batch has its own DI scope (fresh `DbContext`).
+  other instance can claim a message while it is still being sent. Each round has its own DI scope (fresh `DbContext`).
 - At-least-once: the state is saved **after each message**, so a crash between "sent" and "saved as sent" repeats one
   e-mail, not the whole round. A failure waits longer each time (2, 4, 8 … s, max 5 min) and releases the lease; it is
   given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.
-- **Retention**: once an hour the background service deletes messages sent more than `Outbox:SentRetention` (30 days)
+- **Retention**: at most once an hour, in a sweep, the background work deletes messages sent more than `Outbox:SentRetention` (30 days)
   and given up more than `Outbox:FailedRetention` (90 days) ago, 500 per statement (`ExecuteDeleteAsync`). Waiting
   messages are never deleted. Filtered indexes `IX_OutboxMessages_Sent` / `_Failed` keep it a seek.
 - eShopAzure: outbox → Service Bus → Azure Function → e-mail. Here the web app sends the e-mail itself – same guarantee,
@@ -190,7 +209,8 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   entries stay, the link to the person goes – in the same `DELETE`. The deletion itself is one `AccountDeleted` event.
 - **Blind spots** (documented): bulk SQL (`ExecuteDelete`, the outbox claim) and what the database cascades on its own
   (the deleted account's reviews and basket) never pass the change tracker.
-- Retention: one year (`AuditTrail:Retention`), deleted once a day by `AuditRetentionService`, 1,000 rows per statement.
+- Retention: one year (`AuditTrail:Retention`), deleted at most once a day by `AuditRetentionTask` in a sweep of the
+  background work (never at start-up, Phase 18), 1,000 rows per statement.
 - `AuditEntry` lives in **Infrastructure**, not Domain: it describes the persistence of the entities, it is no entity.
 
 ### Product images (Blob Storage)
@@ -279,7 +299,8 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
     remembered, remembered devices forgotten.
   - Identity keeps the authenticator key and the recovery codes in `AspNetUserTokens` as they are; access to the
     database is already full control, so they are not encrypted on top (noted, not changed).
-- Migrations run automatically only in `Development` (`MigrateAndSeedAsync`).
+- Migrations run automatically only in `Development` (`MigrateAndSeedAsync`). Production seeds the roles and the admin
+  in the background work's first sweep (`IdentitySeedingTask`), not at start-up (Phase 18).
 - `DesignTimeDbContextFactory` lets the EF tools work without the web app's configuration.
 
 ## 7. Web

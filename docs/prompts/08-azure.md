@@ -14,7 +14,7 @@ created by **Bicep through the pipeline**; no keys or passwords anywhere (manage
 |---|---|---|
 | Resource group `rg-eshopmonolith`, user-assigned identity | – | free |
 | App Service plan (Linux) + App Service | **F1** (60 CPU min/day, no Always On) | free – the subscription already has two F1 Linux plans in West Europe, so another one is allowed |
-| Azure SQL logical server + serverless database | **free offer** (100k vCore-s + 32 GB/month, auto-pause at the limit) | free – one of the subscription's free databases is used by eShopAzure, more are allowed |
+| Azure SQL logical server + serverless database | **free offer** (100k vCore-s + 32 GB/month, auto-pause at the limit – *changed later: past the limit it is billed, see `azure-setup.md` and Phase 18*) | free – one of the subscription's free databases is used by eShopAzure, more are allowed |
 | Key Vault (Standard, RBAC) | – | ~0.03 USD per 10k operations → cents |
 | Storage Account (StorageV2, Standard LRS, Hot) + container `product-images` | – | cents per month |
 | Email Communication Service + Azure-managed domain + Communication Services | pay per use | ~0.00025 USD per e-mail → cents |

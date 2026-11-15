@@ -75,7 +75,8 @@ Images are served by the app at `/images/products/{productId}/{imageId}` (the co
 ### Order e-mails
 
 Placing, shipping and cancelling an order writes an e-mail to the outbox (`OutboxMessages`), in the same transaction as
-the order. A background service in the app sends it within a few seconds. Locally `Email:Endpoint` is not set, so the
+the order. The commit signals the app's background work, which sends it at once – nothing polls the database (Phase
+18). Locally `Email:Endpoint` is not set, so the
 e-mail is only logged – the subject, never the address: `[log-only e-mail] "We received your order 2026-001000"`.
 In Azure, `Email:Endpoint` is set by Bicep and the e-mails go out through Azure Communication Services.
 
@@ -238,7 +239,7 @@ to a minute and may time out in the Claude app – the second one works.
 `azure-pipelines.yml`:
 - **Build** (every push to `main` and to a branch named `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or
   `test/` …; other branch names run nothing, and a pull request starts no run of its own): restore → build (warnings
-  are errors) → unit tests → integration tests → publish the web app → EF migration bundle. Unit and integration tests
+  are errors; a push that changes only `docs/`, `README.md` or `CLAUDE.md` runs nothing) → unit tests → integration tests → publish the web app → EF migration bundle. Unit and integration tests
   appear as two test runs under **Tests**. Complete a PR only when its branch's last run is green.
 - **Deploy_Dev** (push to `main` only, after Build; one run at a time – *Exclusive lock* on the environment): Bicep
   what-if (preview in the log) → Bicep (`infra/main.bicep`) → migration bundle → `scripts/grant-sql-access.cs` (the
@@ -246,6 +247,12 @@ to a minute and may time out in the Claude app – the second one works.
 
 Work on a branch and merge through a pull request; `main` requires one (branch policies: `docs/azure-setup.md`).
 
-In Azure the app reads Key Vault (`KeyVault:Uri`) and seeds roles + the admin on startup from the Key Vault secrets
-`Seed--Admin--Email` / `Seed--Admin--Password`. No keys or passwords anywhere: managed identity + Entra auth.
+In Azure the app reads Key Vault (`KeyVault:Uri`) and seeds roles + the admin from the Key Vault secrets
+`Seed--Admin--Email` / `Seed--Admin--Password` – not at start-up, but in the background work's first sweep, i.e. right
+after the first request that uses the database (after a deployment: the smoke test). No keys or passwords anywhere:
+managed identity + Entra auth.
+
+The serverless database is billed while it is awake (past the free monthly amount), so the app never wakes it by itself:
+no polling, nothing at start-up; the background work uses it only for a new outbox message, a known retry, or while a
+request has just used it anyway (Phase 18). Settings: `BackgroundWork:*` (`BackgroundWorkOptions`).
 Bootstrap, costs (~0) and teardown: [`docs/azure-setup.md`](docs/azure-setup.md).

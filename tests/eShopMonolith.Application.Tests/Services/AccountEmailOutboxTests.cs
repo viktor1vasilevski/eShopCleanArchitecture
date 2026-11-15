@@ -99,7 +99,7 @@ public sealed class AccountEmailOutboxTests : IDisposable
         using var handled = new MetricCollector<long>(_meters, ShopTelemetry.Name, "shop.outbox.messages");
         var message = Add(AccountEmailKind.ConfirmEmail, userId: "user-gone");
 
-        var count = await CreateProcessor().ProcessDueAsync();
+        var count = (await CreateProcessor().ProcessDueAsync()).Handled;
 
         Assert.Equal(1, count);
         Assert.Empty(_sender.Sent);

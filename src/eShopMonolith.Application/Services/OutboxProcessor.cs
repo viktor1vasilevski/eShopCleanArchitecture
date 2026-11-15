@@ -61,27 +61,39 @@ internal sealed partial class OutboxProcessor(
     /// <summary><see cref="DefaultSendTimeout"/>; shorter only in tests, which cannot wait 30 seconds.</summary>
     internal TimeSpan SendTimeout { get; init; } = DefaultSendTimeout;
 
-    public async Task<int> ProcessDueAsync(CancellationToken cancellationToken = default)
+    public async Task<OutboxRound> ProcessDueAsync(CancellationToken cancellationToken = default)
     {
-        // The claim runs every few seconds and usually finds nothing: it gets no span of its own (the host drops such
-        // parentless database spans), otherwise the traces would be mostly empty polling.
+        // A claim often finds nothing (a sweep, or a signal for a message another round already sent): it gets no span
+        // of its own (the host drops such parentless database spans), otherwise the traces would be mostly empty rounds.
         var due = await outbox.ClaimDueAsync(UtcNow, BatchSize, Lease, cancellationToken);
         if (due.Count == 0)
-            return 0;
+            return OutboxRound.Empty;
 
         // Background work has no HTTP request: without this span the e-mails would be invisible in the traces.
         using var batch = ShopTelemetry.ActivitySource.StartActivity("Outbox.ProcessDue");
         batch?.SetTag(ShopTelemetry.Tags.BatchSize, due.Count);
 
         var handled = 0;
+        // When a message of this round is due again: the background work wakes up then, without asking the database.
+        DateTime? nextDue = null;
+        void DueAgainAt(DateTime? utc)
+        {
+            if (utc is { } at && (nextDue is null || at < nextDue))
+                nextDue = at;
+        }
+
         foreach (var message in due)
         {
             // The rest of the round would not fit into the lease: stop, the messages are due again once it runs out.
             if (message.LockedUntilUtc - UtcNow < SendTimeout)
             {
                 LogLeaseTooShort(due.Count - handled);
+                DueAgainAt(message.LockedUntilUtc);
                 break;
             }
+
+            // Until when the database holds this message for us – what counts if the save below fails.
+            var leaseEnd = message.LockedUntilUtc;
 
             using var send = ShopTelemetry.ActivitySource.StartActivity("Outbox.Send");
             send?.SetTag(ShopTelemetry.Tags.MessageId, message.Id);
@@ -119,6 +131,7 @@ internal sealed partial class OutboxProcessor(
                 {
                     LogSendFailed(ex, message.Id, message.Type, message.Attempts);
                     Handled(send, OutboxOutcomes.Retry);
+                    DueAgainAt(message.NextAttemptAtUtc);
                 }
                 else
                 {
@@ -136,12 +149,13 @@ internal sealed partial class OutboxProcessor(
             {
                 LogSaveFailed(saved.Error.Code, message.Id);
                 send.RecordFailure(saved.Error.Code);
+                DueAgainAt(leaseEnd);
             }
 
             handled++;
         }
 
-        return handled;
+        return new OutboxRound(handled, nextDue);
     }
 
     public async Task<int> DeleteFinishedAsync(TimeSpan sentRetention, TimeSpan failedRetention, CancellationToken cancellationToken = default)

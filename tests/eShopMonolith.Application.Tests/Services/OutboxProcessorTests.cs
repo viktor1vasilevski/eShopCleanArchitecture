@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Messaging;
+using eShopMonolith.Application.Responses.Shared;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
@@ -54,7 +56,7 @@ public sealed class OutboxProcessorTests : IDisposable
     [Fact]
     public async Task An_empty_round_creates_no_span()
     {
-        // The poll runs every few seconds; an empty round must not fill the traces.
+        // Sweeps and signals often find nothing; an empty round must not fill the traces.
         using var spans = new ActivityCollector(ShopTelemetry.Name);
 
         await CreateProcessor().ProcessDueAsync();
@@ -75,7 +77,7 @@ public sealed class OutboxProcessorTests : IDisposable
     {
         var message = Add(OrderEventType.Placed, "2026-001000");
 
-        var handled = await CreateProcessor().ProcessDueAsync();
+        var handled = (await CreateProcessor().ProcessDueAsync()).Handled;
 
         Assert.Equal(1, handled);
         var email = Assert.Single(_sender.Sent);
@@ -101,7 +103,7 @@ public sealed class OutboxProcessorTests : IDisposable
         Assert.True(failing.NextAttemptAtUtc > Now.UtcDateTime);
 
         // Not due yet: the next round right away does not try again.
-        Assert.Equal(0, await CreateProcessor().ProcessDueAsync());
+        Assert.Equal(0, (await CreateProcessor().ProcessDueAsync()).Handled);
     }
 
     [Fact]
@@ -119,7 +121,7 @@ public sealed class OutboxProcessorTests : IDisposable
         Assert.NotNull(message.FailedAtUtc);
         Assert.Equal(OutboxMessage.MaxAttempts, message.Attempts);
         _clock.Now = _clock.Now.AddHours(1);
-        Assert.Equal(0, await CreateProcessor().ProcessDueAsync());
+        Assert.Equal(0, (await CreateProcessor().ProcessDueAsync()).Handled);
     }
 
     [Fact]
@@ -141,12 +143,12 @@ public sealed class OutboxProcessorTests : IDisposable
         var taken = Add(OrderEventType.Placed, "2026-001030");
         taken.Claim(Now.UtcDateTime, OutboxProcessor.Lease); // e.g. the other app instance is sending it
 
-        Assert.Equal(0, await CreateProcessor().ProcessDueAsync());
+        Assert.Equal(0, (await CreateProcessor().ProcessDueAsync()).Handled);
         Assert.Empty(_sender.Sent);
 
         // That instance died: after the lease the message goes out.
         _clock.Now = _clock.Now + OutboxProcessor.Lease + TimeSpan.FromSeconds(1);
-        Assert.Equal(1, await CreateProcessor().ProcessDueAsync());
+        Assert.Equal(1, (await CreateProcessor().ProcessDueAsync()).Handled);
         Assert.True(taken.IsSent);
     }
 
@@ -162,7 +164,7 @@ public sealed class OutboxProcessorTests : IDisposable
             return Task.CompletedTask;
         };
 
-        var handled = await CreateProcessor().ProcessDueAsync();
+        var handled = (await CreateProcessor().ProcessDueAsync()).Handled;
 
         // The second one is not sent: another instance may claim it once the lease is over.
         Assert.Equal(1, handled);
@@ -178,13 +180,78 @@ public sealed class OutboxProcessorTests : IDisposable
         var message = Add(OrderEventType.Placed, "2026-001060");
         _sender.BeforeSend = (_, cancellationToken) => Task.Delay(Timeout.Infinite, cancellationToken);
 
-        var handled = await CreateProcessor(sendTimeout: TimeSpan.FromMilliseconds(100)).ProcessDueAsync();
+        var handled = (await CreateProcessor(sendTimeout: TimeSpan.FromMilliseconds(100)).ProcessDueAsync()).Handled;
 
         Assert.Equal(1, handled);
         Assert.False(message.IsSent);
         Assert.Equal(1, message.Attempts);
         Assert.StartsWith("Timeout:", message.LastError, StringComparison.Ordinal);
         Assert.Null(message.LockedUntilUtc); // released: the back-off decides when it is tried again
+    }
+
+    [Fact]
+    public async Task A_round_that_sent_everything_has_nothing_due_again()
+    {
+        Add(OrderEventType.Placed, "2026-001070");
+
+        var round = await CreateProcessor().ProcessDueAsync();
+
+        Assert.Equal(new OutboxRound(1, null), round);
+    }
+
+    [Fact]
+    public async Task A_round_tells_when_its_earliest_failed_message_is_due_again()
+    {
+        // The background work wakes at that moment instead of asking the database every few seconds (Phase 18).
+        var failing = Add(OrderEventType.Placed, "2026-001071");
+        _sender.FailFor.Add("2026-001071");
+
+        var round = await CreateProcessor().ProcessDueAsync();
+
+        Assert.Equal(1, round.Handled);
+        Assert.Equal(failing.NextAttemptAtUtc, round.NextDueAtUtc);
+        Assert.True(round.NextDueAtUtc > Now.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task A_given_up_message_is_not_due_again()
+    {
+        var message = Add(OrderEventType.Placed, "2026-001072");
+        _sender.FailFor.Add("2026-001072");
+        for (var i = 0; i < OutboxMessage.MaxAttempts - 1; i++)
+            message.MarkFailed("down", Now.UtcDateTime.AddHours(-1));
+
+        var round = await CreateProcessor().ProcessDueAsync();
+
+        Assert.NotNull(message.FailedAtUtc);
+        Assert.Null(round.NextDueAtUtc);
+    }
+
+    [Fact]
+    public async Task Messages_left_claimed_are_due_again_when_their_lease_runs_out()
+    {
+        Add(OrderEventType.Placed, "2026-001073");
+        var second = Add(OrderEventType.Placed, "2026-001074");
+        _sender.BeforeSend = (_, _) =>
+        {
+            _clock.Now += OutboxProcessor.Lease - OutboxProcessor.DefaultSendTimeout + TimeSpan.FromSeconds(1);
+            return Task.CompletedTask;
+        };
+
+        var round = await CreateProcessor().ProcessDueAsync();
+
+        Assert.Equal(second.LockedUntilUtc, round.NextDueAtUtc);
+    }
+
+    [Fact]
+    public async Task A_message_whose_state_could_not_be_saved_is_due_again_when_its_lease_runs_out()
+    {
+        Add(OrderEventType.Placed, "2026-001075");
+        _unitOfWork.NextResult = Result.Failure(CommonErrors.ConcurrencyConflict);
+
+        var round = await CreateProcessor().ProcessDueAsync();
+
+        Assert.Equal(Now.UtcDateTime + OutboxProcessor.Lease, round.NextDueAtUtc);
     }
 
     [Fact]
