@@ -19,6 +19,10 @@ internal static partial class McpLog
         Message = "MCP request rejected: the API key is valid, but the user of Mcp:AdminUserEmail does not exist, is not an admin or is locked out.")]
     public static partial void AdminNotFound(ILogger logger);
 
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "MCP request rejected: the OAuth token is valid, but its user is no longer an admin with two-factor sign-in (or is locked out).")]
+    public static partial void TokenOfInactiveAdmin(ILogger logger);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "MCP tool {Tool} succeeded in {ElapsedMs} ms.")]
     public static partial void ToolSucceeded(ILogger logger, string tool, long elapsedMs);
 

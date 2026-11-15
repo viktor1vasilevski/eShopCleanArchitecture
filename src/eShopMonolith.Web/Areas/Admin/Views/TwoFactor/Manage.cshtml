@@ -31,6 +31,14 @@
         </div>
 
         <div class="admin-card mb-4">
+            <h2 class="admin-card-title">Connected apps</h2>
+            <p class="admin-card-text">
+                Apps such as Claude that you allowed to use the admin tools after signing in with your code.
+            </p>
+            <a class="btn btn-outline-secondary" asp-area="Admin" asp-controller="ConnectedApps" asp-action="Index">See connected apps</a>
+        </div>
+
+        <div class="admin-card mb-4">
             <h2 class="admin-card-title">Recovery codes</h2>
             <p class="admin-card-text">
                 <strong>@Model.RecoveryCodesLeft</strong> of 10 left. Each one signs you in once without the phone.

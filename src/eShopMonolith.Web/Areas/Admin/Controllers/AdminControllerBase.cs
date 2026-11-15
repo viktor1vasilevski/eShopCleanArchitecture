@@ -21,9 +21,7 @@ public abstract class AdminControllerBase : Controller
     /// Whether this session signed in with password and code (Identity's <c>amr</c> claim is <c>mfa</c>) – or with the
     /// password on a browser that entered the code earlier and was told to remember it (Phase 17).
     /// </summary>
-    protected bool SignedInWithSecondFactor =>
-        User.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.MultiFactor)
-        || User.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.RememberedDevice);
+    protected bool SignedInWithSecondFactor => User.SignedInWithSecondFactor();
 
     /// <summary>
     /// Runs before every admin action (after authorization): without a second factor, the admin is sent to set it up –

@@ -1,0 +1,47 @@
+@model IReadOnlyList<eShopMonolith.Application.Responses.Account.ConnectedAppResponse>
+@inject eShopMonolith.Web.Services.ShopTime ShopTime
+@{
+    ViewData["Title"] = "Connected apps";
+}
+
+<div class="row">
+    <div class="col-12 col-md-10 col-xl-7">
+        <div class="admin-card">
+            <h2 class="admin-card-title">Connected apps</h2>
+            <p class="admin-card-text">
+                Apps you allowed to use the admin tools (MCP) after signing in with your code. Each one gets short-lived
+                tokens for this shop only. Disconnect one, and its next call is refused. Changing the password, forgetting
+                the remembered devices or resetting the authenticator disconnects all of them.
+            </p>
+
+            @if (Model.Count == 0)
+            {
+                <p class="admin-card-text mb-0">No app is connected.</p>
+            }
+            else
+            {
+                <ul class="list-group">
+                    @foreach (var app in Model)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div>
+                                <strong>@app.ClientName</strong>
+                                <div class="small text-muted">
+                                    @(app.Scopes.Contains(eShopMonolith.Application.Constants.McpAccess.WriteScope) ? "Read and change" : "Read only")
+                                    @if (app.ConnectedAtUtc is { } connectedAt)
+                                    {
+                                        <text>· connected @ShopTime.ToLocal(connectedAt).ToString("d MMM yyyy HH:mm")</text>
+                                    }
+                                </div>
+                            </div>
+                            <form asp-area="Admin" asp-controller="ConnectedApps" asp-action="Revoke" asp-route-id="@app.Id" method="post"
+                                  data-confirm="Disconnect @app.ClientName? Its next call is refused.">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Disconnect</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>

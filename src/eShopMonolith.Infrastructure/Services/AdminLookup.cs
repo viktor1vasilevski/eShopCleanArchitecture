@@ -18,13 +18,21 @@ internal sealed class AdminLookup(UserManager<AppUser> userManager) : IAdminLook
         if (string.IsNullOrWhiteSpace(email) || await userManager.FindByEmailAsync(email) is not { } user)
             return null;
 
-        if (!await userManager.IsInRoleAsync(user, Roles.Admin) || await userManager.IsLockedOutAsync(user))
-            return null;
-
-        // The admin area needs a second factor; the API key must not be a way around it (Phase 16, C8).
-        if (!await userManager.GetTwoFactorEnabledAsync(user))
-            return null;
-
-        return user.Id;
+        return await IsActiveAdminAsync(user) ? user.Id : null;
     }
+
+    public async Task<bool> IsActiveAdminAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return !string.IsNullOrWhiteSpace(userId)
+            && await userManager.FindByIdAsync(userId) is { } user
+            && await IsActiveAdminAsync(user);
+    }
+
+    private async Task<bool> IsActiveAdminAsync(AppUser user) =>
+        await userManager.IsInRoleAsync(user, Roles.Admin)
+        && !await userManager.IsLockedOutAsync(user)
+        // The admin area needs a second factor; neither the API key nor a token may be a way around it (Phase 16, C8).
+        && await userManager.GetTwoFactorEnabledAsync(user);
 }

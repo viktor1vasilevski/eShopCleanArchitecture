@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Options;
@@ -62,17 +63,23 @@ public sealed class McpApiKeyAuthenticationHandler(
                 new Claim(ClaimTypes.NameIdentifier, userId),
                 new Claim(ClaimTypes.Role, Roles.Admin),
                 new Claim(AuthMethodClaim, AuthMethodValue),
+                // The key may do everything, as before Phase 22: both scopes.
+                new Claim(McpAccess.ScopeClaimType, McpAccess.ReadScope),
+                new Claim(McpAccess.ScopeClaimType, McpAccess.WriteScope),
             ],
             authenticationType: SchemeName);
 
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 
-    /// <summary>401 with the standard hint which kind of credentials is expected. No body, no redirect to a login page.</summary>
+    /// <summary>
+    /// A bare 401 – no body, no redirect to a login page. The <c>WWW-Authenticate</c> header comes from the OAuth scheme,
+    /// challenged after this one (Phase 22): it points the client to the protected resource metadata, and one header
+    /// is what a client expects.
+    /// </summary>
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
         Response.StatusCode = StatusCodes.Status401Unauthorized;
-        Response.Headers.WWWAuthenticate = "Bearer";
         return Task.CompletedTask;
     }
 

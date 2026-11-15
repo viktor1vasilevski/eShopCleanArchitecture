@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Infrastructure.Identity;
 
@@ -14,4 +15,13 @@ public static class ClaimsPrincipalExtensions
         user.FindFirstValue(AppClaimTypes.DisplayName) ?? user.Identity?.Name;
 
     public static bool IsCustomer(this ClaimsPrincipal user) => user.IsInRole(Roles.Customer);
+
+    /// <summary>
+    /// Whether this session signed in with password and code (Identity's <c>amr</c> claim is <c>mfa</c>) – or with the
+    /// password on a browser that entered the code earlier and was told to remember it (Phase 17). The admin area and
+    /// the OAuth consent page (Phase 22) require it.
+    /// </summary>
+    public static bool SignedInWithSecondFactor(this ClaimsPrincipal user) =>
+        user.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.MultiFactor)
+        || user.HasClaim(AuthenticationMethods.ClaimType, AuthenticationMethods.RememberedDevice);
 }

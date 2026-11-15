@@ -16,6 +16,7 @@ namespace eShopMonolith.Infrastructure.Identity;
 internal sealed class IdentityAccounts(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
+    OAuthGrants oauthGrants,
     TimeProvider timeProvider) : IIdentityAccounts
 {
     // Identity's error codes we react to.
@@ -113,7 +114,11 @@ internal sealed class IdentityAccounts(
 
         var reset = await userManager.ResetPasswordAsync(await RequireAsync(userId), token, newPassword);
         if (reset.Succeeded)
+        {
+            // Every other session ends with the new security stamp; apps connected over OAuth too (Phase 22).
+            await oauthGrants.RevokeAllAsync(userId, cancellationToken);
             return Result.Success();
+        }
 
         return reset.Errors.Any(e => e.Code == InvalidTokenCode)
             ? Result.Failure(AccountErrors.InvalidToken)

@@ -12,16 +12,16 @@
 
   <!-- .NET runtime packages: keep them on the same patch as the runtime (10.0.x). -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <!-- Not used directly: forces a patched version of a transitive dependency. SqlClient pulls in 9.0.11, which has
          known vulnerabilities (NU1902/NU1903). Referenced by Infrastructure. -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <!-- From dotnet/extensions, which has its own version line (10.x minor releases), not the runtime's. -->
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.11.0" />
   </ItemGroup>
@@ -55,6 +55,14 @@
        Streamable HTTP transport and (transitively) the client the integration tests use. Referenced by Web only. -->
   <ItemGroup>
     <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+  </ItemGroup>
+
+  <!-- OAuth 2.1 for the MCP endpoint (Phase 22): the shop is its own authorization server. The EntityFrameworkCore
+       package (stores in AppDbContext, the managers for seeding and pruning) is referenced by Infrastructure; the
+       AspNetCore meta-package (server, validation, Data Protection token format) by Web. -->
+  <ItemGroup>
+    <PackageVersion Include="OpenIddict.AspNetCore" Version="7.9.0" />
+    <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.9.0" />
   </ItemGroup>
 
   <!-- The QR code of the admin's two-factor set-up (Phase 16), drawn on the server as a PNG: no script, so the strict
