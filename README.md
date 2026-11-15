@@ -238,12 +238,17 @@ to a minute and may time out in the Claude app – the second one works.
 
 `azure-pipelines.yml`:
 - **Build** (every push to `main` and to a branch named `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or
-  `test/` …; other branch names run nothing, and a pull request starts no run of its own): restore → build (warnings
-  are errors; a push that changes only `docs/`, `README.md` or `CLAUDE.md` runs nothing) → unit tests → integration tests → publish the web app → EF migration bundle. Unit and integration tests
-  appear as two test runs under **Tests**. Complete a PR only when its branch's last run is green.
+  `test/` …; other branch names run nothing, and a pull request starts no run of its own; a push that changes only
+  `docs/`, `README.md` or `CLAUDE.md` runs nothing either): restore → build (warnings are errors) → Bicep build + lint
+  of `infra/` (warnings are errors here too, so a Bicep mistake stops the PR) → unit tests → integration tests →
+  publish the web app → EF migration bundle. Unit and integration tests appear as two test runs under **Tests**.
+  Complete a PR only when its branch's last run is green.
 - **Deploy_Dev** (push to `main` only, after Build; one run at a time – *Exclusive lock* on the environment): Bicep
   what-if (preview in the log) → Bicep (`infra/main.bicep`) → migration bundle → `scripts/grant-sql-access.cs` (the
   app identity's database user) → deploy the web app → smoke test `/health/ready` (database + blob storage).
+  The Bicep step makes a new random readiness key for every deployment (never stored); the app gets it as
+  `Health__ReadyKey`, the smoke test sends it as `X-Health-Key`. Without it `/health/ready` answers 404 and does not
+  touch the database (Phase 19). Locally no key is set, so the probe is open.
 
 Work on a branch and merge through a pull request; `main` requires one (branch policies: `docs/azure-setup.md`).
 

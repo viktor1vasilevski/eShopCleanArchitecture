@@ -76,6 +76,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 18. Let the serverless database sleep – no outbox polling (a signal on commit), no database work at start-up,
     housekeeping only while the database is awake anyway, auto-pause 15 min, no deploy for docs-only pushes
     ([`18-database-idle-cost.md`](prompts/18-database-idle-cost.md)).
+19. A key for the readiness probe (new per deployment, never stored; without it 404 and no database call) and Bicep
+    build + lint in the Build stage ([`19-readiness-key-bicep-check.md`](prompts/19-readiness-key-bicep-check.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

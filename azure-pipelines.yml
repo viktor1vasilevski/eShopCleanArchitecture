@@ -86,6 +86,27 @@ stages:
           - script: dotnet build eShopMonolith.slnx --configuration $(buildConfiguration) --no-restore
             displayName: Build
 
+          # The infrastructure is checked on every branch, so a Bicep error stops the PR – not the deployment after the
+          # merge. Any warning fails the step, the same rule as for C#. No Azure sign-in needed. The parameter file needs
+          # a readiness key to compile; a throw-away one is enough here.
+          - script: |
+              set -uo pipefail
+              export HEALTH_READY_KEY="$(openssl rand -base64 32)"
+              log="$(mktemp)"
+              status=0
+              az bicep build --file infra/main.bicep --stdout >/dev/null 2>>"$log" || status=1
+              az bicep build-params --file infra/main.dev.bicepparam --stdout >/dev/null 2>>"$log" || status=1
+              az bicep lint --file infra/main.bicep >>"$log" 2>&1 || status=1
+              az bicep lint --file infra/main.dev.bicepparam >>"$log" 2>&1 || status=1
+              # "A new Bicep release is available" is a notice about the tool, not about our files.
+              findings="$(grep -v 'new Bicep release' "$log" | grep -iE 'error|warning' || true)"
+              cat "$log"
+              if [ "$status" -ne 0 ] || [ -n "$findings" ]; then
+                echo "##vso[task.logissue type=error]Bicep has errors or warnings (see above)."
+                exit 1
+              fi
+            displayName: Check infrastructure (Bicep build + lint)
+
           # Fast, no Docker: architecture rules, domain rules, validators and application services with fakes.
           - script: |
               set -euo pipefail
@@ -187,6 +208,8 @@ stages:
                     scriptLocation: inlineScript
                     inlineScript: |
                       set -euo pipefail
+                      # A throw-away readiness key: the preview needs one, the real one is made in the next step.
+                      export HEALTH_READY_KEY="$(openssl rand -base64 32)"
                       az deployment group what-if \
                         --resource-group "$(resourceGroup)" \
                         --name "eshopmonolith-dev-$(Build.BuildId)-whatif" \
@@ -202,6 +225,11 @@ stages:
                     scriptLocation: inlineScript
                     inlineScript: |
                       set -euo pipefail
+                      # The readiness key (Phase 19): new and random for every deployment, never stored. Bicep gives it
+                      # to the app (Health__ReadyKey); the smoke test sends it. issecret: masked in every log.
+                      HEALTH_READY_KEY="$(openssl rand -base64 32)"
+                      export HEALTH_READY_KEY
+                      echo "##vso[task.setvariable variable=healthReadyKey;issecret=true]${HEALTH_READY_KEY}"
                       outputs=$(az deployment group create \
                         --resource-group "$(resourceGroup)" \
                         --name "eshopmonolith-dev-$(Build.BuildId)" \
@@ -249,12 +277,13 @@ stages:
 
                 # Readiness, not liveness: /health only proves that the process runs; /health/ready proves that the new
                 # version reaches its database and blob storage with its managed identity. 20 x 15 s because a paused
-                # serverless database needs up to a minute to resume (and an F1 app a cold start).
+                # serverless database needs up to a minute to resume (and an F1 app a cold start). Without the key of
+                # this deployment the probe answers 404 (Phase 19). A secret variable reaches a script only through env.
                 - script: |
                     set -u
                     url="https://$(webAppHostName)/health/ready"
                     for i in $(seq 1 20); do
-                      code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$url" || true)
+                      code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -H "X-Health-Key: ${HEALTH_READY_KEY}" "$url" || true)
                       echo "Attempt $i: $url -> $code"
                       [ "$code" = "200" ] && exit 0
                       sleep 15
@@ -262,3 +291,5 @@ stages:
                     echo "##vso[task.logissue type=error]Smoke test failed: $url did not return 200."
                     exit 1
                   displayName: Smoke test /health/ready
+                  env:
+                    HEALTH_READY_KEY: $(healthReadyKey)

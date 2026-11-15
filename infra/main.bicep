@@ -30,6 +30,11 @@ param sqlAdminGroupObjectId string
 @description('Object ID of the developer: sets the Key Vault secret values (Key Vault Secrets Officer) and may browse the image blobs.')
 param developerUserObjectId string
 
+@description('The key a caller of /health/ready must send (X-Health-Key). The pipeline makes a new random one for every deployment and its smoke test sends it; nothing stores it (Phase 19).')
+@secure()
+@minLength(32)
+param healthReadyKey string
+
 // ---------------------------------------------------------------------------------------------
 // Naming: some names must be globally unique (they become DNS names), so add a short stable
 // suffix derived from the resource group. Same RG + env => same names on every deployment.
@@ -155,6 +160,12 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           // AllowedHosts; change both for a custom domain.
           name: 'Shop__PublicBaseUrl'
           value: 'https://${names.webApp}.azurewebsites.net'
+        }
+        {
+          // Only a caller with this key gets an answer from /health/ready (everybody else: 404, no database call). A
+          // secret, but one that lives for one deployment only: the next deployment replaces it.
+          name: 'Health__ReadyKey'
+          value: healthReadyKey
         }
         {
           name: 'BlobStorage__ServiceUri' // no key: the app signs in with its managed identity

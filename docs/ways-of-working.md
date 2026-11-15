@@ -38,7 +38,8 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
   `fix/sql-sequential-ids`.
 - Commits are made by the owner. Messages in English, imperative ("Add catalog entities and admin pages").
 - Pipeline (`azure-pipelines.yml`) on every push to `main` and on every push to a branch with one of the prefixes above
-  (Build only). A branch with any other name runs nothing; a PR starts no run of its own. Stage `Build` (restore → build → unit
+  (Build only). A branch with any other name runs nothing; a PR starts no run of its own; a push that changes only
+  `docs/`, `README.md` or `CLAUDE.md` runs nothing. Stage `Build` (restore → build → Bicep build + lint → unit
   tests → integration tests → package); tests are steps, not separate stages. Push to `main` only: stage `Deploy_Dev`
   (Bicep what-if → Bicep → migrations → SQL access → app → smoke test `/health/ready`), one run at a time (*Exclusive
   lock* on the environment). Azure details: [`azure-setup.md`](azure-setup.md).

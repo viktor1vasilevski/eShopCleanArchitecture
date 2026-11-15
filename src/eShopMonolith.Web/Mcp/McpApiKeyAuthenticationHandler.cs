@@ -1,10 +1,9 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Encodings.Web;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Options;
+using eShopMonolith.Web.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
@@ -44,7 +43,7 @@ public sealed class McpApiKeyAuthenticationHandler(
         if (ReadPresentedKey() is not { } presentedKey)
             return AuthenticateResult.NoResult(); // no key at all: the challenge answers 401
 
-        if (!KeysMatch(presentedKey, options.ApiKey!))
+        if (!SecretComparer.Matches(presentedKey, options.ApiKey!))
         {
             McpLog.InvalidApiKey(Logger);
             return AuthenticateResult.Fail("Invalid API key.");
@@ -90,15 +89,4 @@ public sealed class McpApiKeyAuthenticationHandler(
         string? header = Request.Headers[ApiKeyHeader];
         return string.IsNullOrWhiteSpace(header) ? null : header.Trim();
     }
-
-    /// <summary>
-    /// Constant-time comparison. A plain <c>==</c> stops at the first different character, so the response time would
-    /// tell an attacker how many leading characters are right. Both keys are hashed first: the hashes have the same
-    /// length whatever was sent, so not even the key's length leaks, and <c>FixedTimeEquals</c> always looks at
-    /// every byte.
-    /// </summary>
-    internal static bool KeysMatch(string presented, string expected) =>
-        CryptographicOperations.FixedTimeEquals(
-            SHA256.HashData(Encoding.UTF8.GetBytes(presented)),
-            SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
 }

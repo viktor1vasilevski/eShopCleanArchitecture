@@ -334,7 +334,10 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   suppressed). The error page shows the **trace id**, never exception internals. A request cancelled by the client is
   answered by the framework itself (499, *Debug*) and never reaches the handler. Development keeps the developer
   exception page.
-- Health: `/health` (liveness, no dependencies) and `/health/ready` (database + blob storage).
+- Health: `/health` (liveness, no dependencies, open) and `/health/ready` (database + blob storage). When
+  `Health:ReadyKey` is set (in Azure: a new random key per deployment, made by the pipeline and passed through Bicep),
+  `/health/ready` answers only a caller with `X-Health-Key` (constant-time comparison, `SecretComparer`); everybody
+  else gets a bare 404 and no check runs – an open probe would let anyone keep the serverless database awake (Phase 19).
 - Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer), `mcp` (the MCP endpoint, per IP).
   A POST without a valid anti-forgery token is refused (400) before the limiter, so it does not count.
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
