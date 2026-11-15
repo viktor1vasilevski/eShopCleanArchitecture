@@ -252,14 +252,14 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
     name: 'GP_S_Gen5' // General Purpose, Serverless
     tier: 'GeneralPurpose'
     family: 'Gen5'
-    capacity: 2
+    capacity: 1
   }
   properties: {
     useFreeLimit: true // free offer: 100,000 vCore-seconds + 32 GB per month
-    freeLimitExhaustionBehavior: 'AutoPause' // pause instead of billing when the free amount is used up
+    freeLimitExhaustionBehavior: 'BillOverUsage' // keep running and bill overage once the free monthly amount is used up (can't revert to AutoPause)
     autoPauseDelay: 60 // minutes idle before pausing
     minCapacity: json('0.5')
-    maxSizeBytes: 34359738368 // 32 GB
+    maxSizeBytes: 10737418240 // 10 GB (data + 30% log stays under the 32 GB free storage)
     requestedBackupStorageRedundancy: 'Local'
     zoneRedundant: false
   }
