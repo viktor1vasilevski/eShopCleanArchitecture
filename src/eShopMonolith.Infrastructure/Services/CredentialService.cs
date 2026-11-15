@@ -22,6 +22,7 @@ internal sealed class CredentialService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
     AppDbContext db,
+    OAuthGrants oauthGrants,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICredentialService
 {
@@ -150,6 +151,8 @@ internal sealed class CredentialService(
         // ChangePasswordAsync rotates the security stamp, which invalidates every existing cookie.
         // Re-issue the cookie for this session so the user is not logged out of the current browser.
         await signInManager.RefreshSignInAsync(user);
+        // Apps connected over OAuth (Claude, Phase 22) end with the other sessions.
+        await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
         return Result.Success();
     }
 }

@@ -65,6 +65,8 @@ public sealed class ActivityIndexViewModel
         AuditAction.RecoveryCodesRenewed => "New recovery codes",
         AuditAction.TwoFactorDeviceRemembered => "Device remembered for two-factor sign-in",
         AuditAction.TwoFactorDevicesForgotten => "Remembered devices forgotten",
+        AuditAction.McpAppConnected => "App connected to the MCP endpoint",
+        AuditAction.McpAppRevoked => "App disconnected from the MCP endpoint",
         _ => action.ToString(),
     };
 

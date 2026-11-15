@@ -22,7 +22,7 @@ internal sealed class IdentitySeedingTask(IServiceScopeFactory scopeFactory) : I
             return;
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IdentitySeeder>().SeedAsync(cancellationToken);
+        await Extensions.DatabaseInitializerExtensions.SeedAsync(scope.ServiceProvider, cancellationToken);
         _done = true;
     }
 }

@@ -11,4 +11,11 @@ public interface IAdminLookup
     /// is not locked out. Otherwise <c>null</c>.
     /// </summary>
     Task<string?> FindAdminUserIdAsync(string email, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether the user with this id is still an admin who may use the MCP endpoint – in the <c>Admin</c> role, not
+    /// locked out, with two-factor sign-in on. Asked on every call with an OAuth token (Phase 22), so taking any of it
+    /// away closes the endpoint with the next call, also for a token that is still valid.
+    /// </summary>
+    Task<bool> IsActiveAdminAsync(string userId, CancellationToken cancellationToken = default);
 }

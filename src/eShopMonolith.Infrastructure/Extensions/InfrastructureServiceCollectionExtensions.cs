@@ -44,8 +44,25 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOutbox(configuration);
         services.AddAuditTrail(configuration);
         services.AddBackgroundWork(configuration);
+        services.AddOAuthStores();
 
         return services;
+    }
+
+    /// <summary>
+    /// OpenIddict's stores in <see cref="AppDbContext"/>, the seeding of the MCP clients, pruning and revoking (Phase 22).
+    /// The authorization server itself (endpoints, token format) is configured by the host, next to the MCP endpoint.
+    /// </summary>
+    private static void AddOAuthStores(this IServiceCollection services)
+    {
+        services.AddOpenIddict()
+            .AddCore(core => core.UseEntityFrameworkCore().UseDbContext<AppDbContext>());
+
+        services.AddOptions<OAuthOptions>();
+        services.AddScoped<OAuthClientSeeder>();
+        services.AddScoped<OAuthGrants>();
+        services.AddScoped<IMcpConnections, McpConnections>();
+        services.AddSingleton<ISweepTask, OAuthPruningTask>();
     }
 
     /// <summary>

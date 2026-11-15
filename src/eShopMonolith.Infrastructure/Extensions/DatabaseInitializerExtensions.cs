@@ -21,10 +21,19 @@ public static class DatabaseInitializerExtensions
         await services.SeedIdentityAsync(cancellationToken);
     }
 
-    /// <summary>Seeds roles and the admin user without touching the schema. Idempotent.</summary>
+    /// <summary>
+    /// Seeds roles, the admin user and the MCP's OAuth clients (Phase 22) without touching the schema. Idempotent.
+    /// </summary>
     public static async Task SeedIdentityAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
     {
         await using var scope = services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IdentitySeeder>().SeedAsync(cancellationToken);
+        await SeedAsync(scope.ServiceProvider, cancellationToken);
+    }
+
+    /// <summary>Everything that is seeded, in one scope – start-up (Development, tests) and the background work (Production).</summary>
+    internal static async Task SeedAsync(IServiceProvider scopedServices, CancellationToken cancellationToken)
+    {
+        await scopedServices.GetRequiredService<IdentitySeeder>().SeedAsync(cancellationToken);
+        await scopedServices.GetRequiredService<OAuthClientSeeder>().SeedAsync(cancellationToken);
     }
 }

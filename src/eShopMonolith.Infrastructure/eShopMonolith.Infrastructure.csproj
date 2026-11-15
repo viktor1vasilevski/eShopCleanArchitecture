@@ -15,6 +15,7 @@
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
     <!-- Pin: SqlClient pulls in 9.0.11, which has known vulnerabilities (NU1902/NU1903). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />

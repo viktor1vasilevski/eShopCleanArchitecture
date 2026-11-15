@@ -38,6 +38,10 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
     {
         base.OnModelCreating(builder);
 
+        // OAuth for the MCP endpoint (Phase 22): OpenIddict's applications, authorizations, scopes and tokens, in the
+        // same database and migration history as everything else.
+        builder.UseOpenIddict();
+
         // Readable order numbers: 2026-001000, 2026-001001, ...
         builder.HasSequence<int>(Configurations.OrderConfiguration.NumberSequence).StartsAt(1000);
 

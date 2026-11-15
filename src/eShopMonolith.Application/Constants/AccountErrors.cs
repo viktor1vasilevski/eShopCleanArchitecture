@@ -25,6 +25,10 @@ public static class AccountErrors
     public static readonly Error TwoFactorNotEnabled = new(
         "Account.TwoFactorNotEnabled", "Two-factor sign-in is not set up for this account.");
 
+    /// <summary>"Connected apps" (Phase 22): no connection with this id belongs to the user.</summary>
+    public static readonly Error ConnectionNotFound = new(
+        "Account.ConnectionNotFound", "This connected app does not exist (any more).");
+
     // E-mail links. One error for unknown user, wrong, used or expired token: the page must not tell which.
     public static readonly Error InvalidToken = new(
         "Account.InvalidToken", "This link is not valid any more. It may have expired or been used already – ask for a new one.");

@@ -40,7 +40,7 @@ builder.Services.AddControllersWithViews(options =>
 builder.Services.AddShopRateLimiting(builder.Configuration);
 
 // The admin use cases as tools for an AI assistant (MCP, /mcp) – only when Mcp:ApiKey is configured.
-builder.Services.AddShopMcp(builder.Configuration);
+builder.Services.AddShopMcp(builder.Configuration, builder.Environment);
 
 builder.Services.AddShopHealthChecks(builder.Configuration);
 

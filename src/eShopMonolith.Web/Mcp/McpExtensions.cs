@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Domain.Constants;
+using eShopMonolith.Web.Mcp.OAuth;
 using eShopMonolith.Web.Mcp.Tools;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Services;
@@ -30,7 +32,7 @@ public static class McpExtensions
     /// <summary>The SDK's own <c>ActivitySource</c> and <c>Meter</c> name (spans and metrics per MCP request).</summary>
     public const string SdkTelemetryName = "Experimental.ModelContextProtocol";
 
-    public static IServiceCollection AddShopMcp(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddShopMcp(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var section = configuration.GetSection(McpOptions.SectionName);
         services.AddOptions<McpOptions>().Bind(section).PostConfigure(Normalize);
@@ -40,14 +42,19 @@ public static class McpExtensions
         if (!options.IsEnabled)
             return services; // switched off, or misconfigured (MapShopMcp logs which setting)
 
-        // An additional scheme. AddAuthentication() without a name leaves the default (the Identity cookie) alone.
-        services.AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, McpApiKeyAuthenticationHandler>(McpApiKeyAuthenticationHandler.SchemeName, configureOptions: null);
+        var publicBaseUrl = configuration.GetSection(ShopOptions.SectionName).Get<ShopOptions>()?.PublicBaseUrl
+            ?? throw new InvalidOperationException($"{ShopOptions.SectionName}:PublicBaseUrl is required for the MCP endpoint's OAuth.");
 
-        // Naming the scheme in the policy is what ties the key to this one endpoint: authorization authenticates with
-        // McpApiKey only (a cookie does not count here), and then requires the same role as the admin pages.
+        // Additional schemes. AddAuthentication() without a name leaves the default (the Identity cookie) alone.
+        // Two ways in (Phase 22, step 1 of K8): an OAuth access token, and – until it is removed – the API key.
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, McpApiKeyAuthenticationHandler>(McpApiKeyAuthenticationHandler.SchemeName, configureOptions: null)
+            .AddMcpOAuth(services, publicBaseUrl, environment.IsDevelopment());
+
+        // Naming the schemes in the policy is what ties them to this one endpoint: authorization authenticates with the
+        // token or the key only (a cookie does not count here), and then requires the same role as the admin pages.
         services.AddAuthorizationBuilder().AddPolicy(AuthorizationPolicy, policy => policy
-            .AddAuthenticationSchemes(McpApiKeyAuthenticationHandler.SchemeName)
+            .AddAuthenticationSchemes(McpApiKeyAuthenticationHandler.SchemeName, McpOAuthAuthenticationHandler.SchemeName)
             .RequireAuthenticatedUser()
             .RequireRole(Roles.Admin));
 
@@ -66,7 +73,8 @@ public static class McpExtensions
             .WithTools<OrderTools>(toolJson)
             .WithTools<CustomerTools>(toolJson)
             .WithTools<ReviewTools>(toolJson)
-            .WithRequestFilters(filters => filters.AddCallToolFilter(LogToolCalls));
+            // The log is the outer filter, so a refused write (no mcp:write) is logged with its error code too.
+            .WithRequestFilters(filters => filters.AddCallToolFilter(LogToolCalls).AddCallToolFilter(RequireWriteScope));
 
         // The instructions are sent to the client once, when it connects: context no single tool description can give.
         services.AddOptions<McpServerOptions>().Configure<ShopTime>((server, shopTime) => server.ServerInstructions =
@@ -169,6 +177,20 @@ public static class McpExtensions
         }
 
         return result;
+    };
+
+    /// <summary>
+    /// Only a read-only tool (<c>ReadOnly = true</c>) may run without the scope <c>mcp:write</c> (Phase 22): the admin can
+    /// connect Claude for reading only. A refused call is a tool error, so the model can say why; nothing runs.
+    /// </summary>
+    private static McpRequestHandler<CallToolRequestParams, CallToolResult> RequireWriteScope(
+        McpRequestHandler<CallToolRequestParams, CallToolResult> next) => (context, cancellationToken) =>
+    {
+        var readOnly = context.MatchedPrimitive is McpServerTool tool && tool.ProtocolTool.Annotations?.ReadOnlyHint == true;
+        if (readOnly || context.User?.HasClaim(McpAccess.ScopeClaimType, McpAccess.WriteScope) == true)
+            return next(context, cancellationToken);
+
+        return ValueTask.FromResult(ToolResults.MissingScope(McpAccess.WriteScope));
     };
 
     private static long ElapsedMs(long started) => (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;

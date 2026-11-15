@@ -57,6 +57,14 @@ internal static class ToolResults
         return Error(error.Code, message);
     }
 
+    public const string MissingScopeErrorCode = "Mcp.ScopeMissing";
+
+    /// <summary>The connection was approved for reading only (Phase 22): this tool changes data and needs <paramref name="scope"/>.</summary>
+    public static CallToolResult MissingScope(string scope) => Error(
+        MissingScopeErrorCode,
+        $"{MissingScopeErrorCode}: this connection may only read. The tool changes data and needs the permission \"{scope}\". "
+        + "Nothing was changed. The admin can connect again and tick \"Allow changes\".");
+
     /// <summary><paramref name="result"/> as a tool result: <paramref name="successMessage"/> or the error.</summary>
     public static CallToolResult From(Result result, string successMessage) =>
         result.IsSuccess ? Done(successMessage) : Failed(result.Error);

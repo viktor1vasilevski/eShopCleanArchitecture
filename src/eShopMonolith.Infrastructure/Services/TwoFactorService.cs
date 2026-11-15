@@ -21,6 +21,7 @@ internal sealed class TwoFactorService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
     AppDbContext db,
+    OAuthGrants oauthGrants,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ITwoFactorService
 {
@@ -100,6 +101,8 @@ internal sealed class TwoFactorService(
         AddEvent(AuditAction.TwoFactorReset, user);
         await userManager.SetTwoFactorEnabledAsync(user, false);
         await userManager.ResetAuthenticatorKeyAsync(user);
+        // A connection approved with the old second factor must not outlive it (Phase 22).
+        await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
 
         // The old key is gone, so this session no longer has a working second factor: "password only" until the new
         // key is set up – the admin area sends the user to the set-up page.
@@ -123,6 +126,8 @@ internal sealed class TwoFactorService(
         // This browser: drop its remember cookie, and renew the session's cookie so it survives the new stamp.
         await signInManager.ForgetTwoFactorClientAsync();
         await signInManager.RefreshSignInAsync(user);
+        // "Forget everything that was trusted": the apps connected over OAuth too (Phase 22).
+        await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
         return Result.Success();
     }
 
