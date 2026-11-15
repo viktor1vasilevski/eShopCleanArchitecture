@@ -120,7 +120,8 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
       // App Service pings this path every minute; an instance that stays unhealthy leaves the load balancer and is
       // replaced after an hour. Liveness, not readiness: a paused SQL database must not make the platform restart a
       // healthy app. Only on paid tiers: F1 can enable it, but never replaces an instance (no scale-out), and the
-      // ping every minute would keep the free app – and with its outbox polling, the serverless database – awake.
+      // ping every minute would keep the free app awake. (/health opens no connection, and since Phase 18 the background
+      // work never wakes the database by itself, so on a paid tier with Always On the database can still pause.)
       healthCheckPath: isFreeTier ? null : '/health'
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
@@ -257,7 +258,9 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
   properties: {
     useFreeLimit: true // free offer: 100,000 vCore-seconds + 32 GB per month
     freeLimitExhaustionBehavior: 'BillOverUsage' // keep running and bill overage once the free monthly amount is used up (can't revert to AutoPause)
-    autoPauseDelay: 60 // minutes idle before pausing
+    // Minutes without connections before pausing; 15 is the serverless minimum. Every wake-up is billed at least this
+    // long (0.5 vCore), so shorter is cheaper. The app never wakes the database by itself (Phase 18).
+    autoPauseDelay: 15
     minCapacity: json('0.5')
     maxSizeBytes: 10737418240 // 10 GB (data + 30% log stays under the 32 GB free storage)
     requestedBackupStorageRedundancy: 'Local'

@@ -54,7 +54,7 @@ public sealed class OutboxTests(EShopWebApplicationFactory factory)
     private async Task DrainAsync()
     {
         // Each round in its own scope (own DbContext), like a separate processor.
-        while (await factory.WithServiceAsync<IOutboxProcessor, int>(p => p.ProcessDueAsync()) > 0)
+        while ((await factory.WithServiceAsync<IOutboxProcessor, OutboxRound>(p => p.ProcessDueAsync())).Handled > 0)
         {
         }
     }

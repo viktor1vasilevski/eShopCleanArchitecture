@@ -20,6 +20,14 @@ trigger:
       - docs/*
       - chore/*
       - test/*
+  # A push that changes only documentation runs nothing: it cannot break the build, and a deployment would wake the
+  # serverless database for nothing (migrations, SQL access, restart, smoke test). A push with any other file runs as
+  # usual, docs included.
+  paths:
+    exclude:
+      - docs
+      - README.md
+      - CLAUDE.md
 
 # No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). The build-validation branch
 # policy on main that ran a second build for every PR is switched off at the owner's request (docs/azure-setup.md,

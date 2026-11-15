@@ -13,7 +13,9 @@ builder.Configuration.AddKeyVaultIfConfigured();
 
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration);
+    .AddInfrastructure(builder.Configuration)
+    // Production seeds in the background work, not at start-up (Phase 18).
+    .AddDatabaseStartup(builder.Environment);
 
 // The actor of every audit entry: the request's user (after AddInfrastructure, whose default is "the system").
 builder.Services.AddCurrentUser();
@@ -47,7 +49,7 @@ builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
 
 var app = builder.Build();
 
-// Development migrates and seeds, Production only seeds, Testing does nothing (see the method).
+// Development migrates and seeds; Production and Testing do nothing here – a cold start must not wake the database.
 await app.PrepareDatabaseAsync();
 
 // The order of the middleware below matters: each one only sees what the ones before it let through.

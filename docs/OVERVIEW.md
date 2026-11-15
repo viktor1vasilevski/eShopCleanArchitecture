@@ -73,6 +73,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     drawn on the server, recovery codes ([`16-admin-2fa.md`](prompts/16-admin-2fa.md)).
 17. "Remember this device" for the admin's two-factor sign-in – a browser that entered the code may skip it for 30
     days; "Forget remembered devices" ([`17-admin-2fa-remember-device.md`](prompts/17-admin-2fa-remember-device.md)).
+18. Let the serverless database sleep – no outbox polling (a signal on commit), no database work at start-up,
+    housekeeping only while the database is awake anyway, auto-pause 15 min, no deploy for docs-only pushes
+    ([`18-database-idle-cost.md`](prompts/18-database-idle-cost.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

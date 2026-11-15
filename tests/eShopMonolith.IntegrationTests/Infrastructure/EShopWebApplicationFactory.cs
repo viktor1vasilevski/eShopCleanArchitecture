@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Constants;
@@ -42,6 +43,14 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
     public EShopWebApplicationFactory() => ClientOptions.BaseAddress = BaseAddress;
 
+    /// <summary>The background work's intervals in the tests (Phase 18; minutes in production).</summary>
+    public static readonly TimeSpan BackgroundCheckInterval = TimeSpan.FromMilliseconds(100);
+    public static readonly TimeSpan BackgroundSweepInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan BackgroundActivityWindow = TimeSpan.FromSeconds(1);
+
+    /// <summary>The test database, for tests that must write past EF Core (e.g. a message "another instance" wrote).</summary>
+    public string ConnectionString => BuildConnectionString();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // "Testing" (not Development): Program.cs does not migrate; InitializeAsync does it explicitly.
@@ -58,7 +67,11 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("Mcp:ApiKey", McpApiKey);
         builder.UseSetting("Mcp:AdminUserEmail", AdminEmail);
         builder.UseSetting("Shop:PublicBaseUrl", BaseAddress.ToString()); // the links in account e-mails
-        builder.UseSetting("Outbox:PollInterval", "00:00:00.200"); // tests should not wait 5 seconds per round
+        // Tests cannot wait minutes for a sweep (BackgroundWorkTests relies on these values).
+        builder.UseSetting("BackgroundWork:CheckInterval", BackgroundCheckInterval.ToString("c", CultureInfo.InvariantCulture));
+        builder.UseSetting("BackgroundWork:SweepInterval", BackgroundSweepInterval.ToString("c", CultureInfo.InvariantCulture));
+        builder.UseSetting("BackgroundWork:ActivityWindow", BackgroundActivityWindow.ToString("c", CultureInfo.InvariantCulture));
+        builder.UseSetting("BackgroundWork:FailureRetryDelay", "00:00:01");
         // ExceptionHandlingTests checks the framework's own "request aborted" entry, which is logged at Debug.
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware", "Debug");
 

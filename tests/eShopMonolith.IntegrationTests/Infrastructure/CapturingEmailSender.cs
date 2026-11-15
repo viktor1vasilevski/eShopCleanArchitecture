@@ -8,11 +8,18 @@ namespace eShopMonolith.IntegrationTests.Infrastructure;
 public sealed class CapturingEmailSender : IEmailSender
 {
     private readonly ConcurrentQueue<EmailMessage> _sent = new();
+    private Func<EmailMessage, bool>? _failOnce;
 
     public IReadOnlyCollection<EmailMessage> Sent => _sent;
 
+    /// <summary>The next e-mail that matches fails once (the e-mail service is down for a moment); later sends work.</summary>
+    public void FailOnce(Func<EmailMessage, bool> match) => _failOnce = match;
+
     public Task SendAsync(EmailMessage email, CancellationToken cancellationToken = default)
     {
+        if (_failOnce is { } match && match(email) && Interlocked.CompareExchange(ref _failOnce, null, match) == match)
+            throw new HttpRequestException("The e-mail service is not reachable (test).");
+
         _sent.Enqueue(email);
         return Task.CompletedTask;
     }

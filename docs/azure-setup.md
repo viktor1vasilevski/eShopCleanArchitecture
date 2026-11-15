@@ -10,7 +10,7 @@ Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 | Resource group | `rg-eshopmonolith` (West Europe) | free |
 | User-assigned managed identity | `id-eshopmonolith-dev` | free |
 | App Service plan **F1** (Linux) + web app | `plan-eshopmonolith-dev`, `app-eshopmonolith-dev-<suffix>` | free (60 CPU min/day, no Always On) |
-| Azure SQL server + serverless database (**free offer**) | `sql-eshopmonolith-dev-<suffix>` (Germany West Central), `sqldb-eshopmonolith-dev` | free (100k vCore-s + 32 GB/month, auto-pause at the limit) |
+| Azure SQL server + serverless database (**free offer**) | `sql-eshopmonolith-dev-<suffix>` (Germany West Central), `sqldb-eshopmonolith-dev` | free up to 100k vCore-s + 32 GB/month; **past that it is billed** (`freeLimitExhaustionBehavior: BillOverUsage`, set in the portal and in Bicep – cannot be switched back to "pause at the limit"). Auto-pause after 15 idle minutes; each wake-up costs at least 15 min × 0.5 vCore = 450 vCore-s |
 | Key Vault (Standard, RBAC) | `kv-eshopmono-dev-<suffix>` | cents |
 | Storage account (Standard LRS) + container `product-images` | `steshopmonodev<suffix>` | cents |
 | Email Communication Service + Azure-managed domain + Communication Services | `ecs-…`, `acs-eshopmonolith-dev-<suffix>` | ~0.00025 USD per e-mail |
@@ -20,6 +20,15 @@ Expected total: **0 to a few cents per month**. No Service Bus or Functions (eSh
 
 **F1 note**: the app sleeps after ~20 idle minutes. The outbox sender runs inside the app, so e-mails of an order wait
 until the app is awake again – nothing is lost (Phase 7).
+
+**Keeping the database asleep (Phase 18)**: the free amount (100,000 vCore-s) is about 55 awake hours a month at the
+0.5 vCore minimum. Only visitors, a real outbox message and deployments wake the database: the app does not poll and
+does nothing at start-up (`docs/architecture.md`, "Order e-mails"). A push that changes only `docs/`, `README.md` or
+`CLAUDE.md` does not deploy. To check: Application Insights → Metrics → `shop.database.connections`, split by `source`
+– `background` should be (almost) zero while nobody uses the shop.
+
+**Budget**: a monthly budget of **10 USD** with e-mail alerts is set **by hand** in the portal (Cost Management →
+Budgets), not in Bicep: it holds the owner's e-mail address, which does not belong in the repo.
 
 ## No keys or passwords anywhere
 - The web app uses its **managed identity** for SQL (`Authentication=Active Directory Default`), Blob Storage, Key Vault
@@ -138,8 +147,10 @@ az deployment group what-if -g rg-eshopmonolith -f infra/main.bicep -p infra/mai
 The pipeline runs the same what-if before every deployment (step *Preview infrastructure changes*, not blocking).
 
 ## After the first green deployment: the admin account
-The app seeds the roles on every start, and the admin only when `Seed:Admin:Email` and `Seed:Admin:Password` exist.
-Set them in Key Vault (you have *Key Vault Secrets Officer*), then restart the app. If the portal says the secret is
+The app seeds the roles and – only when `Seed:Admin:Email` and `Seed:Admin:Password` exist – the admin once per app
+start, in the background work's first sweep: right after the first request that uses the database (not at start-up,
+Phase 18). Set the secrets in Key Vault (you have *Key Vault Secrets Officer*), restart the app, then open any page
+that reads the database (or `/health/ready`); a few seconds later the admin can sign in. If the portal says the secret is
 "in a deleted but recoverable state", open *Manage deleted secrets* → *Recover*, then add a *New Version*.
 ```powershell
 $kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
