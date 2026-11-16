@@ -27,22 +27,21 @@ namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
 /// The remote MCP server (Phase 11) end to end: the SDK's own MCP client talks Streamable HTTP to <c>/mcp</c> of the
-/// real app. Covers the door (API key, rate limit, switched off) and that a tool is only another way into the same
-/// use cases (validation, <c>Result</c>, outbox).
+/// real app. Covers the door (OAuth token only since Phase 25, rate limit, switched off) and that a tool is only another
+/// way into the same use cases (validation, <c>Result</c>, outbox). Every test gets its token the way Claude does
+/// (<see cref="McpOAuthFlow"/>); the flow itself is tested in <c>McpOAuthTests</c>.
 /// </summary>
 [Collection(WebAppCollection.Name)]
 public sealed class McpTests(EShopWebApplicationFactory factory)
 {
-    private const string McpPath = "/mcp";
-
-    // ---------------------------------------------------------------- the door: API key
+    // ---------------------------------------------------------------- the door: OAuth token only
 
     [Fact]
-    public async Task Without_a_key_the_answer_is_401_and_not_a_login_page()
+    public async Task Without_a_token_the_answer_is_401_and_not_a_login_page()
     {
         using var client = factory.CreateClientWithoutRedirects();
 
-        var response = await client.SendAsync(InitializeRequest());
+        var response = await client.SendAsync(McpOAuthFlow.InitializeRequest());
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Contains(response.Headers.WwwAuthenticate, h => h.Scheme == "Bearer");
@@ -51,37 +50,31 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task With_a_wrong_key_the_answer_is_401()
+    public async Task The_retired_api_key_or_any_unknown_secret_is_401_with_the_pointer_to_the_sign_in()
     {
+        // Phase 25: a client still configured with the old key gets what any caller without a token gets – the
+        // pointer to the OAuth metadata, from which it can find the sign-in.
         using var client = factory.CreateClientWithoutRedirects();
+        var oldKey = $"{Guid.NewGuid():N}{Guid.NewGuid():N}";
 
-        // Same length as the real key, last character different: the hardest case for a comparison.
-        var almost = factory.McpApiKey[..^1] + (factory.McpApiKey[^1] == 'a' ? 'b' : 'a');
-        var bearer = await client.SendAsync(InitializeRequest(r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", almost)));
-        var header = await client.SendAsync(InitializeRequest(r => r.Headers.Add("X-Api-Key", "wrong")));
+        var bearer = await client.SendAsync(McpOAuthFlow.InitializeRequest(oldKey));
+        using var header = McpOAuthFlow.InitializeRequest();
+        header.Headers.Add("X-Api-Key", oldKey);
+        var apiKeyHeader = await client.SendAsync(header);
 
         Assert.Equal(HttpStatusCode.Unauthorized, bearer.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, header.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, apiKeyHeader.StatusCode);
+        Assert.Contains(bearer.Headers.WwwAuthenticate, h => h.Scheme == "Bearer" && h.Parameter!.Contains("resource_metadata", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task The_key_is_accepted_as_bearer_token_and_as_x_api_key_header()
+    public async Task A_token_does_not_open_the_admin_pages()
     {
-        await using var bearer = await ConnectAsync(headers: new() { ["Authorization"] = $"Bearer {factory.McpApiKey}" });
-        await using var apiKeyHeader = await ConnectAsync(headers: new() { ["X-Api-Key"] = factory.McpApiKey });
-
-        Assert.NotEmpty(await bearer.ListToolsAsync());
-        Assert.NotEmpty(await apiKeyHeader.ListToolsAsync());
-    }
-
-    [Fact]
-    public async Task The_key_does_not_open_the_admin_pages()
-    {
-        // The API key scheme belongs to /mcp only; an admin page still wants the sign-in cookie.
+        // The OAuth scheme belongs to /mcp only; an admin page still wants the sign-in cookie.
+        var token = await McpOAuthFlow.AdminAccessTokenAsync(factory, factory);
         using var client = factory.CreateClientWithoutRedirects();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/Admin");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", factory.McpApiKey);
-        request.Headers.Add("X-Api-Key", factory.McpApiKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var response = await client.SendAsync(request);
 
@@ -89,73 +82,51 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.StartsWith("/Account/Login", response.Headers.Location!.PathAndQuery);
     }
 
-    [Fact]
-    public async Task When_the_configured_admin_is_not_an_admin_the_answer_is_401()
-    {
-        // A valid key must run as a real admin. A customer's e-mail (or a typo) is not enough.
-        var customer = await factory.RegisterCustomerAsync();
-        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:AdminUserEmail", customer.Email));
-        using var client = host.CreateClient();
-
-        var response = await client.SendAsync(InitializeRequest(Authorize));
-
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Contains(factory.Logs.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("Mcp:AdminUserEmail", StringComparison.Ordinal));
-        Assert.DoesNotContain(factory.Logs.Entries, e => e.Message.Contains(customer.Email, StringComparison.OrdinalIgnoreCase));
-    }
+    // ---------------------------------------------------------------- the door: switched off, leftover key, rate limit
 
     [Fact]
-    public async Task An_admin_without_two_factor_sign_in_cannot_be_used_through_MCP()
+    public async Task When_MCP_is_switched_off_neither_the_endpoint_nor_the_sign_in_for_it_exists()
     {
-        // The admin area needs a second factor; the API key must not be a way around it.
-        var (email, _, _) = await factory.CreateAdminAsync(withTwoFactor: false);
-        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:AdminUserEmail", email));
-        using var client = host.CreateClient();
+        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:Enabled", "false"));
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = EShopWebApplicationFactory.BaseAddress });
 
-        var response = await client.SendAsync(InitializeRequest(Authorize));
+        var mcp = await client.SendAsync(McpOAuthFlow.InitializeRequest());
+        var metadata = await client.GetAsync("/.well-known/oauth-authorization-server");
+        var authorize = await client.GetAsync(McpOAuthFlow.AuthorizeUrl(McpOAuthFlow.Pkce.New().Challenge));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
-    // ---------------------------------------------------------------- the door: switched off, rate limit
-
-    [Fact]
-    public async Task When_the_key_is_not_configured_the_endpoint_does_not_exist()
-    {
-        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ApiKey", ""));
-        using var client = host.CreateClient();
-
-        var response = await client.SendAsync(InitializeRequest(Authorize));
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, mcp.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, metadata.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, authorize.StatusCode);
         // ...and the shop itself is unaffected.
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/")).StatusCode);
     }
 
     [Fact]
-    public async Task A_key_that_is_too_short_keeps_the_endpoint_closed_and_is_reported()
+    public async Task A_leftover_api_key_in_the_configuration_is_reported_without_its_value_and_opens_nothing()
     {
-        const string weakKey = "too-short-to-be-a-secret";
-        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ApiKey", weakKey));
+        // The secret Mcp--ApiKey may still be in Key Vault after the deploy of Phase 25.
+        var leftover = $"leftover-{Guid.NewGuid():N}";
+        await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ApiKey", leftover));
         using var client = host.CreateClient();
 
-        var response = await client.SendAsync(InitializeRequest(r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", weakKey)));
+        var response = await client.SendAsync(McpOAuthFlow.InitializeRequest(leftover));
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Contains(factory.Logs.Entries, e => e.Level == LogLevel.Critical && e.Message.Contains("Mcp:ApiKey", StringComparison.Ordinal));
-        Assert.DoesNotContain(factory.Logs.Entries, e => e.Message.Contains(weakKey, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains(factory.Logs.Entries, e => e.Level == LogLevel.Warning && e.Message.StartsWith("Mcp:ApiKey is set but no longer used", StringComparison.Ordinal));
+        Assert.DoesNotContain(factory.Logs.Entries, e => e.Message.Contains(leftover, StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task Calling_too_fast_is_limited()
     {
         await using var host = factory.WithWebHostBuilder(b => b.UseSetting("RateLimiting:McpPermitLimit", "2"));
+        var token = await McpOAuthFlow.AdminAccessTokenAsync(host, factory);
         using var client = host.CreateClient();
 
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 3; i++)
         {
-            using var response = await client.SendAsync(InitializeRequest(Authorize));
+            using var response = await client.SendAsync(McpOAuthFlow.InitializeRequest(token));
             statuses.Add(response.StatusCode);
         }
 
@@ -383,7 +354,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     // ---------------------------------------------------------------- logging
 
     [Fact]
-    public async Task Every_tool_call_is_logged_with_its_outcome_and_the_key_is_never_logged()
+    public async Task Every_tool_call_is_logged_with_its_outcome_and_nothing_secret_is_logged()
     {
         var secretText = CatalogTestData.Unique("Confidential");
         await using var mcp = await ConnectAsync();
@@ -394,46 +365,16 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         var entries = factory.Logs.Entries;
         Assert.Contains(entries, e => e.Level == LogLevel.Information && e.Message.StartsWith("MCP tool ListCategories succeeded", StringComparison.Ordinal));
         Assert.Contains(entries, e => e.Level == LogLevel.Warning && e.Message.StartsWith("MCP tool GetOrder returned an error (Order.NotFound)", StringComparison.Ordinal));
-        // Neither the key nor what was asked for ends up in a log.
-        Assert.DoesNotContain(entries, e => e.Message.Contains(factory.McpApiKey, StringComparison.Ordinal));
+        // What was asked for never ends up in a log (the tokens: McpOAuthTests).
         Assert.DoesNotContain(entries, e => e.Message.Contains(secretText, StringComparison.Ordinal));
+        // Phase 25: no scheme looks at a token as if it were a key any more (C1 – one false warning per OAuth call).
+        Assert.DoesNotContain(entries, e => e.Message.Contains("API key is invalid", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- helpers
 
-    /// <summary>An MCP client (the SDK's) connected to the test server's <c>/mcp</c> – by default with the right key.</summary>
-    private async Task<McpClient> ConnectAsync(Dictionary<string, string>? headers = null)
-    {
-        var http = factory.CreateClient();
-        var transport = new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(http.BaseAddress!, McpPath),
-                TransportMode = HttpTransportMode.StreamableHttp,
-                AdditionalHeaders = headers ?? new() { ["Authorization"] = $"Bearer {factory.McpApiKey}" },
-            },
-            http,
-            loggerFactory: null,
-            ownsHttpClient: true);
-
-        return await McpClient.CreateAsync(transport);
-    }
-
-    private void Authorize(HttpRequestMessage request) =>
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", factory.McpApiKey);
-
-    /// <summary>The first message of every MCP conversation, as a raw HTTP request (for status code tests).</summary>
-    private static HttpRequestMessage InitializeRequest(Action<HttpRequestMessage>? configure = null)
-    {
-        const string body = """
-            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tests","version":"1.0"}}}
-            """;
-        var request = new HttpRequestMessage(HttpMethod.Post, McpPath) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-        request.Headers.Accept.ParseAdd("application/json");
-        request.Headers.Accept.ParseAdd("text/event-stream");
-        configure?.Invoke(request);
-        return request;
-    }
+    /// <summary>An MCP client (the SDK's) on the test server's <c>/mcp</c>, with a token of the seeded admin.</summary>
+    private Task<McpClient> ConnectAsync() => McpOAuthFlow.ConnectAdminAsync(factory, factory);
 
     private static string TextOf(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 

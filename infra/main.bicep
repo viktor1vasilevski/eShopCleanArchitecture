@@ -168,6 +168,12 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           value: healthReadyKey
         }
         {
+          // The MCP endpoint (/mcp) and its OAuth authorization server. Not a secret: the only way in is a token the
+          // admin approved after signing in with the second factor (Phase 25 removed the API key). 'false' = 404.
+          name: 'Mcp__Enabled'
+          value: 'true'
+        }
+        {
           name: 'BlobStorage__ServiceUri' // no key: the app signs in with its managed identity
           value: storage.properties.primaryEndpoints.blob
         }
@@ -280,8 +286,8 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Key Vault (RBAC model). Holds Seed--Admin--Email and Seed--Admin--Password, and – optional, Phase 11 – Mcp--ApiKey
-// and Mcp--AdminUserEmail (the MCP endpoint /mcp exists only when they are set). All set by the developer.
+// Key Vault (RBAC model). Holds Seed--Admin--Email and Seed--Admin--Password, set by the developer. (Mcp--ApiKey and
+// Mcp--AdminUserEmail of Phase 11 are no longer used since Phase 25; delete them if they are still there.)
 // ---------------------------------------------------------------------------------------------
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: names.keyVault

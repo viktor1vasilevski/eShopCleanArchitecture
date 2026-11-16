@@ -9,15 +9,9 @@ internal static partial class McpLog
     [LoggerMessage(Level = LogLevel.Information, Message = "MCP endpoint enabled at {Path}.")]
     public static partial void Enabled(ILogger logger, string path);
 
-    [LoggerMessage(Level = LogLevel.Critical, Message = "MCP endpoint NOT enabled although an API key is set: {Problem}")]
-    public static partial void Misconfigured(ILogger logger, string problem);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "MCP request rejected: the API key is invalid.")]
-    public static partial void InvalidApiKey(ILogger logger);
-
-    [LoggerMessage(Level = LogLevel.Error,
-        Message = "MCP request rejected: the API key is valid, but the user of Mcp:AdminUserEmail does not exist, is not an admin or is locked out.")]
-    public static partial void AdminNotFound(ILogger logger);
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "{Setting} is set but no longer used: MCP accepts OAuth tokens only (Phase 25). Delete the secret (Mcp--ApiKey, and Mcp--AdminUserEmail) from Key Vault.")]
+    public static partial void RetiredApiKeyStillSet(ILogger logger, string setting);
 
     [LoggerMessage(Level = LogLevel.Warning,
         Message = "MCP request rejected: the OAuth token is valid, but its user is no longer an admin with two-factor sign-in (or is locked out).")]

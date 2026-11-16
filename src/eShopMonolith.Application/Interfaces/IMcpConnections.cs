@@ -15,7 +15,9 @@ public interface IMcpConnections
 
     /// <summary>
     /// Records the admin's approval of <paramref name="clientId"/> for <paramref name="scopes"/> – a permanent
-    /// authorization, which every token of this connection belongs to – and returns its id.
+    /// authorization, which every token of this connection belongs to – and returns its id. One connection per app
+    /// (Phase 25): an existing one with exactly these scopes is reused; existing ones with other scopes are revoked
+    /// and replaced.
     /// </summary>
     Task<string> ApproveAsync(string userId, string clientId, IReadOnlyCollection<string> scopes, CancellationToken cancellationToken = default);
 
