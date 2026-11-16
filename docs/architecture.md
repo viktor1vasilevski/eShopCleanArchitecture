@@ -339,6 +339,12 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`;
   no `Server` header. Views therefore have no inline code: `wwwroot/js/site.js` (`data-confirm`), `js/admin/*.js`,
   CSS classes (`stars-0 … stars-100` in `css/stars.css`, `shop-narrow`).
+- **One CSP exception** (Phase 24): browsers apply `form-action` to the redirects that follow a form submission, too.
+  The OAuth consent form posts to us, and we answer with a redirect to the app (`https://claude.ai/…`), which
+  `form-action 'self'` would block. So **only the consent page** gets `form-action 'self' <origin>`, through
+  `HttpContext.AllowFormTarget`. The origin is the one of the request's `redirect_uri`, which OpenIddict has already
+  checked against the client's registered URIs. Every other response keeps `'self'`. Integration tests check the
+  header; they cannot check the browser's behaviour.
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429) – only through the status-code-pages middleware; called
   directly the page answers 404, so nobody can produce fake 500s with `?code=500`.

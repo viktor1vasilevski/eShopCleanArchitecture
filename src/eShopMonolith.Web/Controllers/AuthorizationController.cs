@@ -6,6 +6,7 @@ using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Mcp.OAuth;
 using eShopMonolith.Web.Models.OAuth;
 using eShopMonolith.Web.Options;
+using eShopMonolith.Web.Security;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -68,6 +69,10 @@ public sealed class AuthorizationController(IMcpConnections connections, IOption
             if (HttpMethods.IsPost(Request.Method))
                 return Refuse(Errors.AccessDenied, "The admin did not allow the connection.");
 
+            // "Allow" posts to us, and we answer with a redirect to the app – which the browser checks against this
+            // page's form-action as well (Phase 24). The redirect URI is a registered one: OpenIddict checked it before
+            // this action ran.
+            HttpContext.AllowFormTarget(new Uri(request.RedirectUri!));
             return View("Consent", new ConsentViewModel
             {
                 ClientName = await connections.GetClientNameAsync(request.ClientId!, cancellationToken) ?? request.ClientId!,

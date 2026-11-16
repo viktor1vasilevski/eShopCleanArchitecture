@@ -88,6 +88,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 23. Back-off for a background round that keeps failing – 1 min doubling up to 1 h, reset on success, one Error at the
     cap; a lasting fault no longer keeps the database awake
     ([`23-background-failure-backoff.md`](prompts/23-background-failure-backoff.md)).
+24. The OAuth consent page may send its answer to the registered app – `form-action` widened by one validated origin,
+    on that page only; Chrome had blocked "Allow" ([`24-consent-form-action-csp.md`](prompts/24-consent-form-action-csp.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

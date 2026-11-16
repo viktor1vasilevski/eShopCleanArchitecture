@@ -19,7 +19,8 @@ public static class SecurityHeaders
         "img-src 'self' data: blob:; " +
         "font-src 'self'; " +
         "connect-src 'self'; " +
-        // Forms may only be sent to us (an injected <form action="https://evil..."> would not submit).
+        // Forms may only be sent to us (an injected <form action="https://evil..."> would not submit). One exception,
+        // for one response: the OAuth consent page (AllowFormTarget).
         "form-action 'self'; " +
         // No other site may show our pages in a frame (clickjacking).
         "frame-ancestors 'none'; " +
@@ -31,6 +32,31 @@ public static class SecurityHeaders
     /// port, which <c>connect-src 'self'</c> would block.
     /// </summary>
     public const string DevelopmentConnectSources = "connect-src 'self' ws://localhost:* wss://localhost:*";
+
+    private const string FormAction = "form-action 'self'";
+
+    /// <summary>The key in <see cref="HttpContext.Items"/> under which a response's extra form target is kept.</summary>
+    private static readonly object FormTargetKey = new();
+
+    /// <summary>
+    /// For this one response: forms may also lead to <paramref name="target"/>'s origin (scheme, host, port – never a
+    /// path). Browsers apply <c>form-action</c> to the redirects that follow a form submission, too (Phase 24): the OAuth
+    /// consent form posts to us, and we answer with a redirect to the app that asked. Call it only with a URL that was
+    /// <b>validated</b> on the server (a registered redirect URI) – never with one a visitor chose.
+    /// </summary>
+    public static void AllowFormTarget(this HttpContext context, Uri target)
+    {
+        if (!target.IsAbsoluteUri || (target.Scheme != Uri.UriSchemeHttps && target.Scheme != Uri.UriSchemeHttp))
+            throw new ArgumentException("Only an absolute http(s) URL can be a form target.", nameof(target));
+
+        context.Items[FormTargetKey] = target.GetLeftPart(UriPartial.Authority);
+    }
+
+    /// <summary>The policy for this response: <paramref name="policy"/>, widened only if the response asked for it.</summary>
+    private static string PolicyFor(HttpContext context, string policy) =>
+        context.Items.TryGetValue(FormTargetKey, out var target) && target is string origin
+            ? policy.Replace(FormAction, $"{FormAction} {origin}", StringComparison.Ordinal)
+            : policy;
 
     /// <summary>
     /// Adds the headers to every response – pages, static files, redirects and error pages. Registered first in the
@@ -48,7 +74,7 @@ public static class SecurityHeaders
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
-                headers.ContentSecurityPolicy = policy;
+                headers.ContentSecurityPolicy = PolicyFor(context, policy);
                 // Do not guess a file's type from its content (an uploaded "image" is never run as a script).
                 headers.XContentTypeOptions = "nosniff";
                 // Other sites see only our origin, never the path or query (search terms, order ids).
