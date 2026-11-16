@@ -27,7 +27,8 @@ namespace eShopMonolith.Infrastructure.Background;
 /// <para>
 /// Each outbox round gets its own DI scope (and so its own DbContext), like a separate request: a context kept from an
 /// earlier round would hand back its own tracked copy of a message the claim returns again. An error is logged and the
-/// loop goes on; it never stops on its own.
+/// loop goes on; it never stops on its own. A round that keeps failing is tried later and later
+/// (<see cref="FailureBackoff"/>, Phase 23).
 /// </para>
 /// </summary>
 internal sealed partial class BackgroundWorkService(
@@ -49,6 +50,7 @@ internal sealed partial class BackgroundWorkService(
         var tasks = sweepTasks.ToList();
         DateTime? retryAtUtc = null;
         var lastSweepUtc = DateTime.MinValue;
+        var backoff = new FailureBackoff(settings.FailureRetryDelay, settings.MaxFailureRetryDelay);
 
         try
         {
@@ -72,13 +74,27 @@ internal sealed partial class BackgroundWorkService(
                     // A retry that is not due yet was not claimed in this round: keep it.
                     var pendingRetry = retryDue ? null : retryAtUtc;
                     retryAtUtc = Earliest(await DrainOutboxAsync(stoppingToken), pendingRetry);
+                    backoff.Succeeded();
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
-                    // E.g. the database is not reachable for a moment. The messages are safe in the outbox; real work
-                    // (a signal or a retry) is tried again soon, a sweep simply waits for the next one.
-                    LogRoundFailed(ex);
-                    retryAtUtc = signalled || retryDue ? now + settings.FailureRetryDelay : retryAtUtc;
+                    // E.g. the database is not reachable for a moment. The messages are safe in the outbox. Real work (a
+                    // signal or a retry) is tried again – soon after a first failure, later and later while it keeps
+                    // failing (Phase 23), so a lasting fault cannot keep the database awake. A sweep simply waits for
+                    // the next one. A new signal is still tried at once: its request has just woken the database.
+                    if (signalled || retryDue)
+                    {
+                        var delay = backoff.Failed();
+                        retryAtUtc = now + delay.Wait;
+                        if (delay.JustReachedMax)
+                            LogRoundKeepsFailing(ex, backoff.ConsecutiveFailures, delay.Wait);
+                        else
+                            LogRoundFailed(ex);
+                    }
+                    else
+                    {
+                        LogRoundFailed(ex);
+                    }
                 }
 
                 if (sweep)
@@ -131,6 +147,10 @@ internal sealed partial class BackgroundWorkService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Processing the outbox failed; trying again later.")]
     private partial void LogRoundFailed(Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "Processing the outbox failed {Failures} times in a row; trying again only every {Delay} until it works.")]
+    private partial void LogRoundKeepsFailing(Exception exception, int failures, TimeSpan delay);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Background task \"{Task}\" failed; trying again in the next sweep.")]
     private partial void LogSweepTaskFailed(Exception exception, string task);
