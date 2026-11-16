@@ -89,6 +89,8 @@ public static class InfrastructureServiceCollectionExtensions
             // Otherwise a request could come and go between two looks, and its sweep would be missed.
             .Validate(o => o.CheckInterval <= o.ActivityWindow,
                 $"{BackgroundWorkOptions.SectionName}:CheckInterval must not be longer than ActivityWindow.")
+            .Validate(o => o.MaxFailureRetryDelay >= o.FailureRetryDelay,
+                $"{BackgroundWorkOptions.SectionName}:MaxFailureRetryDelay must not be shorter than FailureRetryDelay.")
             .ValidateOnStart();
 
         services.AddHostedService<BackgroundWorkService>();

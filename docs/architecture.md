@@ -176,6 +176,12 @@ BackgroundWorkService (signal | known retry | sweep) ──► OutboxProcessor �
   Application Insights; on a quiet day the background count is zero.
 - Nothing runs at start-up: a cold start of the free App Service plan does not wake the database. Proven by
   `BackgroundWorkTests` (an idle app opens no connection; an unannounced message waits until the database is used).
+- **A round that keeps failing backs off** (Phase 23). If a round with real work throws (the database cannot be reached,
+  a claim that no longer fits the schema, a permission taken away), the next try waits `BackgroundWork:FailureRetryDelay`
+  (1 min). The wait doubles after each further failure, up to `BackgroundWork:MaxFailureRetryDelay` (1 h), and a
+  success resets it (`FailureBackoff`). A lasting fault therefore wakes the database at most once an hour, not every
+  minute. It logs one **Error** when the wait reaches the maximum; every other failure is a Warning. A new signal is
+  still tried at once, because its request has just woken the database. Proven by `BackgroundFailureBackoffTests`.
 - `OrderEventRecorder` adds the message in the same unit of work as the order change: never an order without its
   e-mail, never an e-mail for an order that was not saved. No message for *Delivered*.
 - **Claim before send** (Phase 12): `IOutboxRepository.ClaimDueAsync` picks the due rows and writes a 2-minute lease

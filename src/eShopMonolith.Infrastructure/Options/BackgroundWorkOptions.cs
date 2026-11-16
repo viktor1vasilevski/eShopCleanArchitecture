@@ -24,6 +24,15 @@ public sealed class BackgroundWorkOptions
     /// <summary>How often the background work looks at its own clock and counters. In memory only, no database.</summary>
     public TimeSpan CheckInterval { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>After a failed round with real work (e.g. the database was not reachable), the next try.</summary>
+    /// <summary>
+    /// After a failed round with real work (e.g. the database was not reachable), the first wait before the next try. It
+    /// doubles with every further failure in a row, up to <see cref="MaxFailureRetryDelay"/> (Phase 23).
+    /// </summary>
     public TimeSpan FailureRetryDelay { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// The longest wait between two tries of a round that keeps failing: a lasting fault then wakes the database at most
+    /// once per this time, instead of every minute.
+    /// </summary>
+    public TimeSpan MaxFailureRetryDelay { get; set; } = TimeSpan.FromHours(1);
 }
