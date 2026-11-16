@@ -9,6 +9,7 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.IntegrationTests.Infrastructure;
+using eShopMonolith.Web.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -85,6 +86,28 @@ public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
         var refused = await mcp.CallToolAsync("CreateCategory", new Dictionary<string, object?> { ["name"] = CatalogTestData.Unique("Refused") });
         Assert.True(refused.IsError);
         Assert.Contains("Mcp.ScopeMissing", Assert.IsType<TextContentBlock>(Assert.Single(refused.Content)).Text, StringComparison.Ordinal);
+    }
+
+    // Phase 24: a browser applies form-action to the redirect after "Allow" – the test client does not, so the policy
+    // itself is asserted. Without the app's origin there, Chrome blocks the code on its way to Claude.
+    [Theory]
+    [InlineData(McpAccess.ClaudeAiClientId, McpAccess.ClaudeAiRedirectUri, "https://claude.ai")]
+    [InlineData(McpAccess.ClaudeCodeClientId, "http://localhost:33418/callback", "http://localhost:33418")]
+    public async Task The_consent_page_lets_its_form_lead_to_the_registered_app_and_nowhere_else(
+        string clientId, string redirectUri, string origin)
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var consent = await admin.GetAsync(AuthorizeUrl(Pkce.New().Challenge, ("client_id", clientId), ("redirect_uri", redirectUri)));
+        var home = await admin.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.OK, consent.StatusCode);
+        // Exactly the normal policy with one origin added to form-action – nothing else is widened.
+        var expected = SecurityHeaders.ContentSecurityPolicy.Replace(
+            "form-action 'self';", $"form-action 'self' {origin};", StringComparison.Ordinal);
+        Assert.Equal(expected, string.Join(", ", consent.Headers.GetValues("Content-Security-Policy")));
+        // Any other page of the same session keeps the strict policy.
+        Assert.Equal(SecurityHeaders.ContentSecurityPolicy, string.Join(", ", home.Headers.GetValues("Content-Security-Policy")));
     }
 
     [Fact]
