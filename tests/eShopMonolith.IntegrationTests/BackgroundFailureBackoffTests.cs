@@ -16,7 +16,13 @@ namespace eShopMonolith.IntegrationTests;
 /// Phase 23: a background round that keeps failing is tried later and later, so a lasting fault cannot keep the
 /// serverless database awake. No database and no web app here: the background service runs on its own, with an outbox
 /// processor that fails on purpose and milliseconds instead of minutes.
+/// <para>
+/// The exact sequence is proven without a clock (the first two tests). The runs with the real clock assert only what a
+/// slow, busy build agent cannot break: a stall makes waits longer, never shorter, so the bounds are one-sided. They run
+/// in their own collection, after the parallel tests, so the web apps starting next to them do not steal their threads.
+/// </para>
 /// </summary>
+[Collection(RealClockCollection.Name)]
 public sealed class BackgroundFailureBackoffTests
 {
     [Fact]
@@ -60,11 +66,11 @@ public sealed class BackgroundFailureBackoffTests
         await Task.Delay(TimeSpan.FromSeconds(3.5));
 
         var tries = processor.Tries;
-        Assert.InRange(tries.Count, 5, 9);
-        var gaps = tries.Zip(tries.Skip(1), (a, b) => b - a).ToList();
-        // Growing: the last waits are the maximum, far longer than the first.
-        Assert.True(gaps[^1] >= TimeSpan.FromMilliseconds(650), $"The last wait was {gaps[^1].TotalMilliseconds} ms.");
-        Assert.True(gaps[0] < TimeSpan.FromMilliseconds(400), $"The first wait was {gaps[0].TotalMilliseconds} ms.");
+        // At most ~7 on time; a stalled agent only makes it fewer. Far below the ~35 without a back-off.
+        Assert.InRange(tries.Count, 3, 10);
+        // The back-off reached its maximum: the last wait is close to 800 ms (100 ms without a back-off).
+        var lastWait = tries[^1] - tries[^2];
+        Assert.True(lastWait >= TimeSpan.FromMilliseconds(650), $"The last wait was {lastWait.TotalMilliseconds} ms.");
         Assert.Single(run.Logs.Entries, e => e.Level == LogLevel.Error);
     }
 
@@ -80,9 +86,10 @@ public sealed class BackgroundFailureBackoffTests
         run.Signal.Notify();
         await WaitUntilAsync(() => processor.Tries.Count >= 7);
 
-        // Try 6 failed after the success: try 7 comes after the first delay, not after 800 ms or more.
+        // Try 6 failed after the success: try 7 comes after the first delay (100 ms). Without the reset it would be the
+        // fifth failure in a row and wait 1,600 ms.
         var tries = processor.Tries;
-        Assert.True(tries[6] - tries[5] < TimeSpan.FromMilliseconds(500), $"Waited {(tries[6] - tries[5]).TotalMilliseconds} ms.");
+        Assert.True(tries[6] - tries[5] < TimeSpan.FromMilliseconds(1200), $"Waited {(tries[6] - tries[5]).TotalMilliseconds} ms.");
     }
 
     [Fact]

@@ -70,3 +70,12 @@ committed yet.
   - Release build with 0 warnings;
   - Architecture 26, Domain 108 and Application 238 green;
   - integration 207 (202 old + 5 new) green, **twice**.
+- **Pipeline run 337 (first push) failed**: in the real-clock run, the first retry, due after 100 ms, came after 929 ms.
+  The 2-core agent was busy starting the other tests' web apps and containers. It was a fragile test, not a bug.
+  - The exact sequence stays proven by the clock-free tests.
+  - The real-clock tests now assert only one-sided bounds: a stall can make a wait longer, never shorter. They no
+    longer check the first wait; they check fewer tries than without a back-off, a last wait close to the maximum, and
+    one Error.
+  - They run in a new `RealClockCollection` with parallelization disabled, i.e. alone after the parallel tests.
+  - Re-checked: the full integration suite green twice; the 5 tests green 3 times under full CPU load (a busy loop on
+    every core).
