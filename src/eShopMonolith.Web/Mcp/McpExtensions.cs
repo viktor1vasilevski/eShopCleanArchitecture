@@ -20,8 +20,10 @@ namespace eShopMonolith.Web.Mcp;
 /// The remote MCP server (Phase 11): the shop's admin use cases as <b>tools</b> for an AI assistant (the Claude app
 /// through a custom connector, Claude Code), over Streamable HTTP at <see cref="Path"/>.
 /// <para>
-/// Everything here is behind one question – is <c>Mcp:ApiKey</c> configured? If not, no authentication scheme, no MCP
-/// services and no endpoint are added: <c>/mcp</c> is an unknown URL (404) and the app is exactly what it was before.
+/// Everything here is behind one setting, <c>Mcp:Enabled</c> (Phase 25). Off: no authentication scheme, no MCP
+/// services, no authorization server and no endpoint – <c>/mcp</c> is an unknown URL (404). On: the only way in is an
+/// OAuth access token (Phase 22) that the admin approved after signing in with the second factor. The API key of
+/// Phase 11 is gone.
 /// </para>
 /// </summary>
 public static class McpExtensions
@@ -35,26 +37,23 @@ public static class McpExtensions
     public static IServiceCollection AddShopMcp(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var section = configuration.GetSection(McpOptions.SectionName);
-        services.AddOptions<McpOptions>().Bind(section).PostConfigure(Normalize);
+        services.AddOptions<McpOptions>().Bind(section);
 
         var options = section.Get<McpOptions>() ?? new McpOptions();
-        Normalize(options);
-        if (!options.IsEnabled)
-            return services; // switched off, or misconfigured (MapShopMcp logs which setting)
+        if (!options.Enabled)
+            return services;
 
         var publicBaseUrl = configuration.GetSection(ShopOptions.SectionName).Get<ShopOptions>()?.PublicBaseUrl
             ?? throw new InvalidOperationException($"{ShopOptions.SectionName}:PublicBaseUrl is required for the MCP endpoint's OAuth.");
 
-        // Additional schemes. AddAuthentication() without a name leaves the default (the Identity cookie) alone.
-        // Two ways in (Phase 22, step 1 of K8): an OAuth access token, and – until it is removed – the API key.
+        // An additional scheme. AddAuthentication() without a name leaves the default (the Identity cookie) alone.
         services.AddAuthentication()
-            .AddScheme<AuthenticationSchemeOptions, McpApiKeyAuthenticationHandler>(McpApiKeyAuthenticationHandler.SchemeName, configureOptions: null)
             .AddMcpOAuth(services, publicBaseUrl, environment.IsDevelopment());
 
-        // Naming the schemes in the policy is what ties them to this one endpoint: authorization authenticates with the
-        // token or the key only (a cookie does not count here), and then requires the same role as the admin pages.
+        // Naming the scheme in the policy is what ties it to this one endpoint: authorization authenticates with the
+        // OAuth token only (a cookie does not count here), and then requires the same role as the admin pages.
         services.AddAuthorizationBuilder().AddPolicy(AuthorizationPolicy, policy => policy
-            .AddAuthenticationSchemes(McpApiKeyAuthenticationHandler.SchemeName, McpOAuthAuthenticationHandler.SchemeName)
+            .AddAuthenticationSchemes(McpOAuthAuthenticationHandler.SchemeName)
             .RequireAuthenticatedUser()
             .RequireRole(Roles.Admin));
 
@@ -101,7 +100,7 @@ public static class McpExtensions
     /// </summary>
     public static IApplicationBuilder UseShopMcp(this WebApplication app)
     {
-        var enabled = app.Services.GetRequiredService<IOptions<McpOptions>>().Value.IsEnabled;
+        var enabled = app.Services.GetRequiredService<IOptions<McpOptions>>().Value.Enabled;
 
         return app.Use((context, next) =>
         {
@@ -119,18 +118,15 @@ public static class McpExtensions
         });
     }
 
-    /// <summary>Maps <see cref="Path"/> – only when configured. Requires the API key, then applies the rate limit.</summary>
+    /// <summary>Maps <see cref="Path"/> – only when switched on. Requires an OAuth token, then applies the rate limit.</summary>
     public static void MapShopMcp(this WebApplication app)
     {
-        var options = app.Services.GetRequiredService<IOptions<McpOptions>>().Value;
-        if (options.Problem is { } problem)
-        {
-            // A key that is too weak (or no admin to run as) must not open the shop – and must not go unnoticed.
-            McpLog.Misconfigured(app.Logger, problem);
-            return;
-        }
+        // Phase 25 removed the API key. A key left in Key Vault opens nothing, but it is a secret nobody needs any more:
+        // say so once, without its value, so it gets deleted.
+        if (!string.IsNullOrWhiteSpace(app.Configuration[McpOptions.RetiredApiKeySetting]))
+            McpLog.RetiredApiKeyStillSet(app.Logger, McpOptions.RetiredApiKeySetting);
 
-        if (!options.IsEnabled)
+        if (!app.Services.GetRequiredService<IOptions<McpOptions>>().Value.Enabled)
             return;
 
         app.MapMcp(Path)
@@ -194,11 +190,4 @@ public static class McpExtensions
     };
 
     private static long ElapsedMs(long started) => (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-
-    /// <summary>A secret pasted with a trailing line break (a common Key Vault accident) would never match.</summary>
-    private static void Normalize(McpOptions options)
-    {
-        options.ApiKey = options.ApiKey?.Trim();
-        options.AdminUserEmail = options.AdminUserEmail?.Trim();
-    }
 }

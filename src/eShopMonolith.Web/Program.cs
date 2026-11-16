@@ -39,7 +39,7 @@ builder.Services.AddControllersWithViews(options =>
 
 builder.Services.AddShopRateLimiting(builder.Configuration);
 
-// The admin use cases as tools for an AI assistant (MCP, /mcp) – only when Mcp:ApiKey is configured.
+// The admin use cases as tools for an AI assistant (MCP, /mcp, OAuth) – only when Mcp:Enabled is true.
 builder.Services.AddShopMcp(builder.Configuration, builder.Environment);
 
 builder.Services.AddShopHealthChecks(builder.Configuration);
@@ -82,7 +82,7 @@ app.UseRateLimiter();
 app.MapStaticAssets();
 app.MapShopHealthChecks();
 
-// Remote MCP server: API key + rate limit. Not mapped (404) when Mcp:ApiKey is not configured.
+// Remote MCP server: OAuth token + rate limit. Not mapped (404) when Mcp:Enabled is false.
 app.MapShopMcp();
 
 app.MapControllerRoute(

@@ -2,7 +2,7 @@ using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Extensions;
-using eShopMonolith.Web.Mcp;
+using eShopMonolith.Web.Mcp.OAuth;
 
 namespace eShopMonolith.Web.Services;
 
@@ -30,7 +30,7 @@ internal sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentU
 
     public AuditChannel Channel => accessor.HttpContext is null
         ? AuditChannel.Background
-        : SignedIn?.HasClaim(McpApiKeyAuthenticationHandler.AuthMethodClaim, McpApiKeyAuthenticationHandler.AuthMethodValue) == true
+        : SignedIn?.HasClaim(McpOAuthAuthenticationHandler.AuthMethodClaim, McpOAuthAuthenticationHandler.AuthMethodValue) == true
             ? AuditChannel.Mcp
             : AuditChannel.Web;
 

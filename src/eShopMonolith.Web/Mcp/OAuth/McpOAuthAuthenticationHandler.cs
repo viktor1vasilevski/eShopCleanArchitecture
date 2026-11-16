@@ -15,8 +15,8 @@ namespace eShopMonolith.Web.Mcp.OAuth;
 /// Authentication scheme <see cref="SchemeName"/> for <c>/mcp</c> (Phase 22): a request with a valid OAuth access token
 /// is the admin who approved it. OpenIddict's validation checks the token – issued by this app, for this resource
 /// (audience), not expired, its authorization not revoked. This handler then asks Identity whether the user is
-/// <b>still</b> an admin with two-factor sign-in, and builds the same principal as the API key does (admin role, the
-/// <c>auth_method = mcp</c> claim the audit trail reads), plus one claim per granted scope.
+/// <b>still</b> an admin with two-factor sign-in, and builds the principal: admin role, the <c>auth_method = mcp</c>
+/// claim the audit trail reads, and one claim per granted scope. Since Phase 25 it is the only way into <c>/mcp</c>.
 /// <para>
 /// Its challenge is forwarded to the MCP SDK's handler, which answers <c>401</c> with
 /// <c>WWW-Authenticate: Bearer resource_metadata="…"</c> – the pointer a client follows to find the authorization server.
@@ -31,6 +31,10 @@ public sealed class McpOAuthAuthenticationHandler(
 {
     public const string SchemeName = "McpOAuth";
 
+    /// <summary>The claim that tells "admin through MCP" from "admin in the browser" (read by the audit trail).</summary>
+    public const string AuthMethodClaim = "auth_method";
+    public const string AuthMethodValue = "mcp";
+
     private const string BearerPrefix = "Bearer ";
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -43,8 +47,8 @@ public sealed class McpOAuthAuthenticationHandler(
         var validated = await Context.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
         if (!validated.Succeeded)
         {
-            // Not a token of this server (e.g. the API key sent as a bearer – the other scheme takes it), expired or
-            // revoked. No details: they would only help somebody probing.
+            // Not a token of this server (e.g. the retired API key sent as a bearer), expired or revoked. No details:
+            // they would only help somebody probing.
             return validated.None ? AuthenticateResult.NoResult() : AuthenticateResult.Fail("Invalid access token.");
         }
 
@@ -60,7 +64,7 @@ public sealed class McpOAuthAuthenticationHandler(
             [
                 new Claim(ClaimTypes.NameIdentifier, userId),
                 new Claim(ClaimTypes.Role, Roles.Admin),
-                new Claim(McpApiKeyAuthenticationHandler.AuthMethodClaim, McpApiKeyAuthenticationHandler.AuthMethodValue),
+                new Claim(AuthMethodClaim, AuthMethodValue),
             ],
             authenticationType: SchemeName);
         foreach (var scope in token.GetScopes())

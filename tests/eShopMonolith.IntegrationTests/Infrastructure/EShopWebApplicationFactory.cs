@@ -32,9 +32,6 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     public string AdminEmail { get; } = "admin@test.local";
     public string AdminPassword { get; } = $"Aa1!{Guid.NewGuid():N}";
 
-    /// <summary>The API key of the MCP endpoint (/mcp), generated per run. Valid calls run as the seeded admin.</summary>
-    public string McpApiKey { get; } = $"{Guid.NewGuid():N}{Guid.NewGuid():N}";
-
     /// <summary>
     /// Every client talks https, like a browser in Azure: outside Development the cookies are <c>Secure</c>, and an
     /// HttpClient (like a browser) does not send a Secure cookie over plain http.
@@ -64,8 +61,8 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
         builder.UseSetting("RateLimiting:OrderPermitLimit", "10000");
         builder.UseSetting("RateLimiting:McpPermitLimit", "10000");
-        builder.UseSetting("Mcp:ApiKey", McpApiKey);
-        builder.UseSetting("Mcp:AdminUserEmail", AdminEmail);
+        // The MCP endpoint and its OAuth server; a call needs a token from the admin's consent (McpOAuthFlow).
+        builder.UseSetting("Mcp:Enabled", "true");
         builder.UseSetting("Shop:PublicBaseUrl", BaseAddress.ToString()); // the links in account e-mails
         // Tests cannot wait minutes for a sweep (BackgroundWorkTests relies on these values).
         builder.UseSetting("BackgroundWork:CheckInterval", BackgroundCheckInterval.ToString("c", CultureInfo.InvariantCulture));

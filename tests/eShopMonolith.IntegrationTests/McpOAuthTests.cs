@@ -10,11 +10,13 @@ using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.IntegrationTests.Infrastructure;
 using eShopMonolith.Web.Security;
+using Pkce = eShopMonolith.IntegrationTests.Infrastructure.McpOAuthFlow.Pkce;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using OpenIddict.Server;
@@ -29,9 +31,6 @@ namespace eShopMonolith.IntegrationTests;
 [Collection(WebAppCollection.Name)]
 public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
 {
-    private static readonly Uri Resource = new(EShopWebApplicationFactory.BaseAddress, "mcp");
-    private const string ClaudeCallback = McpAccess.ClaudeAiRedirectUri;
-
     // ---------------------------------------------------------------- discovery
 
     [Fact]
@@ -241,144 +240,99 @@ public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(InitializeRequest(tokens.AccessToken))).StatusCode);
     }
 
+    // ---------------------------------------------------------------- one connection per app (Phase 25)
+
     [Fact]
-    public async Task The_api_key_still_works_next_to_OAuth()
+    public async Task Allow_again_with_the_same_rights_reuses_the_connection()
     {
-        // Phase 22, step 1 of K8: the key stays until OAuth is proven in Azure.
+        // On 2026-11-16 claude.ai's first attempts never redeemed their codes, and every "Allow" left a row behind.
+        var (email, password, key) = await factory.CreateAdminAsync();
+        using var admin = factory.CreateClientWithoutRedirects();
+        await admin.LoginWithCodeAsync(email, password, key!);
+
+        var first = await ConnectAsync(admin, allowChanges: true);
+        var second = await ConnectAsync(admin, allowChanges: true);
+
+        Assert.Single(await ConnectionsOfAsync(email));
         using var client = factory.CreateClientWithoutRedirects();
-
-        var response = await client.SendAsync(InitializeRequest(factory.McpApiKey));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InitializeRequest(first.AccessToken))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InitializeRequest(second.AccessToken))).StatusCode);
     }
 
-    // ---------------------------------------------------------------- helpers: what Claude does
+    [Fact]
+    public async Task Allow_again_with_other_rights_replaces_the_connection_and_ends_the_old_tokens()
+    {
+        var (email, password, key) = await factory.CreateAdminAsync();
+        using var admin = factory.CreateClientWithoutRedirects();
+        await admin.LoginWithCodeAsync(email, password, key!);
 
-    private sealed record TokenResponse(string AccessToken, string? RefreshToken, int ExpiresIn);
+        var readOnly = await ConnectAsync(admin, allowChanges: false);
+        var withChanges = await ConnectAsync(admin, allowChanges: true);
+
+        var connection = Assert.Single(await ConnectionsOfAsync(email));
+        Assert.Contains(McpAccess.WriteScope, connection.Scopes);
+        using var client = factory.CreateClientWithoutRedirects();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(InitializeRequest(readOnly.AccessToken))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InitializeRequest(withChanges.AccessToken))).StatusCode);
+    }
+
+    // ---------------------------------------------------------------- no secrets in the logs (Phase 25)
+
+    [Fact]
+    public async Task A_whole_connection_logs_neither_the_code_nor_the_tokens()
+    {
+        // OpenIddict logs every request and response at Information – with the code, the tokens and the form fields.
+        // Its category is set to Warning.
+        using var admin = await factory.CreateAdminClientAsync();
+        var pkce = Pkce.New();
+        var code = await ApproveAsync(admin, pkce.Challenge, allowChanges: true);
+        var redeemed = await RedeemAsync(code, pkce.Verifier);
+        var accessToken = JsonDocument.Parse(await redeemed.Content.ReadAsStringAsync()).RootElement.GetProperty("access_token").GetString()!;
+        await using (var mcp = await McpClientAsync(accessToken))
+            await mcp.ListToolsAsync();
+
+        var entries = factory.Logs.Entries;
+        Assert.DoesNotContain(entries, e => e.Message.Contains(code, StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, e => e.Message.Contains(accessToken, StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, e => e.Message.Contains("__RequestVerificationToken", StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, e => e.Category.StartsWith("OpenIddict", StringComparison.Ordinal) && e.Level < LogLevel.Warning);
+    }
+
+    private async Task<IReadOnlyList<ConnectedAppResponse>> ConnectionsOfAsync(string email)
+    {
+        var userId = await AdminIdAsync(email);
+        return await factory.WithServiceAsync<IMcpConnections, IReadOnlyList<ConnectedAppResponse>>(c => c.ListAsync(userId));
+    }
+
+    // ---------------------------------------------------------------- helpers: what Claude does (McpOAuthFlow)
+
+    private const string ClaudeCallback = McpOAuthFlow.ClaudeCallback;
+    private static readonly Uri Resource = McpOAuthFlow.Resource;
 
     /// <param name="app">Another host of the same app (e.g. with a changed option); the shared one when <c>null</c>.</param>
-    private async Task<TokenResponse> ConnectAsync(HttpClient signedInAdmin, bool allowChanges, WebApplicationFactory<Program>? app = null)
-    {
-        var pkce = Pkce.New();
-        var code = await ApproveAsync(signedInAdmin, pkce.Challenge, allowChanges);
-        var response = await RedeemAsync(code, pkce.Verifier, app);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return ReadTokens(await response.Content.ReadAsStringAsync());
-    }
+    private Task<McpOAuthFlow.TokenResponse> ConnectAsync(HttpClient signedInAdmin, bool allowChanges, WebApplicationFactory<Program>? app = null) =>
+        McpOAuthFlow.ConnectAsync(app ?? factory, signedInAdmin, allowChanges);
 
-    /// <summary>The browser part: the consent page, "Allow", and the redirect back to Claude with the code.</summary>
-    private static async Task<string> ApproveAsync(HttpClient signedInAdmin, string codeChallenge, bool allowChanges)
-    {
-        var consent = await signedInAdmin.GetAsync(AuthorizeUrl(codeChallenge));
-        Assert.Equal(HttpStatusCode.OK, consent.StatusCode);
-        var page = await consent.Content.ReadAsStringAsync();
-        Assert.Contains("claude.ai", page, StringComparison.Ordinal); // the redirect host is shown
+    private static Task<string> ApproveAsync(HttpClient signedInAdmin, string codeChallenge, bool allowChanges) =>
+        McpOAuthFlow.ApproveAsync(signedInAdmin, codeChallenge, allowChanges);
 
-        var fields = HiddenInputRegex().Matches(page)
-            .Select(m => new KeyValuePair<string, string>(WebUtility.HtmlDecode(m.Groups[1].Value), WebUtility.HtmlDecode(m.Groups[2].Value)))
-            .ToList();
-        fields.Add(new("__RequestVerificationToken", AntiForgeryRegex().Match(page).Groups[1].Value));
-        fields.Add(new("decision", "approve"));
-        if (allowChanges)
-            fields.Add(new("allowChanges", "true"));
+    private Task<HttpResponseMessage> RedeemAsync(string code, string codeVerifier) =>
+        McpOAuthFlow.RedeemAsync(factory, code, codeVerifier);
 
-        var approved = await signedInAdmin.PostAsync("/connect/authorize", new FormUrlEncodedContent(fields));
-        Assert.Equal(HttpStatusCode.Redirect, approved.StatusCode);
-        var location = approved.Headers.Location!.OriginalString;
-        Assert.StartsWith(ClaudeCallback, location, StringComparison.Ordinal);
-        Assert.Contains("state=state-123", location, StringComparison.Ordinal);
-        return Uri.UnescapeDataString(CodeRegex().Match(location).Groups[1].Value);
-    }
+    private Task<McpOAuthFlow.TokenResponse> RefreshAsync(string refreshToken, WebApplicationFactory<Program>? app = null) =>
+        McpOAuthFlow.RefreshAsync(app ?? factory, refreshToken);
 
-    private Task<HttpResponseMessage> RedeemAsync(string code, string codeVerifier, WebApplicationFactory<Program>? app = null) =>
-        PostTokenAsync(new()
-        {
-            ["grant_type"] = "authorization_code",
-            ["code"] = code,
-            ["redirect_uri"] = ClaudeCallback,
-            ["client_id"] = McpAccess.ClaudeAiClientId,
-            ["code_verifier"] = codeVerifier,
-            ["resource"] = Resource.AbsoluteUri,
-        }, app);
+    private static Dictionary<string, string> RefreshForm(string refreshToken) => McpOAuthFlow.RefreshForm(refreshToken);
 
-    private async Task<TokenResponse> RefreshAsync(string refreshToken, WebApplicationFactory<Program>? app = null)
-    {
-        var response = await PostTokenAsync(RefreshForm(refreshToken), app);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return ReadTokens(await response.Content.ReadAsStringAsync());
-    }
+    private Task<HttpResponseMessage> PostTokenAsync(Dictionary<string, string> form, WebApplicationFactory<Program>? app = null) =>
+        McpOAuthFlow.PostTokenAsync(app ?? factory, form);
 
-    private static Dictionary<string, string> RefreshForm(string refreshToken) => new()
-    {
-        ["grant_type"] = "refresh_token",
-        ["refresh_token"] = refreshToken,
-        ["client_id"] = McpAccess.ClaudeAiClientId,
-    };
+    private static string AuthorizeUrl(string codeChallenge, params (string Name, string Value)[] overrides) =>
+        McpOAuthFlow.AuthorizeUrl(codeChallenge, overrides);
 
-    private async Task<HttpResponseMessage> PostTokenAsync(Dictionary<string, string> form, WebApplicationFactory<Program>? app = null)
-    {
-        // The token endpoint is called by Claude's servers, not the browser: no cookie, a form body.
-        using var client = (app ?? factory).CreateClient(
-            new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = EShopWebApplicationFactory.BaseAddress });
-        return await client.PostAsync("/connect/token", new FormUrlEncodedContent(form));
-    }
+    private Task<McpClient> McpClientAsync(string accessToken) => McpOAuthFlow.McpClientAsync(factory, accessToken);
 
-    private static TokenResponse ReadTokens(string json)
-    {
-        var root = JsonDocument.Parse(json).RootElement;
-        return new TokenResponse(
-            root.GetProperty("access_token").GetString()!,
-            root.TryGetProperty("refresh_token", out var refresh) ? refresh.GetString() : null,
-            root.GetProperty("expires_in").GetInt32());
-    }
-
-    private static string AuthorizeUrl(string codeChallenge, params (string Name, string Value)[] overrides)
-    {
-        var parameters = new Dictionary<string, string>
-        {
-            ["response_type"] = "code",
-            ["client_id"] = McpAccess.ClaudeAiClientId,
-            ["redirect_uri"] = ClaudeCallback,
-            ["scope"] = $"{McpAccess.ReadScope} {McpAccess.WriteScope} offline_access",
-            ["state"] = "state-123",
-            ["code_challenge"] = codeChallenge,
-            ["code_challenge_method"] = "S256",
-            ["resource"] = Resource.AbsoluteUri,
-        };
-        foreach (var (name, value) in overrides)
-            parameters[name] = value;
-
-        return "/connect/authorize?" + string.Join('&', parameters.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
-    }
-
-    private async Task<McpClient> McpClientAsync(string accessToken)
-    {
-        var http = factory.CreateClient();
-        var transport = new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Endpoint = Resource,
-                TransportMode = HttpTransportMode.StreamableHttp,
-                AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {accessToken}" },
-            },
-            http,
-            loggerFactory: null,
-            ownsHttpClient: true);
-        return await McpClient.CreateAsync(transport);
-    }
-
-    private static HttpRequestMessage InitializeRequest(string? bearer = null)
-    {
-        const string body = """
-            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"tests","version":"1.0"}}}
-            """;
-        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-        request.Headers.Accept.ParseAdd("application/json");
-        request.Headers.Accept.ParseAdd("text/event-stream");
-        if (bearer is not null)
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        return request;
-    }
+    private static HttpRequestMessage InitializeRequest(string? bearer = null) => McpOAuthFlow.InitializeRequest(bearer);
 
     private static Uri ResourceMetadataUrl(HttpResponseMessage unauthorized)
     {
@@ -390,27 +344,6 @@ public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
         factory.WithServiceAsync<UserManager<AppUser>, string>(async users => (await users.FindByEmailAsync(email))!.Id);
 
     private static IEnumerable<string> Strings(JsonElement array) => array.EnumerateArray().Select(e => e.GetString()!);
-
-    /// <summary>PKCE (RFC 7636): the client keeps the verifier and sends only its SHA-256 hash in the browser.</summary>
-    private sealed record Pkce(string Verifier, string Challenge)
-    {
-        public static Pkce New()
-        {
-            var verifier = Base64Url(RandomNumberGenerator.GetBytes(32));
-            return new Pkce(verifier, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))));
-        }
-
-        private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    }
-
-    [GeneratedRegex("<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\"")]
-    private static partial Regex HiddenInputRegex();
-
-    [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
-    private static partial Regex AntiForgeryRegex();
-
-    [GeneratedRegex("[?&]code=([^&]+)")]
-    private static partial Regex CodeRegex();
 
     [GeneratedRegex("resource_metadata=\"([^\"]+)\"")]
     private static partial Regex ResourceMetadataRegex();

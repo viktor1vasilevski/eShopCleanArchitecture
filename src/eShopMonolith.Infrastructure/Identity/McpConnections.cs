@@ -30,10 +30,38 @@ internal sealed class McpConnections(
     {
         var application = await applications.FindByClientIdAsync(clientId, cancellationToken)
             ?? throw new InvalidOperationException("The client was validated by OpenIddict a moment ago.");
+        var applicationId = await applications.GetIdAsync(application, cancellationToken);
+
+        // One connection per app (Phase 25). "Allow" again with the same rights – e.g. the app never redeemed the first
+        // code – reuses the connection instead of adding a row. Other rights are a real reconnection: the new connection
+        // replaces the old ones, whose tokens stop working.
+        var replaced = new List<object>();
+        await foreach (var existing in authorizations.FindAsync(
+            userId, applicationId, Statuses.Valid, AuthorizationTypes.Permanent, scopes: null, cancellationToken))
+        {
+            var existingScopes = await authorizations.GetScopesAsync(existing, cancellationToken);
+            if (existingScopes.ToHashSet(StringComparer.Ordinal).SetEquals(scopes))
+            {
+                return await authorizations.GetIdAsync(existing, cancellationToken)
+                    ?? throw new InvalidOperationException("OpenIddict returned an authorization without an id.");
+            }
+
+            replaced.Add(existing);
+        }
+
+        foreach (var old in replaced)
+        {
+            await authorizations.TryRevokeAsync(old, cancellationToken);
+            if (await authorizations.GetIdAsync(old, cancellationToken) is { } oldId)
+                await tokens.RevokeByAuthorizationIdAsync(oldId, cancellationToken);
+        }
+
+        if (replaced.Count > 0)
+            await RecordAsync(AuditAction.McpAppRevoked, userId, cancellationToken);
 
         var descriptor = new OpenIddictAuthorizationDescriptor
         {
-            ApplicationId = await applications.GetIdAsync(application, cancellationToken),
+            ApplicationId = applicationId,
             Subject = userId,
             Type = AuthorizationTypes.Permanent,
             Status = Statuses.Valid,

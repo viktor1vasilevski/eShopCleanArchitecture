@@ -167,7 +167,7 @@ login – changing the password happens in the app.
 ### Two-factor sign-in (Phase 16)
 The admin area needs a second factor. The **first sign-in after the deploy** leads to *Set up two-factor sign-in*:
 have your phone ready, scan the QR code, enter the code, and keep the 10 recovery codes safe (they are shown once).
-Until it is set up, `/mcp` answers 401 as well – the API key is not a way around the second factor.
+Until it is set up, nobody can connect Claude to `/mcp` either: the consent page requires the second factor.
 
 **Lost the phone and every recovery code?** There is no self-service way back (it would be another way in). Reset the
 second factor in the database – it is the same as "Reset authenticator" on the admin page. Azure portal → the SQL
@@ -180,29 +180,29 @@ DELETE FROM AspNetUserTokens WHERE UserId = @id AND Name IN (N'AuthenticatorKey'
 Then sign in with the password: the set-up page shows a new QR code. Remove your IP from the SQL firewall afterwards.
 
 ## MCP server (Phase 11)
-Optional. The remote MCP server (`/mcp`, see the README) is **off** until two Key Vault secrets exist; until then
-`/mcp` answers 404. No new resource and no Bicep parameter: the app already loads every Key Vault secret at startup
-with its managed identity (`Mcp--ApiKey` → `Mcp:ApiKey`). Cost: 0.
+Optional. The remote MCP server (`/mcp`, see the README) and its OAuth sign-in exist when the app setting
+`Mcp__Enabled` is `true`. Bicep sets it (`infra/main.bicep`); `'false'` there plus a push switches it off (`/mcp` →
+404). No secret and no Key Vault entry: since Phase 25 the only way in is a token the admin approves after signing in
+with the second factor. Cost: 0.
+
+- **Connect Claude**: README, section MCP ("In the Claude app"). Do it in **one browser**.
+- **Check**: `POST https://<app>.azurewebsites.net/mcp` without a token → 401 with a `WWW-Authenticate` pointer
+  (switched off: 404). *Connected apps* in the admin area lists what is connected.
+- **Disconnect** an app: *Connected apps* → **Revoke**. Changing the password or resetting the authenticator
+  disconnects all of them.
+- In the Claude app keep all write tools on **"ask every time"** (prompt injection through review texts and names –
+  README, section MCP).
+
+**Once, after the deploy of Phase 25:** the API key of Phase 11 is no longer used. Delete its two secrets, then
+restart, so the start-up warning "Mcp:ApiKey is set but no longer used" goes away:
 ```powershell
 $kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
 $app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
-# 48 random bytes as base64 (64 characters). Use a NEW key here, not the one from your local User Secrets.
-$key = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
-az keyvault secret set --vault-name $kv --name Mcp--ApiKey --value $key --output none
-az keyvault secret set --vault-name $kv --name Mcp--AdminUserEmail --value "<the admin's e-mail>" --output none
+az keyvault secret delete --vault-name $kv --name Mcp--ApiKey --output none
+az keyvault secret delete --vault-name $kv --name Mcp--AdminUserEmail --output none
 az webapp restart -g rg-eshopmonolith -n $app
-Set-Clipboard $key   # paste it into the Claude app's connector (Request headers → Authorization: Bearer <key>)
-Remove-Variable key
 ```
-(`--output none` keeps the secret's value out of the console.) Check: `POST https://<app>.azurewebsites.net/mcp`
-without a key → 401 (before the secrets: 404).
-- **Rotate the key**: run the block again (a new secret version) – the old key stops working after the restart; update
-  the connector's header.
-- **Switch MCP off**: `az keyvault secret delete --vault-name $kv --name Mcp--ApiKey`, then restart.
-- The e-mail must belong to an existing user in role `Admin`; otherwise every call is answered 401 and the log has an
-  *Error* entry "the user of Mcp:AdminUserEmail does not exist, is not an admin or is locked out".
-- The API key is a full admin login without a second factor. In the Claude app keep all write tools on
-  **"ask every time"** (prompt injection through review texts and names – README, section MCP).
+(Soft delete keeps them recoverable for 7 days; nothing reads them any more.)
 
 ## Check it
 - `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage (the

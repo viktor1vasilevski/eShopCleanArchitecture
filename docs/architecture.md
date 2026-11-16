@@ -320,7 +320,7 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
     count. Recovery codes keep their dash (`ABCDE-FGHIJ`; Identity compares them exactly).
   - The security stamp check (every 5 minutes) builds the principal anew and would drop `amr`:
     `SecurityStampValidatorOptions.OnRefreshingPrincipal` carries it over (a test fails without it).
-  - `/mcp` needs the configured admin to have 2FA on (`AdminLookup`), so the API key is no way around it.
+  - `/mcp` needs an admin with 2FA on (`AdminLookup`, on every call): a token is no way around it.
   - Security events in the audit trail (entity type `User`): turned on, reset, new recovery codes, device
     remembered, remembered devices forgotten.
   - Identity keeps the authenticator key and the recovery codes in `AspNetUserTokens` as they are; access to the
@@ -377,8 +377,8 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
 ### MCP server (Phase 11)
 ```
 Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
-   Authorization: Bearer <key>        │ McpApiKeyAuthenticationHandler → the configured admin (IAdminLookup)
-                                      │ policy McpAdmin (scheme McpApiKey + role Admin) → rate limit "mcp"
+   Authorization: Bearer <token>      │ McpOAuthAuthenticationHandler → OpenIddict validation → still an active admin? (IAdminLookup)
+                                      │ policy McpAdmin (scheme McpOAuth + role Admin) → rate limit "mcp" → scope filter
                                       ▼
                          Web/Mcp/Tools/*Tools ──► IValidator<TRequest> ──► Application service ──► Result
                                       ▲                                                              │
@@ -388,14 +388,15 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
   request, validate it with the same FluentValidation validator, call **one** use case, map the `Result`. Rules,
   transactions, the outbox e-mails and the metrics are untouched – `CancelOrder` from Claude and from the admin page
   are the same `IOrderAdminService.CancelAsync`.
-- **Off unless configured.** Without `Mcp:ApiKey` no scheme, no MCP services and no endpoint are registered; `/mcp`
-  answers 404. A key shorter than 32 characters or a missing `Mcp:AdminUserEmail` also keeps it closed (*Critical* log).
-- **The key opens `/mcp` only.** `McpApiKey` is an *additional* authentication scheme; the default stays the Identity
-  cookie. Only the endpoint's policy names the scheme, so the key means nothing to MVC. Keys are compared in constant
-  time (SHA-256 of both, then `FixedTimeEquals`).
-- **Runs as a real admin.** `IAdminLookup` (Application; Infrastructure asks `UserManager`) resolves
-  `Mcp:AdminUserEmail` on every request: the user must exist, be in role `Admin`, not be locked out and (Phase 16) have two-factor sign-in on. The principal
-  carries the user id, the role and `auth_method = mcp`.
+- **Off unless switched on.** `Mcp:Enabled` (Phase 25; Bicep in Azure, `appsettings.Development.json` locally). Off:
+  no scheme, no MCP services, no authorization server and no endpoint are registered, so `/mcp` answers 404.
+- **OAuth only** (Phase 22; the API key of Phase 11 removed in Phase 25). `McpOAuth` is an *additional* authentication
+  scheme; the default stays the Identity cookie. Only the endpoint's policy names it, so a token means nothing to MVC.
+  The rest of the flow (consent with the second factor, PKCE, audience, revocation, one connection per app) is in the
+  section on OAuth below.
+- **Runs as the admin who approved.** On every request `IAdminLookup` checks the token's user again: in role `Admin`,
+  not locked out, two-factor sign-in on. The principal carries the user id, the role, `auth_method = mcp` (read by the
+  audit trail) and the granted scopes.
 - **Stateless**: no MCP session in memory, so any instance answers any request and a restart loses nothing.
 - **Failures are tool errors, not exceptions**: `isError` with "Validation failed …" or `Code: message` – text the
   model can act on. The error code also travels in the result's `_meta` and into the log.
@@ -404,13 +405,37 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
   hidden form field.
 - **Dates** are ISO 8601 with an offset, converted to UTC in the tool; the server instructions name `Shop:TimeZone`.
 - **Rate limit** `mcp` (per IP, `RateLimiting:McpPermitLimit`). The limiter runs after authorization (unchanged order),
-  so it limits calls with a valid key; a wrong key is answered 401 before it.
+  so it limits calls with a valid token; a call without one is answered 401 before it.
 - `/mcp` answers a program: no HTML status pages for it (401/404/429 stay bare status codes).
-- **Logging**: one entry per tool call (tool, outcome, error code, duration) from a call-tool filter. Never the key,
+- **Logging**: one entry per tool call (tool, outcome, error code, duration) from a call-tool filter. Never a token,
   the arguments or the results. The SDK's spans and metrics (`Experimental.ModelContextProtocol`) are exported.
-- **Deliberately missing**: delete tools, blocking customers, product images, OAuth. Texts written by customers reach
-  the model through the read tools (prompt injection), so write tools are annotated `destructiveHint` and the docs
-  tell the owner to keep them on "ask every time".
+- **Deliberately missing**: delete tools, blocking customers, product images. Texts written by customers reach the
+  model through the read tools (prompt injection), so write tools are annotated `destructiveHint` and the docs tell
+  the owner to keep them on "ask every time".
+
+### OAuth for the MCP endpoint (Phase 22, Phase 25)
+The shop is both the authorization server (OpenIddict) and the resource server (`/mcp`). Configured in
+`Web/Mcp/OAuth/McpOAuthExtensions`; the stores live in `AppDbContext`.
+- **Flow**:
+  1. `/mcp` without a token → 401 with a pointer to the protected resource metadata (RFC 9728).
+  2. Claude reads `/.well-known/oauth-authorization-server`, then opens `/connect/authorize` in the browser.
+  3. `AuthorizationController` checks the session: signed in, `Admin`, **signed in with the second factor**. Then
+     the consent page; "Allow" redirects back with a code.
+  4. Claude's server exchanges the code at `/connect/token` with PKCE.
+- **Clients**: two pre-registered public clients (`claude-ai`, `claude-code`, `OAuthClientSeeder`), PKCE required,
+  exact redirect URIs, no registration endpoint. Scopes `mcp:read`, `mcp:write` (a call-tool filter refuses write
+  tools without it) and `offline_access`.
+- **Tokens**: Data Protection format (no JWT, no signing certificate). Access token 15 min; rolling refresh tokens
+  14 days with a 30-s reuse leeway; resource indicator (RFC 8707) = the `/mcp` URL as audience.
+- **Revocation works at once**: token and authorization entry validation on every call. A password change or reset,
+  "forget devices" and an authenticator reset revoke everything (`OAuthGrants`). The consent page's CSP allows the
+  registered app's origin in `form-action` (Phase 24).
+- **One connection per app** (Phase 25, `McpConnections.ApproveAsync`): "Allow" again with the same scopes reuses the
+  permanent authorization; other scopes revoke the old one and create a new one. Failed attempts leave no rows.
+- **No secrets in the logs** (Phase 25): at *Information* OpenIddict logs whole requests and responses (codes, tokens,
+  form fields), so its category is set to *Warning* in `appsettings.json`.
+- The sign-in must finish in the browser where it started (`state`). Copying the URL to another browser fails on
+  claude.ai's side, by design.
 
 ### Observability (Phase 9)
 ```

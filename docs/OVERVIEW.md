@@ -61,7 +61,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 9. Global exception handling, architecture tests, observability (OpenTelemetry → Application Insights).
 10. Security headers + CSP, central package management + analyzers. (The audit trail, Part C, was postponed – done in
     Phase 15.)
-11. Remote MCP server – the admin use cases as tools for the Claude app (`/mcp`, API key, off unless configured).
+11. Remote MCP server – the admin use cases as tools for the Claude app (`/mcp`, off unless configured; the API key
+    of this phase was replaced by OAuth in Phases 22 and 25).
 12. Fixes from an independent review – PR validation, SQL-ordered ids, outbox claim and retention, web hardening, database checks, clean-up ([`12-review-fixes.md`](prompts/12-review-fixes.md)).
 13. Fixes from a second review – paging overflow, deterministic stock conflict test, outbox sends inside their lease,
     at most 3 orders waiting to be shipped per customer, current SDK in CI, docs ([`13-second-review-fixes.md`](prompts/13-second-review-fixes.md)).
@@ -85,11 +86,15 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     rules), `ICredentialService` and `ITwoFactorService` (Infrastructure, pure Identity); Identity behind the port
     `IIdentityAccounts`; `IUnitOfWork.ExecuteInTransactionAsync`
     ([`21-account-rules-to-application.md`](prompts/21-account-rules-to-application.md)).
+22. OAuth 2.1 for the MCP endpoint – OpenIddict, consent with the second factor, PKCE, scopes read/write, rotating
+    refresh tokens, *Connected apps* ([`22-mcp-oauth.md`](prompts/22-mcp-oauth.md)).
 23. Back-off for a background round that keeps failing – 1 min doubling up to 1 h, reset on success, one Error at the
     cap; a lasting fault no longer keeps the database awake
     ([`23-background-failure-backoff.md`](prompts/23-background-failure-backoff.md)).
 24. The OAuth consent page may send its answer to the registered app – `form-action` widened by one validated origin,
     on that page only; Chrome had blocked "Allow" ([`24-consent-form-action-csp.md`](prompts/24-consent-form-action-csp.md)).
+25. MCP through OAuth only – the API key removed (`Mcp:Enabled` switches it on), OpenIddict logs at *Warning* (no codes
+    or tokens in the logs), one connection per app ([`25-mcp-oauth-only.md`](prompts/25-mcp-oauth-only.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
