@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using Azure.Communication.Email;
-using eShopMonolith.Application.Constants;
 using Azure.Storage.Blobs;
+using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Background;

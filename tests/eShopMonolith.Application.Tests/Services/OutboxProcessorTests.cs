@@ -3,10 +3,10 @@ using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Diagnostics;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Responses.Shared;
-using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
 using eShopMonolith.Domain.Entities;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace eShopMonolith.Application.Tests.Services;

@@ -15,6 +15,15 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <!-- The IDE style rules in .editorconfig are checked by the build too, not only shown in the editor. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Required for IDE0005 (unnecessary using) in the build: the compiler only knows whether a using is needed
+         when it also analyses the XML doc comments (a using can be needed by a <see cref="..."/> alone). Bonus:
+         broken doc comments (a cref to nothing, a param that does not exist) are now build errors too.
+         https://learn.microsoft.com/dotnet/fundamentals/code-analysis/style-rules/ide0005 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591 "missing XML comment for publicly visible type or member" and CS1573 "some parameters have a <param>
+         tag, this one has not": this is an application, not a library – comments are written where they explain
+         something (e.g. only the record parameter that can be null), not on every public member or parameter. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
 
   <!-- Packages (Phase 10). Versions: Directory.Packages.props. -->

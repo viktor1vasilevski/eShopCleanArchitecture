@@ -6,7 +6,7 @@ namespace eShopMonolith.IntegrationTests.Infrastructure;
 
 /// <summary>
 /// Exists only in the test app (added as an application part by <see cref="EShopWebApplicationFactory"/>): throws on
-/// purpose, so the real exception handling can be tested. <paramref name="marker"/> makes each test's log entries
+/// purpose, so the real exception handling can be tested. The <c>marker</c> route value makes each test's log entries
 /// findable in the shared log.
 /// </summary>
 [Route("__test/throw")]

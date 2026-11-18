@@ -27,6 +27,9 @@ dotnet_diagnostic.IDE0040.severity = warning
 dotnet_diagnostic.IDE0036.severity = warning
 # System.* usings first.
 dotnet_sort_system_directives_first = true
+# No unnecessary usings: they hide a file's real dependencies (which layer uses which). Needs
+# GenerateDocumentationFile in Directory.Build.props, otherwise the build does not report it.
+dotnet_diagnostic.IDE0005.severity = warning
 
 # --- Analyzer rules switched off, with the reason ---
 # CA1716 "identifier conflicts with a keyword" warns about names that are keywords in OTHER .NET languages

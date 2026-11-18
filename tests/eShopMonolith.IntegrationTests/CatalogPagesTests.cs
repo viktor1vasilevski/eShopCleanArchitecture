@@ -1,6 +1,5 @@
 using System.Net;
 using eShopMonolith.Application.Interfaces;
-using eShopMonolith.Application.Requests.Shared;
 using eShopMonolith.Application.Responses.Category;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.IntegrationTests.Infrastructure;

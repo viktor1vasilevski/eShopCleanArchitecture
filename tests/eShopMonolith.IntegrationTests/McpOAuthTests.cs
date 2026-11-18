@@ -1,7 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using eShopMonolith.Application.Constants;
@@ -10,8 +7,6 @@ using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.IntegrationTests.Infrastructure;
 using eShopMonolith.Web.Security;
-using Pkce = eShopMonolith.IntegrationTests.Infrastructure.McpOAuthFlow.Pkce;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -20,6 +15,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using OpenIddict.Server;
+using Pkce = eShopMonolith.IntegrationTests.Infrastructure.McpOAuthFlow.Pkce;
 
 namespace eShopMonolith.IntegrationTests;
 
