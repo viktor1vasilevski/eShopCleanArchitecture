@@ -1,7 +1,8 @@
 # Azure setup (dev environment)
 
-Everything in Azure is created by `infra/main.bicep` through the pipeline (`azure-pipelines.yml`, stage `Deploy_Dev`).
-Only the one-time bootstrap below is done by hand, because the pipeline's own permissions come from it.
+Everything in Azure is created by `infra/main.bicep` through the pipeline (`azure-pipelines.yml`, stage `Deploy_Dev`,
+described in [`deployment.md`](deployment.md)). Only the one-time bootstrap below is done by hand, because the
+pipeline's own permissions come from it.
 Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 
 ## What gets created and what it costs
@@ -180,29 +181,12 @@ DELETE FROM AspNetUserTokens WHERE UserId = @id AND Name IN (N'AuthenticatorKey'
 Then sign in with the password: the set-up page shows a new QR code. Remove your IP from the SQL firewall afterwards.
 
 ## MCP server (Phase 11)
-Optional. The remote MCP server (`/mcp`, see the README) and its OAuth sign-in exist when the app setting
-`Mcp__Enabled` is `true`. Bicep sets it (`infra/main.bicep`); `'false'` there plus a push switches it off (`/mcp` →
-404). No secret and no Key Vault entry: since Phase 25 the only way in is a token the admin approves after signing in
-with the second factor. Cost: 0.
+Optional. The remote MCP server (`/mcp`) and its OAuth sign-in exist when the app setting `Mcp__Enabled` is `true`.
+Bicep sets it (`infra/main.bicep`); `'false'` there plus a push switches it off (`/mcp` → 404). No secret and no Key
+Vault entry: the only way in is a token the admin approves after signing in with the second factor. Cost: 0.
 
-- **Connect Claude**: README, section MCP ("In the Claude app"). Do it in **one browser**.
-- **Check**: `POST https://<app>.azurewebsites.net/mcp` without a token → 401 with a `WWW-Authenticate` pointer
-  (switched off: 404). *Connected apps* in the admin area lists what is connected.
-- **Disconnect** an app: *Connected apps* → **Revoke**. Changing the password or resetting the authenticator
-  disconnects all of them.
-- In the Claude app keep all write tools on **"ask every time"** (prompt injection through review texts and names –
-  README, section MCP).
-
-**Once, after the deploy of Phase 25:** the API key of Phase 11 is no longer used. Delete its two secrets, then
-restart, so the start-up warning "Mcp:ApiKey is set but no longer used" goes away:
-```powershell
-$kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
-$app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
-az keyvault secret delete --vault-name $kv --name Mcp--ApiKey --output none
-az keyvault secret delete --vault-name $kv --name Mcp--AdminUserEmail --output none
-az webapp restart -g rg-eshopmonolith -n $app
-```
-(Soft delete keeps them recoverable for 7 days; nothing reads them any more.)
+Connecting Claude (in **one browser**), checking, disconnecting and "ask every time":
+[`mcp-server.md`](mcp-server.md).
 
 ## Check it
 - `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage (the

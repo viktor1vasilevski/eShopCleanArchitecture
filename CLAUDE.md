@@ -3,9 +3,9 @@
 Instructions for Claude (and any AI assistant) working in this repository. Read this first, then
 [`docs/OVERVIEW.md`](docs/OVERVIEW.md) and the current phase plan in [`docs/prompts/`](docs/prompts/).
 
-This project is the **plain-monolith** sibling of `E:\repos\eShopAzure` (a modular monolith). Same shop, same
+This project is the **plain-monolith** sibling of `D:\repos\eShopAzure` (a modular monolith). Same shop, same
 features, same layers – but one `AppDbContext`, navigations between entities and one transaction per use case.
-All design decisions taken so far are in `docs/OVERVIEW.md` ("Decisions taken before Phase 1").
+Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `docs/OVERVIEW.md`.
 
 ## Communication
 - The owner writes in **Macedonian**. Answer in Macedonian (Cyrillic).
@@ -14,26 +14,66 @@ All design decisions taken so far are in `docs/OVERVIEW.md` ("Decisions taken be
 - When the owner says "only questions" / "no code changes", do not edit files until told otherwise.
 
 ## Hard rules
-- **Never commit or push** unless the owner asks. The owner commits and pushes.
+- **A new branch before the first file changes** – never work on `main`. From an up-to-date `main`:
+  `git switch -c <type>/<what>`. The type must be a prefix from `trigger.branches.include` in `azure-pipelines.yml`
+  (`feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/`, `test/`) – any other name runs no pipeline.
+- **Never commit or push** unless the owner asks. The owner commits, pushes, and completes the PR (Merge, no
+  fast-forward, **source branch deleted**).
 - **No secrets, passwords or personal data** in the repo, logs or test fixtures. No default/fallback passwords.
 - **Plan first**: each phase starts with a plan in `docs/prompts/NN-name.md`; code only after the owner approves it.
 - **No EF Core or Dapper in Application** – data access through `IRepository<T>` / specific repositories and
-  `IUnitOfWork` (decision 1 in `OVERVIEW.md`).
+  `IUnitOfWork` ([ADR 0003](docs/adr/0003-repositories-and-unit-of-work.md)).
 - **Rich entities**: behaviour and invariants live in the entity (private setters, factories, intent-named
   methods). No aggregates, but an entity owns its child collections (e.g. `Order` adds its own lines).
-- Reuse from `E:\repos\eShopAzure` only views, CSS, layout and small helpers (decision 6). Write Domain,
-  Application and Infrastructure from scratch – do not port its modular patterns (contracts between modules,
-  compensation, several contexts).
+- **Never edit a migration that is on `main`** – add a new one. Schema changes are expand/contract
+  ([`docs/deployment.md`](docs/deployment.md#4-migrations-in-azure)).
+- Reuse from `D:\repos\eShopAzure` only views, CSS, layout and small helpers. Write Domain, Application and
+  Infrastructure from scratch – do not port its modular patterns (contracts between modules, compensation, several
+  contexts).
 - Do not touch the owner's local databases or Azurite data. For a visual check use throw-away containers and
   remove them afterwards. Ask before a long preview run.
-- Azure (dev, since Phase 8 – `docs/azure-setup.md`): say what a resource costs before it is created; resources only
-  via Bicep + pipeline. Every push to `main` deploys to `rg-eshopmonolith`.
+- Azure: say what a resource costs before it is created; resources only via Bicep + pipeline; app settings only in
+  `infra/main.bicep`. Every push to `main` deploys to `rg-eshopmonolith`.
+- A new file outside `docs/`, `README.md`, `CLAUDE.md`, `.azuredevops/` triggers Build (and on `main` a deployment,
+  which wakes the serverless database) – keep documentation in those places.
+
+## Commands
+```powershell
+dotnet build eShopMonolith.slnx                                # 0 warnings – warnings are errors
+dotnet test tests/eShopMonolith.ArchitectureTests              # + Domain.Tests, Application.Tests (fast)
+dotnet test tests/eShopMonolith.IntegrationTests               # Docker Desktop must run; run it twice
+dotnet tool restore                                            # dotnet-ef, pinned in dotnet-tools.json
+dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web -o Migrations
+dotnet restore eShopMonolith.slnx --force-evaluate             # after a package change: refresh lock files
+```
+No separate format step: style rules from `.editorconfig` run in the build (`EnforceCodeStyleInBuild`).
+
+## Where new code goes
+| What | Where |
+|---|---|
+| Entity, value object, domain rule | `Domain/Entities`, `Domain/ValueObjects` (+ `Domain.Tests`) |
+| Use case | interface in `Application/Interfaces`, `internal` service in `Application/Services`, request/response in `Requests/<Area>` / `Responses/<Area>`, validator in `Validations/<Area>`, errors in `Constants` (+ `Application.Tests` with fakes) |
+| Persistence | EF mapping in `Infrastructure/Configurations`, a specific repository only when `Include` is needed, then a migration |
+| Page | thin `sealed` controller in `Web/Controllers` or `Web/Areas/Admin/Controllers`; JS/CSS in `wwwroot` (no inline code – CSP) |
+| MCP tool | `Web/Mcp/Tools` + the name in `McpConventionTests` ([`docs/mcp-server.md`](docs/mcp-server.md#6-add-a-new-tool)) |
+| Setting | options class + [`docs/configuration.md`](docs/configuration.md) (+ Bicep if Azure needs it) |
+
+## Workflow
+1. **Before**: new branch (above); read the plan, the relevant part of [`docs/architecture.md`](docs/architecture.md)
+   and the code itself – don't guess file names or APIs.
+2. **While**: Domain → Application → Infrastructure → Web; tests at the right level ([`docs/testing.md`](docs/testing.md)).
+3. **After every change**: build (0 warnings) and the fast tests; before handing over, all four test projects with the
+   integration tests twice.
+4. **Hand over**: the Definition of Done below.
 
 ## Definition of done (for every change)
-1. Builds with **0 warnings**; all test projects pass (run the integration tests twice for flakiness).
+1. Builds with **0 warnings**; all test projects pass (integration tests twice for flakiness).
 2. New behaviour has tests at the right level.
-3. Docs updated: README (if setup/commands changed) and the phase plan's **Status** section.
+3. Docs updated: README (if setup/commands changed), the affected doc in `docs/`, the phase plan's **Status**, an ADR
+   if a decision changed.
 4. A short summary for the owner in Macedonian: what changed, what is *not* done, what the owner must do.
+
+Full ways of working (branches, commits, PRs): [`docs/ways-of-working.md`](docs/ways-of-working.md).
 
 ## Environment notes (Windows)
 - Shells: PowerShell and Git Bash. Large heredocs with Razor (`@`, quotes) break in Bash – use the editor tool.

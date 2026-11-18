@@ -25,25 +25,46 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 4. `dotnet build` (0 warnings – enforced, warnings are errors) and all tests green; integration tests twice.
 5. Update docs (README, the phase's Status).
 6. Hand over: summary, what the owner should try, what is not done.
-7. Owner tests locally → commits → pushes → the pipeline runs.
+7. Owner tests locally → commits → pushes → the pipeline runs (section 4).
+
+Step 0 is always a new branch (section 4, Branches).
 
 ## 4. Git and CI
-- Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Default branch: `main`.
-  Work happens on a branch and reaches `main` through a pull request (branch policy: one approval, the author's own
-  vote counts). There is no build for the PR itself (switched off 2026-11-13): **complete a PR only when the branch's
-  last run is green.**
-- Branch names: `type/what-it-changes` – lower case, English, 2–4 words joined with `-`. Types: `feature/` (new
+Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Default branch: `main`, which
+only a pull request can change (branch policy: one approval, the author's own vote counts).
+
+### Branches
+- **Every change starts on a new branch** from an up-to-date `main` – never on `main` itself, also for one line of docs.
+  The assistant creates it (`git switch -c <type>/<what>`) before the first file changes; the owner commits and pushes.
+- Name: `type/what-it-changes` – lower case, English, 2–4 words joined with `-`. The name says *what* changes, not which
+  phase (that is in the plan). Example: `fix/sql-sequential-ids`.
+- **The type must be one of the prefixes in `trigger.branches.include` of `azure-pipelines.yml`**: `feature/` (new
   behaviour), `fix/` (wrong behaviour), `refactor/` (structure only), `ci/` (pipeline, Bicep), `docs/`, `chore/`
-  (packages, configuration), `test/`. The name says *what* changes, not which phase (that is in the plan). Example:
-  `fix/sql-sequential-ids`.
-- Commits are made by the owner. Messages in English, imperative ("Add catalog entities and admin pages").
-- Pipeline (`azure-pipelines.yml`) on every push to `main` and on every push to a branch with one of the prefixes above
-  (Build only). A branch with any other name runs nothing; a PR starts no run of its own; a push that changes only
-  `docs/`, `README.md` or `CLAUDE.md` runs nothing. Stage `Build` (restore → build → Bicep build + lint → unit
-  tests → integration tests → package); tests are steps, not separate stages. Push to `main` only: stage `Deploy_Dev`
-  (Bicep what-if → Bicep → migrations → SQL access → app → smoke test `/health/ready`), one run at a time (*Exclusive
-  lock* on the environment). Azure details: [`azure-setup.md`](azure-setup.md).
-  The organisation has **1** free Microsoft-hosted parallel job (1,800 min/month); do not buy parallel jobs.
+  (packages, configuration), `test/`. A branch with any other name runs no pipeline, so it is never built or tested
+  before its PR. A new type means changing the YAML and this list together.
+
+### Commits
+Made by the owner. English, imperative, one line that says what changes ("Add catalog entities and admin pages"); a
+body only when the *why* is not obvious. The type is already in the branch name, so no `feat:` prefixes.
+
+### Pull requests
+1. Push the branch → its run (stage Build) must be **green**. A PR starts no run of its own (switched off 2026-11-13),
+   so the branch's last run is the check.
+2. Create the PR to `main`; the template ([`.azuredevops/pull_request_template.md`](../.azuredevops/pull_request_template.md))
+   holds the checklist.
+3. Approve, then **Complete** with merge type **Merge (no fast-forward)** and **"Delete source branch after merging"
+   ticked** – a merged branch is never kept.
+4. The push to `main` builds again and deploys (`Deploy_Dev`).
+
+Pipeline, deployment and rollback: [`deployment.md`](deployment.md). The organisation has **1** free Microsoft-hosted
+parallel job (1,800 min/month); do not buy parallel jobs.
+
+### Definition of done (every change)
+1. Builds with **0 warnings** (enforced: warnings are errors); all test projects pass, integration tests **twice**.
+2. New behaviour has tests at the right level ([`testing.md`](testing.md)).
+3. Docs updated: README if setup or commands changed, the affected doc in `docs/`, the phase plan's **Status**, and an
+   ADR when an architectural decision changed.
+4. A short summary for the owner in Macedonian: what changed, what is *not* done, what the owner must do.
 
 ## 5. Reuse from eShopAzure (decision 6)
 - **Copy and adapt**: views, CSS, layouts, the admin menu, small helpers (`Result`/`Error`, `DomainException`,
