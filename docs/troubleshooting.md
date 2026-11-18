@@ -1,0 +1,58 @@
+# Troubleshooting
+
+Known problems and their fixes, collected from the phases. Each entry: what you see → why → what to do.
+
+## Local
+- **No admin can log in after `dotnet run`** → `Seed:Admin:Email` or `Seed:Admin:Password` is missing (a warning in the
+  log), or an admin already existed when you changed them (seeding never changes an existing admin). → Set both User
+  Secrets (README, Local setup); to start over, drop the local database
+  (`dotnet ef database drop -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web`) and run again.
+- **Images fail, `/health/ready` is `Unhealthy`** → Azurite is not running. → Start it (README, Product images).
+- **Azurite: *"The API version … is not supported"*** → the emulator is older than the Azure SDK. → Start it with
+  `--skipApiVersionCheck`, or update it.
+- **The confirmation or reset link is nowhere** → locally there is no mail server. → In Development the log-only
+  sender writes the whole e-mail to the console: `[log-only e-mail, Development] "Reset your password"`.
+- **Integration tests fail at once with a Docker error** → Docker Desktop is not running. → Start it; the first run
+  pulls the SQL Server and Azurite images (~40 s and more).
+- **Restore fails in the pipeline with a lock file error** → `Directory.Packages.props` changed without refreshing the
+  lock files. → `dotnet restore eShopMonolith.slnx --force-evaluate` and commit the changed `packages.lock.json` files.
+- **A view's script or style does nothing** → the Content Security Policy blocks inline code (and an architecture test
+  fails). → Move it to `wwwroot/js` / `wwwroot/css`; a confirm dialog is `<form data-confirm="…">`.
+
+## Admin sign-in and two-factor
+- **Every admin page sends me to *Set up two-factor sign-in*** → the admin area requires the second factor; this is the
+  first sign-in. → Scan the QR code, enter the code, keep the 10 recovery codes.
+- **Lost the phone and every recovery code** → there is no self-service way back, on purpose. → Reset the second factor
+  in the database (`azure-setup.md`, "Two-factor sign-in"); locally the same SQL against the local database.
+- **Locked out** → 5 wrong passwords or codes lock the account for 15 minutes; a password reset never lifts a lockout.
+  → Wait 15 minutes.
+
+## Claude and MCP
+- **claude.ai says *"couldn't be confirmed"*** → the sign-in was finished in a different browser from the one where
+  Claude started it (`state` check). → Start again and do everything in one browser.
+- **"Allow" on the consent page does nothing (Chrome)** → fixed in Phase 24 (`form-action` for the registered app's
+  origin). If it comes back, check the page's `Content-Security-Policy` header.
+- **The connector worked and now gets 401** → the connection was revoked: a password change or reset, *"Forget
+  remembered devices"*, an authenticator reset, or *Revoke* in *Connected apps*. → Connect again.
+- **`/mcp` answers 404** → `Mcp:Enabled` is `false` (or missing) where the app runs.
+- More: [`mcp-server.md`](mcp-server.md).
+
+## Azure
+- **The first request (or tool call) after a quiet period is slow or times out** → the F1 app sleeps and the
+  serverless database pauses after 15 idle minutes; resuming takes up to a minute. → Try again; the second call works.
+- **Order e-mails arrive late** → the app was asleep; the outbox sends when it wakes. Nothing is lost. Check the spam
+  folder: the sender is `DoNotReply@<guid>.azurecomm.net`.
+- **`/health/ready` answers 404** → it needs the current deployment's key in `X-Health-Key` (`azure-setup.md`, "Check
+  it").
+- **A Bicep what-if or deployment by hand fails to compile the parameter file** → `HEALTH_READY_KEY` is not set in the
+  environment (`azure-setup.md`).
+- **The deployment fails with *AuthorizationFailed* on a role assignment** → Bicep assigns a role that the condition on
+  the pipeline's *Role Based Access Control Administrator* assignment does not list. → Widen the condition
+  (`azure-setup.md`, bootstrap step 4b).
+- **Key Vault: the secret is "in a deleted but recoverable state"** → *Manage deleted secrets* → *Recover*, then add a
+  new version.
+- **The admin does not exist after the first deployment** → seeding runs in the background work's first sweep, i.e.
+  after the first request that uses the database. → Set the Key Vault secrets, restart, open the shop's home page,
+  wait a few seconds.
+- **A value changed in the portal is back to the old one** → the next deployment wrote Bicep's value. → Change
+  `infra/main.bicep`.

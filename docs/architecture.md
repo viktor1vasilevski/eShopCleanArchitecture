@@ -2,7 +2,8 @@
 
 eShopMonolith is a **plain monolith**: one ASP.NET Core MVC app, one database context, one transaction per use
 case. Inside, it follows **Clean Architecture** (dependencies point inwards) and DDD tactical patterns
-**without aggregates**. Compare with [eShopAzure](../../eShopAzure/docs/architecture.md), the modular version of
+**without aggregates**. The decisions behind it: [`adr/`](adr/). Where it runs in Azure (topology, pipeline,
+configuration): [`deployment.md`](deployment.md). Compare with [eShopAzure](../../eShopAzure/docs/architecture.md), the modular version of
 the same shop.
 
 ## 1. Layers (projects)
@@ -68,7 +69,7 @@ IUnitOfWork             ◄────────── AppDbContext
 
 ### Customers and Identity
 - `AppUser` (Identity, Infrastructure) holds only sign-in data. The domain entity **`Customer`** (`UserId` → unique FK
-  to `AspNetUsers`, cascade; `DisplayName`) is what reviews (and later orders) point to. The admin is not a customer.
+  to `AspNetUsers`, cascade; `DisplayName`) is what reviews, baskets and orders point to. The admin is not a customer.
 - **Account rules in Application, Identity behind ports** (Phase 21). Three services, one job each:
   - `IAccountService` (**Application**, `Services/AccountService`) – the shop's rules: registration, profile, deleting
     the account (open orders refuse it, finished ones are anonymised), the confirmation and reset e-mails (at most one
@@ -374,68 +375,19 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   A POST without a valid anti-forgery token is refused (400) before the limiter, so it does not count.
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
-### MCP server (Phase 11)
-```
-Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
-   Authorization: Bearer <token>      │ McpOAuthAuthenticationHandler → OpenIddict validation → still an active admin? (IAdminLookup)
-                                      │ policy McpAdmin (scheme McpOAuth + role Admin) → rate limit "mcp" → scope filter
-                                      ▼
-                         Web/Mcp/Tools/*Tools ──► IValidator<TRequest> ──► Application service ──► Result
-                                      ▲                                                              │
-                                      └────────── ToolResults: JSON | tool error (code: message) ◄───┘
-```
-- **A second user interface, not a second application.** A tool does what an admin controller action does: build the
-  request, validate it with the same FluentValidation validator, call **one** use case, map the `Result`. Rules,
-  transactions, the outbox e-mails and the metrics are untouched – `CancelOrder` from Claude and from the admin page
-  are the same `IOrderAdminService.CancelAsync`.
-- **Off unless switched on.** `Mcp:Enabled` (Phase 25; Bicep in Azure, `appsettings.Development.json` locally). Off:
-  no scheme, no MCP services, no authorization server and no endpoint are registered, so `/mcp` answers 404.
-- **OAuth only** (Phase 22; the API key of Phase 11 removed in Phase 25). `McpOAuth` is an *additional* authentication
-  scheme; the default stays the Identity cookie. Only the endpoint's policy names it, so a token means nothing to MVC.
-  The rest of the flow (consent with the second factor, PKCE, audience, revocation, one connection per app) is in the
-  section on OAuth below.
-- **Runs as the admin who approved.** On every request `IAdminLookup` checks the token's user again: in role `Admin`,
-  not locked out, two-factor sign-in on. The principal carries the user id, the role, `auth_method = mcp` (read by the
-  audit trail) and the granted scopes.
-- **Stateless**: no MCP session in memory, so any instance answers any request and a restart loses nothing.
-- **Failures are tool errors, not exceptions**: `isError` with "Validation failed …" or `Code: message` – text the
-  model can act on. The error code also travels in the result's `_meta` and into the log.
-- **Concurrency tokens** are part of the tools (`UpdateCategory`, `UpdateProduct`, `ApproveReview`, `RejectReview`;
-  read with `GetCategory` / `GetProduct` / `ListPendingReviews`): Claude changes exactly what it read, like the
-  hidden form field.
-- **Dates** are ISO 8601 with an offset, converted to UTC in the tool; the server instructions name `Shop:TimeZone`.
-- **Rate limit** `mcp` (per IP, `RateLimiting:McpPermitLimit`). The limiter runs after authorization (unchanged order),
-  so it limits calls with a valid token; a call without one is answered 401 before it.
-- `/mcp` answers a program: no HTML status pages for it (401/404/429 stay bare status codes).
-- **Logging**: one entry per tool call (tool, outcome, error code, duration) from a call-tool filter. Never a token,
-  the arguments or the results. The SDK's spans and metrics (`Experimental.ModelContextProtocol`) are exported.
-- **Deliberately missing**: delete tools, blocking customers, product images. Texts written by customers reach the
-  model through the read tools (prompt injection), so write tools are annotated `destructiveHint` and the docs tell
-  the owner to keep them on "ask every time".
-
-### OAuth for the MCP endpoint (Phase 22, Phase 25)
-The shop is both the authorization server (OpenIddict) and the resource server (`/mcp`). Configured in
-`Web/Mcp/OAuth/McpOAuthExtensions`; the stores live in `AppDbContext`.
-- **Flow**:
-  1. `/mcp` without a token → 401 with a pointer to the protected resource metadata (RFC 9728).
-  2. Claude reads `/.well-known/oauth-authorization-server`, then opens `/connect/authorize` in the browser.
-  3. `AuthorizationController` checks the session: signed in, `Admin`, **signed in with the second factor**. Then
-     the consent page; "Allow" redirects back with a code.
-  4. Claude's server exchanges the code at `/connect/token` with PKCE.
-- **Clients**: two pre-registered public clients (`claude-ai`, `claude-code`, `OAuthClientSeeder`), PKCE required,
-  exact redirect URIs, no registration endpoint. Scopes `mcp:read`, `mcp:write` (a call-tool filter refuses write
-  tools without it) and `offline_access`.
-- **Tokens**: Data Protection format (no JWT, no signing certificate). Access token 15 min; rolling refresh tokens
-  14 days with a 30-s reuse leeway; resource indicator (RFC 8707) = the `/mcp` URL as audience.
-- **Revocation works at once**: token and authorization entry validation on every call. A password change or reset,
-  "forget devices" and an authenticator reset revoke everything (`OAuthGrants`). The consent page's CSP allows the
-  registered app's origin in `form-action` (Phase 24).
-- **One connection per app** (Phase 25, `McpConnections.ApproveAsync`): "Allow" again with the same scopes reuses the
-  permanent authorization; other scopes revoke the old one and create a new one. Failed attempts leave no rows.
-- **No secrets in the logs** (Phase 25): at *Information* OpenIddict logs whole requests and responses (codes, tokens,
-  form fields), so its category is set to *Warning* in `appsettings.json`.
-- The sign-in must finish in the browser where it started (`state`). Copying the URL to another browser fails on
-  claude.ai's side, by design.
+### MCP server and its OAuth (Phases 11, 22, 25)
+The whole picture – tools, flow, tokens, connecting, adding a tool – is in [`mcp-server.md`](mcp-server.md). What
+matters for the architecture:
+- **A second user interface, not a second application.** A tool (`Web/Mcp/Tools`) does what an admin controller action
+  does: validate, call **one** Application service, map the `Result`. Same rules, transactions, outbox and audit trail.
+- **One more authentication scheme, not a second login.** `McpOAuth` is an *additional* scheme; the default stays the
+  Identity cookie. Only the `/mcp` endpoint's policy names it, so a token means nothing to MVC.
+- **The shop is its own authorization server** (OpenIddict, `Web/Mcp/OAuth/McpOAuthExtensions`); its stores live in
+  `AppDbContext`, so connections are ordinary rows in the one database. Revocation on a password change, reset or
+  "forget devices" goes through `OAuthGrants`, in the same use case.
+- **Runs as the admin who approved**, checked again on every call (`IAdminLookup`: `Admin`, not locked out, 2FA on);
+  the principal's `auth_method = mcp` gives the audit trail its channel `Mcp`.
+- **Off unless switched on** (`Mcp:Enabled`): nothing of MCP is registered otherwise, and `/mcp` answers 404.
 
 ### Observability (Phase 9)
 ```
@@ -451,7 +403,8 @@ Web          AddObservability(): OpenTelemetry SDK – ASP.NET Core, HttpClient,
 - Metrics through `IMeterFactory` (DI-owned meters, isolated per test); counted only **after** a successful save.
 - A failed `Result` marks its span as an error with `shop.error.code` – a business failure is not an exception.
 - Noise and cost: `/health*` and static files are not traced; `DropParentlessClientSpansSampler` drops database/HTTP
-  calls that belong to no request (the outbox poll every few seconds); an empty outbox round creates no span.
+  calls that belong to no request (the background work's outbox rounds and sweeps); an empty outbox round creates no
+  span.
   The sampler is set **after** the exporters: the Azure Monitor exporter installs its own sampler, and the last one wins.
   EF Core's per-command log ("Executed DbCommand") is at *Warning* in every environment – the SQL span already has it.
   Traces are sampled by `Observability:SamplingRatio` (default 1.0); logs and metrics are not sampled.
@@ -477,11 +430,11 @@ weakening the rule.
 ## 9. Folder conventions
 
 ```
-Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/  Helpers/
+Domain/         Entities/  ValueObjects/  Enums/  Exceptions/  Primitives/  Constants/  Helpers/  Services/
 Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Validations/<Area>/  Constants/  Helpers/  Extensions/  Diagnostics/
                 Messaging/  Auditing/
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
-                Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/  Messaging/  Auditing/
-Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  Extensions/  Options/  ErrorHandling/  Observability/
-                Security/  Mcp/  Mcp/Tools/
+                Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/  Messaging/  Auditing/  Background/
+Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  ViewComponents/  Services/  Extensions/
+                Options/  ErrorHandling/  Observability/  Security/  Mcp/  Mcp/Tools/  Mcp/OAuth/
 ```

@@ -24,7 +24,7 @@ by talking to the Claude app. It is another user interface on the same use cases
 invariants inside the entity), value objects and domain exceptions – but no aggregate boundaries. Entities
 reference each other with **navigation properties**, there is **one `AppDbContext`**, and a use case saves
 everything it changed in **one `SaveChanges`** (one transaction). Details: [`architecture.md`](architecture.md)
-(written in Phase 1).
+(written in Phase 1); the key decisions one by one: [`adr/`](adr/).
 
 ## Decisions taken before Phase 1 (2026-11-09)
 | # | Topic | Decision | Why |
@@ -33,7 +33,7 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 | 2 | Application layer | Plain **services** per area (`CheckoutService`, `ProductService`…). No CQRS/MediatR, no vertical slices. | Directly comparable with eShopAzure; the only difference is the monolith style. |
 | 3 | Features | Same as eShopAzure. Order e-mails: **outbox + `BackgroundService` in the web app** that sends the e-mail directly (no Service Bus, no Functions). Images: **Blob Storage** (Azurite locally). | The outbox keeps "order saved but e-mail lost" impossible without a distributed system. Blob Storage keeps the app cloud-ready. |
 | 4 | Azure | **Local first** (local SQL Server, Azurite, User Secrets, Testcontainers); Azure later as its own phase. Code is cloud-ready from the start (options classes, `DefaultAzureCredential`, no files on disk). | Focus on code and architecture; Azure was already learned in eShopAzure. |
-| 5 | Where | `E:\repos\eShopMonolith`, new repo in Azure DevOps org `viktorvasilevski2`, project `E`. | Same place and way of working as eShopAzure. |
+| 5 | Where | `D:\repos\eShopMonolith` (sibling: `D:\repos\eShopAzure`), new repo in Azure DevOps org `viktorvasilevski2`, project `E`. | Same place and way of working as eShopAzure. |
 | 6 | Reuse | **Domain, Application, Infrastructure from scratch.** Views, CSS, layout and the admin menu copied from eShopAzure and adapted. Small helpers (`Result`/`Error`, `DomainException`, rate limiting, health checks, test factory) taken over as ideas. | The logic is the point of the project; the look is not. |
 
 ## Plain vs modular – what will differ from eShopAzure
@@ -95,6 +95,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     on that page only; Chrome had blocked "Allow" ([`24-consent-form-action-csp.md`](prompts/24-consent-form-action-csp.md)).
 25. MCP through OAuth only – the API key removed (`Mcp:Enabled` switches it on), OpenIddict logs at *Warning* (no codes
     or tokens in the logs), one connection per app ([`25-mcp-oauth-only.md`](prompts/25-mcp-oauth-only.md)).
+26. Documentation – checked against the code, one source per fact, decisions as ADRs (`adr/`), new `mcp-server.md`,
+    `deployment.md` (incl. rollback), `configuration.md`, `troubleshooting.md`, a PR template, a branch for every
+    change ([`26-documentation.md`](prompts/26-documentation.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

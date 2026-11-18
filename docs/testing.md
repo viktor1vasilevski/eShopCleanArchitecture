@@ -66,8 +66,9 @@ factory and one database and run **one after another**. Consequences:
 | `client.LoginAsync(email, password)` | posts the login form |
 | `client.UploadFileAsync(page, postPath, field, fileName, bytes, contentType)` | multipart upload with the anti-forgery token |
 
-**E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`) and runs the outbox every
-200 ms. Wait for an e-mail with `factory.Emails.WaitForAsync(subject)` (polls with a timeout); filter by the order number,
+**E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`). A commit with an outbox
+message signals the background work, as in production; the factory only shortens its intervals
+(`BackgroundWork:CheckInterval` 100 ms, short sweep and activity windows – `EShopWebApplicationFactory`). Wait for an e-mail with `factory.Emails.WaitForAsync(subject)` (polls with a timeout); filter by the order number,
 because all tests share the sender. Account e-mails all have the same subject: `WaitForAsync(subject, to)`.
 
 **Concurrency**: run two operations with `Task.WhenAll`, each in its own scope (`factory.WithServiceAsync`), and assert

@@ -1,9 +1,11 @@
 # eShopMonolith CI/CD
 #   Every push to main and to a branch with a known prefix:
-#                                             Build (restore, build, unit tests, integration tests, package).
+#                                             Build (restore, build, Bicep build + lint, unit tests, integration
+#                                             tests, package).
 #   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
 #                                             (Bicep what-if + deploy -> migration bundle -> SQL access -> app
-#                                             -> smoke test /health/ready).
+#                                             -> smoke test /health/ready, /, /mcp).
+# Described for people in docs/deployment.md.
 # Microsoft-hosted Ubuntu agents ship with Docker (Testcontainers) and the Azure CLI.
 
 # Branch prefixes = the types in docs/ways-of-working.md: a push there gets a Build (never a deploy, see Deploy_Dev's
@@ -28,6 +30,7 @@ trigger:
       - docs
       - README.md
       - CLAUDE.md
+      - .azuredevops
 
 # No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). The build-validation branch
 # policy on main that ran a second build for every PR is switched off at the owner's request (docs/azure-setup.md,
@@ -282,7 +285,7 @@ stages:
                 #
                 # Then two pages that need no secret (Phase 20), once the app is ready:
                 #   GET /          -> 200: the layout, a view and the catalog queries render.
-                #   POST /mcp      -> 401 (MCP on, no key) or 404 (MCP off): the MCP part started. A 500 means it broke.
+                #   POST /mcp      -> 401 (MCP on, no token) or 404 (MCP off): the MCP part started. A 500 means it broke.
                 - script: |
                     set -u
                     base="https://$(webAppHostName)"
@@ -301,7 +304,7 @@ stages:
                     home=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 "$base/" || true)
                     echo "GET / -> $home"
                     mcp=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -X POST -H "Content-Type: application/json" -d '{}' "$base/mcp" || true)
-                    echo "POST /mcp without a key -> $mcp"
+                    echo "POST /mcp without a token -> $mcp"
 
                     failed=""
                     [ "$home" = "200" ] || { echo "##vso[task.logissue type=error]Smoke test failed: GET / returned $home, expected 200."; failed=yes; }
