@@ -2,7 +2,6 @@ using System.Net;
 using eShopMonolith.Infrastructure.Background;
 using eShopMonolith.IntegrationTests.Infrastructure;
 using eShopMonolith.Web.Options;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace eShopMonolith.IntegrationTests;

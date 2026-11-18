@@ -9,7 +9,7 @@ namespace eShopMonolith.Infrastructure.Auditing;
 
 /// <summary>
 /// One row of the audit trail: who changed what, when, through which door. Written in the <b>same</b> <c>SaveChanges</c>
-/// as the change it describes (by <see cref="AuditTrailInterceptor"/>, or by code for the security events Identity
+/// as the change it describes (by <see cref="Interceptors.AuditTrailInterceptor"/>, or by code for the security events Identity
 /// saves), so a change and its record exist together or not at all.
 /// <para>
 /// Not a domain entity: it describes the persistence of the others, and it is never changed after it is written –

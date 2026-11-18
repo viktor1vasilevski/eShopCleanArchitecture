@@ -8,7 +8,6 @@ using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.IntegrationTests.Infrastructure;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace eShopMonolith.IntegrationTests;

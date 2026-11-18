@@ -1,5 +1,4 @@
 using System.Reflection;
-using eShopMonolith.Application.Constants;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Extensions;
 using Microsoft.AspNetCore.Authorization;

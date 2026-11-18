@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Diagnostics;
-using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
@@ -11,6 +10,7 @@ using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Services;
 using eShopMonolith.Domain.ValueObjects;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 
 namespace eShopMonolith.Application.Tests.Services;
 

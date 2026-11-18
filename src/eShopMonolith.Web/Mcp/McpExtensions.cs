@@ -7,7 +7,6 @@ using eShopMonolith.Web.Mcp.OAuth;
 using eShopMonolith.Web.Mcp.Tools;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Services;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;

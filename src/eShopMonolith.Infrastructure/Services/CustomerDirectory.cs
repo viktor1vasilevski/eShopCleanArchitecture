@@ -1,11 +1,11 @@
 using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
-using eShopMonolith.Domain.Entities;
-using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Entities;
+using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;

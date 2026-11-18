@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using eShopMonolith.Application.Auditing;
 using eShopMonolith.Application.Interfaces;
@@ -15,7 +14,6 @@ using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.IntegrationTests.Infrastructure;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

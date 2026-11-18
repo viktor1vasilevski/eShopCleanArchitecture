@@ -138,6 +138,10 @@ your local database or Azurite data) and generate a random admin password per ru
 - **NuGet Audit**: a package with a known vulnerability (also a transitive one) fails the build.
 - **Analyzers**: .NET analyzers (`latest-recommended`) and a few style rules from [`.editorconfig`](.editorconfig) run
   in every build; warnings are errors. Every rule that is switched off is commented there with the reason.
+  An **unnecessary `using`** (IDE0005) and a **broken XML doc comment** (a `cref` to nothing, a `paramref` to a
+  parameter that does not exist) fail the build too – that is why `GenerateDocumentationFile` is on in
+  `Directory.Build.props` (missing comments, CS1591/CS1573, are not required). Remove unused usings and sort the rest:
+  `dotnet format style eShopMonolith.slnx --diagnostics IDE0005` (or *Remove and Sort Usings* in the IDE).
 
 ## Security headers
 
