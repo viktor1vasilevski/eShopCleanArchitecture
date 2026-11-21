@@ -29,7 +29,10 @@ public sealed class ReviewTools(
     {
         var request = new ReviewModerationListRequest
         {
-            Status = ReviewStatus.Pending, Search = search, Page = page, PageSize = pageSize,
+            Status = ReviewStatus.Pending,
+            Search = search,
+            Page = page,
+            PageSize = pageSize,
         };
         return ToolResults.Ok(await moderationService.GetPagedAsync(request, cancellationToken));
     }

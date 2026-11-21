@@ -27,7 +27,11 @@ public sealed class ProductTools(
     {
         var request = new ProductListRequest
         {
-            CategoryId = categoryId, Search = search, IsActive = isActive, Page = page, PageSize = pageSize,
+            CategoryId = categoryId,
+            Search = search,
+            IsActive = isActive,
+            Page = page,
+            PageSize = pageSize,
         };
         return ToolResults.Ok(await productService.GetPagedAsync(request, cancellationToken));
     }
