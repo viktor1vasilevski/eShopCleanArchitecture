@@ -98,7 +98,8 @@ public sealed class WebHardeningTests(EShopWebApplicationFactory factory)
             .UseSetting("RateLimiting:AuthPermitLimit", "2"));
         var client = azureLike.CreateClient(new WebApplicationFactoryClientOptions
         {
-            AllowAutoRedirect = false, BaseAddress = EShopWebApplicationFactory.BaseAddress,
+            AllowAutoRedirect = false,
+            BaseAddress = EShopWebApplicationFactory.BaseAddress,
         });
 
         // App Service's front end appends the real client address as the LAST value of X-Forwarded-For.

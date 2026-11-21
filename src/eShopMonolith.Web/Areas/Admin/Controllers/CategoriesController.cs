@@ -130,6 +130,6 @@ public sealed class CategoriesController(
         Name = category.Name,
         Description = category.Description,
         ConcurrencyToken = category.ConcurrencyToken,
-        Audit =new AuditInfoViewModel(category.Id, category.CreatedAtUtc, category.UpdatedAtUtc),
+        Audit = new AuditInfoViewModel(category.Id, category.CreatedAtUtc, category.UpdatedAtUtc),
     };
 }
