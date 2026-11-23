@@ -20,7 +20,9 @@ A learning project that must run in Azure for (almost) nothing, without secrets 
 - Expected cost: 0 to a few cents a month; a 10 USD budget alert as a safety net.
 - F1 sleeps when idle: cold starts, no Always On, no health-check-based replacement, no deployment slots – so rollback
   is roll-forward ([`deployment.md`](../deployment.md)).
-- Past the free database amount it is billed (`BillOverUsage`, cannot be switched back).
+- Past the free database amount it was billed (`BillOverUsage`). Since 2026-11-23 the database is recreated with
+  `AutoPause`: past the free amount it pauses until the next month and is never billed (Azure then allows only the
+  default auto-pause delay, min capacity and max size).
 - A new Azure role needs the condition on the pipeline's role-assignment permission widened by hand.
 
 ## Alternatives

@@ -75,7 +75,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 17. "Remember this device" for the admin's two-factor sign-in – a browser that entered the code may skip it for 30
     days; "Forget remembered devices" ([`17-admin-2fa-remember-device.md`](prompts/17-admin-2fa-remember-device.md)).
 18. Let the serverless database sleep – no outbox polling (a signal on commit), no database work at start-up,
-    housekeeping only while the database is awake anyway, auto-pause 15 min, no deploy for docs-only pushes
+    housekeeping only while the database is awake anyway, no deploy for docs-only pushes (auto-pause was 15 min;
+    since 2026-11-23 it is Azure's default 60 min, required by `AutoPause` at the free limit)
     ([`18-database-idle-cost.md`](prompts/18-database-idle-cost.md)).
 19. A key for the readiness probe (new per deployment, never stored; without it 404 and no database call) and Bicep
     build + lint in the Build stage ([`19-readiness-key-bicep-check.md`](prompts/19-readiness-key-bicep-check.md)).

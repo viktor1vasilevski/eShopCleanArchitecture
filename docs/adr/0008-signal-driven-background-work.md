@@ -4,7 +4,9 @@
 
 ## Context
 The database is Azure SQL serverless on the free offer: it pauses after 15 idle minutes and, past the free 100,000
-vCore-seconds a month (~55 awake hours), it is billed while awake. Each wake-up costs at least 15 minutes. An outbox
+vCore-seconds a month (~55 awake hours), it is billed while awake. Each wake-up costs at least 15 minutes.
+*(Since 2026-11-23 it pauses until the next month at the free limit instead of being billed; Azure then allows only
+the default 60-minute auto-pause delay, so each wake-up uses at least 60 minutes of the free amount.)* An outbox
 that polls every few seconds – the first design – keeps it awake all day.
 
 ## Decision
