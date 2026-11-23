@@ -274,7 +274,7 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
   }
   properties: {
     useFreeLimit: true // free offer: 100,000 vCore-seconds + 32 GB per month
-    freeLimitExhaustionBehavior: 'BillOverUsage' // keep running and bill overage once the free monthly amount is used up (can't revert to AutoPause)
+    freeLimitExhaustionBehavior: 'AutoPause' // pause until next month once the free monthly amount is used up: never billed
     // Minutes without connections before pausing; 15 is the serverless minimum. Every wake-up is billed at least this
     // long (0.5 vCore), so shorter is cheaper. The app never wakes the database by itself (Phase 18).
     autoPauseDelay: 15
