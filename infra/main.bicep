@@ -279,7 +279,7 @@ resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01' = {
     // long (0.5 vCore), so shorter is cheaper. The app never wakes the database by itself (Phase 18).
     autoPauseDelay: 15
     minCapacity: json('0.5')
-    maxSizeBytes: 10737418240 // 10 GB (data + 30% log stays under the 32 GB free storage)
+    // No maxSizeBytes: with freeLimitExhaustionBehavior 'AutoPause' Azure accepts only the default max size (32 GB).
     requestedBackupStorageRedundancy: 'Local'
     zoneRedundant: false
   }
