@@ -159,8 +159,8 @@ Checkout / Ship / Cancel ──► order change + OutboxMessage   (one SaveChang
 BackgroundWorkService (signal | known retry | sweep) ──► OutboxProcessor ──► OrderEmailComposer ──► IEmailSender
                                                               LogOnlyEmailSender (local, tests) | AcsEmailSender (Azure)
 ```
-- **Never wake the database just to look** (Phase 18). The serverless Azure SQL database pauses after 15 idle minutes
-  and is billed while awake (past the free amount), so `BackgroundWorkService` waits **in memory** and uses the database
+- **Never wake the database just to look** (Phase 18). The serverless Azure SQL database pauses after 60 idle minutes
+  and every awake minute uses the free monthly amount (past it, the database pauses until the next month), so `BackgroundWorkService` waits **in memory** and uses the database
   only for:
   - **a signal**: `OutboxSignalInterceptor` sees a save that adds outbox messages and, once it is **committed** (after
     the save, or after the caller's own transaction – registration), wakes the background work. Signalled before the

@@ -39,7 +39,11 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
 
 ## Azure
 - **The first request (or tool call) after a quiet period is slow or times out** → the F1 app sleeps and the
-  serverless database pauses after 15 idle minutes; resuming takes up to a minute. → Try again; the second call works.
+  serverless database pauses after 60 idle minutes; resuming takes up to a minute. → Try again; the second call works.
+- **Every page that reads the database fails, late in the month** → the free monthly amount of the database is used
+  up and it is paused until the 1st (`AutoPause`, no charges). Check *Free monthly vCore seconds* on the database's
+  Overview in the portal. → Wait for the next month. Wake-ups you do not need (an open SSMS connection, an MCP
+  connector that Claude keeps calling) use the amount faster.
 - **Order e-mails arrive late** → the app was asleep; the outbox sends when it wakes. Nothing is lost. Check the spam
   folder: the sender is `DoNotReply@<guid>.azurecomm.net`.
 - **`/health/ready` answers 404** → it needs the current deployment's key in `X-Health-Key` (`azure-setup.md`, "Check
