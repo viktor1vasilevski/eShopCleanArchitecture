@@ -17,7 +17,7 @@ public sealed class BackgroundWorkOptions
 
     /// <summary>
     /// A sweep runs only if somebody else (a request) used the database within this time: then it is awake anyway.
-    /// Shorter than the database's auto-pause delay (15 minutes), so a sweep never keeps it from pausing.
+    /// Shorter than the database's auto-pause delay (60 minutes), so a sweep never keeps it from pausing.
     /// </summary>
     public TimeSpan ActivityWindow { get; set; } = TimeSpan.FromMinutes(5);
 
