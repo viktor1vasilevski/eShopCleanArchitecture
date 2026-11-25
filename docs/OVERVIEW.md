@@ -99,6 +99,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 26. Documentation – checked against the code, one source per fact, decisions as ADRs (`adr/`), new `mcp-server.md`,
     `deployment.md` (incl. rollback), `configuration.md`, `troubleshooting.md`, a PR template, a branch for every
     change ([`26-documentation.md`](prompts/26-documentation.md)).
+27. Unit tests for the five application services that only the integration tests covered (basket, orders, admin
+    orders, discounts, review moderation) ([`27-application-service-tests.md`](prompts/27-application-service-tests.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
