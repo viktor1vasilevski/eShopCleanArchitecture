@@ -2,6 +2,7 @@
 
 Instructions for Claude (and any AI assistant) working in this repository. Read this first, then
 [`docs/OVERVIEW.md`](docs/OVERVIEW.md) and the current phase plan in [`docs/prompts/`](docs/prompts/).
+[`docs/study-guide.md`](docs/study-guide.md) shows where each pattern lives in the code.
 
 This project is the **plain-monolith** sibling of `D:\repos\eShopAzure` (a modular monolith). Same shop, same
 features, same layers – but one `AppDbContext`, navigations between entities and one transaction per use case.

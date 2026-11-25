@@ -423,6 +423,7 @@ Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolit
 | Thin controllers: sealed, `*Controller` / `*ControllerBase`, no repositories, `IUnitOfWork` or Infrastructure types (7) | `WebConventionTests` |
 | Views have no inline `<script>`, `on…=` handlers or `style=` – the Content Security Policy would block them (7) | `RazorContentSecurityPolicyTests` |
 | MCP tools: in `Web.Mcp.Tools`, sealed, Application services only (no Infrastructure, EF Core, repositories, `IUnitOfWork`); every tool and parameter described; every tool says read-only or destructive; the tool list is exactly the agreed one (7) | `McpConventionTests` |
+| Every link and every repository path (`src/…`, `tests/…`, `infra/…`, `scripts/…`) in `README.md`, `CLAUDE.md` and `docs/` exists – the phase plans in `docs/prompts/` excepted, they are a record of their time | `DocumentationPathTests` |
 
 A justified exception goes into the test's allow-list **with a reason** (today: `AppDbContext` is public), never by
 weakening the rule.

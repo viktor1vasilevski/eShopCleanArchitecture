@@ -1,0 +1,381 @@
+# Study guide – how to read this project
+
+The other docs explain each part ([`architecture.md`](architecture.md)) and why it was decided ([`adr/`](adr/)). This
+page gives the **reading order**. It is a set of tours. Each one follows one idea through the real code:
+
+- **Why** – the problem, in two or three sentences.
+- **Stops** – the files to open, in order, and what to notice in each.
+- **Proof** – the test that keeps it true.
+- **Try it** – break it on purpose, run the test and watch it fail, then undo the change (`git checkout -- <file>`).
+  Every exercise was tried once (Phase 28): the named test really fails.
+
+Read [`OVERVIEW.md`](OVERVIEW.md) first (what the shop is, and how it differs from eShopAzure). Then do the tours in
+order; each one only needs the ones before it. Types are named, not line numbers: find them with *Go to definition* or
+a search.
+
+Commands for the exercises:
+
+```powershell
+dotnet test tests/eShopMonolith.Domain.Tests --filter "FullyQualifiedName~<TestName>"
+dotnet test tests/eShopMonolith.Application.Tests --filter "FullyQualifiedName~<TestName>"
+dotnet test tests/eShopMonolith.ArchitectureTests --filter "FullyQualifiedName~<TestName>"
+dotnet test tests/eShopMonolith.IntegrationTests --filter "FullyQualifiedName~<TestName>"   # Docker Desktop must run
+```
+
+| # | Tour | You learn | Fails in |
+|---|---|---|---|
+| 1 | [A request end to end](#1-a-request-end-to-end-checkout) | the layers, one transaction | Application tests |
+| 2 | [Rich entities and value objects](#2-rich-entities-and-value-objects) | rules in the entity, check before change | Domain tests |
+| 3 | [Errors: `Result`, domain exceptions, validation](#3-errors-result-domain-exceptions-validation) | expected failure ≠ exception | Application tests |
+| 4 | [Data access](#4-data-access-repositories-unit-of-work-ef-mapping) | repositories, unit of work, `Include` | Integration tests |
+| 5 | [Optimistic concurrency](#5-optimistic-concurrency-row-versions) | row versions, stale forms | Integration tests |
+| 6 | [Outbox and background work](#6-transactional-outbox-and-background-work) | never lose an e-mail, never send it twice | Integration tests |
+| 7 | [Security of the web app](#7-security-of-the-web-app) | CSP, cookies, 2FA, rate limits | Architecture tests |
+| 8 | [MCP and OAuth](#8-mcp-server-and-oauth) | a second UI on the same use cases | Architecture tests |
+| 9 | [Observability](#9-observability) | traces, metrics, what (not) to count | Application tests |
+| 10 | [Tests](#10-the-tests-themselves) | the pyramid, rules as code | Architecture tests |
+| 11 | [Azure](#11-azure-bicep-pipeline-managed-identity) | Bicep, pipeline, no secrets, cost | Bicep linter |
+
+---
+
+## 1. A request end to end (checkout)
+
+**Why.** "Place an order" touches the basket, the stock, the order and an e-mail. In a plain monolith all of it is
+saved in **one transaction**: everything or nothing. This tour shows the four layers and where each decision lives.
+Explained in [`architecture.md` §1–2](architecture.md#1-layers-projects) and [ADR 0001](adr/0001-plain-monolith-one-dbcontext.md).
+
+**Stops.**
+1. [`CheckoutController`](../src/eShopMonolith.Web/Controllers/CheckoutController.cs) – thin: form → `CheckoutRequest`,
+   validate, call **one** service, map the `Result` to a redirect or the form again. No repository, no `DbContext`.
+2. [`CheckoutRequestValidator`](../src/eShopMonolith.Application/Validations/Order/CheckoutRequestValidator.cs) – the
+   *shape* of the input (friendly messages). The real rules come later, in the domain.
+3. [`CheckoutService`](../src/eShopMonolith.Application/Services/CheckoutService.cs) – the use case. Read the class
+   comment, then follow `PlaceAsync` top to bottom: cheap checks first, load, `Order.Place`, `basket.Clear()`, the
+   outbox message, **one** `SaveChangesAsync`.
+4. [`Order.Place`](../src/eShopMonolith.Domain/Entities/Order.cs) – checks every line before it changes anything; takes
+   the stock; freezes name and price.
+5. [`AppDbContext`](../src/eShopMonolith.Infrastructure/Context/AppDbContext.cs), the explicit
+   `IUnitOfWork.SaveChangesAsync` – one `SaveChanges` = one transaction; SQL errors become `CommonErrors`.
+6. [`ApplicationServiceCollectionExtensions`](../src/eShopMonolith.Application/Extensions/ApplicationServiceCollectionExtensions.cs)
+   and [`Program.cs`](../src/eShopMonolith.Web/Program.cs) – how the pieces are wired (DI).
+
+**Proof.** [`CheckoutServiceTests`](../tests/eShopMonolith.Application.Tests/Services/CheckoutServiceTests.cs)
+(decisions, with fakes) and [`OrderingTests`](../tests/eShopMonolith.IntegrationTests/OrderingTests.cs) (the same
+through the real database and pages).
+
+**Try it.** In `CheckoutService`, delete the line `basket.Clear();`. Run
+`Checkout_takes_stock_places_the_order_and_empties_the_basket_in_one_save` – it fails: the order exists, but the
+customer could buy the same basket again.
+
+---
+
+## 2. Rich entities and value objects
+
+**Why.** If any code can set `product.Stock = -3`, every caller must remember every rule. Here an entity can never be
+in an invalid state: private setters, a factory, methods named after the intent. Explained in
+[`architecture.md` §4](architecture.md#4-domain-model) and [ADR 0004](adr/0004-rich-entities-without-aggregates.md).
+
+**Stops.**
+1. [`Entity`](../src/eShopMonolith.Domain/Primitives/Entity.cs) and
+   [`SequentialGuid`](../src/eShopMonolith.Domain/Primitives/SequentialGuid.cs) – the id exists before saving, and
+   sorts like SQL Server sorts ([ADR 0009](adr/0009-sequential-guid-ids.md)).
+2. [`ValueObject`](../src/eShopMonolith.Domain/Primitives/ValueObject.cs),
+   [`StockQuantity`](../src/eShopMonolith.Domain/ValueObjects/StockQuantity.cs),
+   [`UnitPrice`](../src/eShopMonolith.Domain/ValueObjects/UnitPrice.cs) – validation in `Create`; a change replaces
+   the whole value.
+3. [`Product`](../src/eShopMonolith.Domain/Entities/Product.cs) – `Create`, `ChangePrice`, `DecreaseStock`,
+   `Deactivate`: each rule in one place.
+4. [`Order`](../src/eShopMonolith.Domain/Entities/Order.cs) and
+   [`OrderLine`](../src/eShopMonolith.Domain/Entities/OrderLine.cs) – the order owns its lines (no aggregates, but
+   ownership); the status machine in the class comment; `Cancel` gives the stock back.
+5. [`PriceCalculator`](../src/eShopMonolith.Domain/Services/PriceCalculator.cs) – a pure domain service: best
+   discount wins, no database.
+
+**Proof.** [`OrderTests`](../tests/eShopMonolith.Domain.Tests/Entities/OrderTests.cs),
+[`ProductTests`](../tests/eShopMonolith.Domain.Tests/Entities/ProductTests.cs), and
+[`DomainConventionTests`](../tests/eShopMonolith.ArchitectureTests/DomainConventionTests.cs) (no public setters, no
+public constructors).
+
+**Try it.** In `Order.Place`, delete the stock check inside the first loop (`if (Quantity.Create(quantity).Value >
+product.Stock.Value) throw …`). Run `Not_enough_stock_changes_no_product` – it fails: the first product's stock is
+taken before the second line fails. "Check everything, then change" is the rule that broke.
+
+---
+
+## 3. Errors: `Result`, domain exceptions, validation
+
+**Why.** "Out of stock" is not a bug; a `NullReferenceException` is. The project keeps them apart: expected failures
+are values (`Result`), broken domain rules are a `DomainException` turned into a `Result` at the boundary, and only
+real bugs stay exceptions. Explained in [ADR 0006](adr/0006-result-validation-domain-exceptions.md).
+
+**Stops.**
+1. [`Result`](../src/eShopMonolith.Application/Responses/Shared/Result.cs),
+   [`Result<T>`](../src/eShopMonolith.Application/Responses/Shared/ResultOfT.cs),
+   [`Error`](../src/eShopMonolith.Application/Responses/Shared/Error.cs) – an error is a code plus a message.
+2. [`OrderErrors`](../src/eShopMonolith.Application/Constants/OrderErrors.cs) and
+   [`CommonErrors`](../src/eShopMonolith.Application/Constants/CommonErrors.cs) – every expected failure has a name.
+3. [`DomainException`](../src/eShopMonolith.Domain/Exceptions/DomainException.cs),
+   [`DomainErrorCodes`](../src/eShopMonolith.Domain/Exceptions/DomainErrorCodes.cs) – how the domain says "no".
+4. [`DomainResult.Try`](../src/eShopMonolith.Application/Helpers/DomainResult.cs) – the boundary: catches *only*
+   `DomainException`.
+5. [`ModelStateExtensions`](../src/eShopMonolith.Web/Extensions/ModelStateExtensions.cs) – a `Result` error on the form.
+6. [`GlobalExceptionHandler`](../src/eShopMonolith.Web/ErrorHandling/GlobalExceptionHandler.cs) – the safety net: an
+   escaped `DomainException` is a 400, anything else a 500 with a trace id and no internals.
+
+**Proof.** [`BasketServiceTests`](../tests/eShopMonolith.Application.Tests/Services/BasketServiceTests.cs),
+[`ExceptionHandlingTests`](../tests/eShopMonolith.IntegrationTests/ExceptionHandlingTests.cs).
+
+**Try it.** In `BasketService.AddAsync`, replace the three lines `var added = DomainResult.Try(…); if
+(added.IsFailure) return added;` with a plain `basket.AddItem(product, quantity);`. Run
+`A_hidden_product_cannot_be_added` – it fails with an exception instead of a failed `Result`. In the running app the
+customer would see the generic error page instead of a message next to the product.
+
+---
+
+## 4. Data access: repositories, unit of work, EF mapping
+
+**Why.** Application must not know EF Core, so it can be tested with fakes and the queries stay in one layer. Most
+entities need only a generic repository; a specific one exists only where an entity must be loaded **with** its
+children. Explained in [`architecture.md` §3](architecture.md#3-data-access-decision-1) and
+[ADR 0003](adr/0003-repositories-and-unit-of-work.md).
+
+**Stops.**
+1. [`IRepository<T>`](../src/eShopMonolith.Application/Interfaces/IRepository.cs) and
+   [`IUnitOfWork`](../src/eShopMonolith.Application/Interfaces/IUnitOfWork.cs) – the ports; filters and projections are
+   plain LINQ expressions.
+2. [`Repository<T>`](../src/eShopMonolith.Infrastructure/Repositories/Repository.cs) – reads are not tracked and
+   projected; default order by id.
+3. [`OrderRepository`](../src/eShopMonolith.Infrastructure/Repositories/OrderRepository.cs) – why it exists:
+   `Include(Lines).ThenInclude(Product)`, the owner in the query, the order number from a SQL sequence.
+4. [`OrderConfiguration`](../src/eShopMonolith.Infrastructure/Configurations/OrderConfiguration.cs) and
+   [`ProductConfiguration`](../src/eShopMonolith.Infrastructure/Configurations/ProductConfiguration.cs) – owned types
+   for value objects, CHECK constraints, the row version.
+5. [`Migrations/`](../src/eShopMonolith.Infrastructure/Migrations/) – one set for the one context; never edited once on
+   `main` ([`deployment.md`](deployment.md#4-migrations-in-azure)).
+6. [`AuditInterceptor`](../src/eShopMonolith.Infrastructure/Interceptors/AuditInterceptor.cs) – timestamps set by the
+   persistence layer, not by the domain.
+
+**Proof.** [`RepositoryTests`](../tests/eShopMonolith.IntegrationTests/RepositoryTests.cs),
+[`UnitOfWorkTransactionTests`](../tests/eShopMonolith.IntegrationTests/UnitOfWorkTransactionTests.cs),
+[`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs) (no EF Core in Application).
+
+**Try it.** In `OrderRepository`, delete `.ThenInclude(l => l.Product)`. Run
+`OrderingTests.Cancelling_gives_the_stock_back` – it fails: the lines are loaded without their products, so
+`Order.Cancel` cannot give the stock back (and says so instead of silently doing nothing).
+
+---
+
+## 5. Optimistic concurrency (row versions)
+
+**Why.** Two admins open the same product; both save. Without a check the second silently overwrites the first. Two
+customers buy the last unit; without a check both win. A row version makes the second save fail instead. Explained in
+[`architecture.md` §4](architecture.md#4-domain-model) and [ADR 0010](adr/0010-optimistic-concurrency-rowversion.md).
+
+**Stops.**
+1. [`ProductConfiguration`](../src/eShopMonolith.Infrastructure/Configurations/ProductConfiguration.cs) – a shadow
+   `RowVersion` property: the domain does not know it.
+2. [`ProductRepository`](../src/eShopMonolith.Infrastructure/Repositories/ProductRepository.cs) and
+   `Repository.TrySetRowVersion` – the token from the form becomes the original value EF compares.
+3. [`ProductService.UpdateAsync`](../src/eShopMonolith.Application/Services/ProductService.cs) – the form carries the
+   token; the rule "every form that overwrites what was read carries the token".
+4. [`CheckoutService`](../src/eShopMonolith.Application/Services/CheckoutService.cs) – no token here: the product was
+   loaded in the same request, and a conflict on save becomes `OrderErrors.StockChanged`.
+
+**Proof.** [`CatalogPersistenceTests`](../tests/eShopMonolith.IntegrationTests/CatalogPersistenceTests.cs)
+(`Second_save_with_a_stale_token_is_a_concurrency_conflict`),
+[`OrderingTests`](../tests/eShopMonolith.IntegrationTests/OrderingTests.cs)
+(`Two_stock_changes_from_the_same_version_only_the_first_is_saved`).
+
+**Try it.** In `ProductService.UpdateAsync`, delete the check `if (!products.TrySetConcurrencyToken(…)) return …;`.
+Run `Second_save_with_a_stale_token_is_a_concurrency_conflict` – it fails: the second admin's price wins and the
+first one's change is lost without anybody noticing.
+(Removing `.IsRowVersion()` from the mapping is no good exercise: the model then differs from the migrations, and
+every integration test stops at start-up with *PendingModelChangesWarning* – which is itself worth seeing once.)
+
+---
+
+## 6. Transactional outbox and background work
+
+**Why.** "Save the order, then send the e-mail" loses the e-mail when the app crashes in between; "send, then save"
+sends an e-mail for an order that may never be saved. The outbox saves the e-mail **as a row in the same
+transaction**, and a background loop sends it – at least once, never twice by two instances, and without waking the
+serverless database for nothing. Explained in
+[`architecture.md` → Order e-mails](architecture.md#order-e-mails--transactional-outbox),
+[ADR 0007](adr/0007-transactional-outbox-in-the-web-app.md) and [ADR 0008](adr/0008-signal-driven-background-work.md).
+
+**Stops.**
+1. [`OrderEventRecorder`](../src/eShopMonolith.Application/Services/OrderEventRecorder.cs) – adds the message to the
+   same unit of work as the order change.
+2. [`OutboxMessage`](../src/eShopMonolith.Domain/Entities/OutboxMessage.cs) – attempts, back-off, lease, given up.
+3. [`OutboxSignalInterceptor`](../src/eShopMonolith.Infrastructure/Interceptors/OutboxSignalInterceptor.cs) – wakes
+   the background work only **after the commit**.
+4. [`BackgroundWorkService`](../src/eShopMonolith.Infrastructure/Background/BackgroundWorkService.cs) – waits in
+   memory: signal, known retry, or a sweep only while the database is awake anyway;
+   [`FailureBackoff`](../src/eShopMonolith.Infrastructure/Background/FailureBackoff.cs) for a round that keeps failing.
+5. [`OutboxRepository`](../src/eShopMonolith.Infrastructure/Repositories/OutboxRepository.cs) – the claim: one SQL
+   statement with `UPDLOCK, READPAST, ROWLOCK` that writes a lease.
+6. [`OutboxProcessor`](../src/eShopMonolith.Application/Services/OutboxProcessor.cs) and
+   [`OrderEmailComposer`](../src/eShopMonolith.Application/Services/OrderEmailComposer.cs) – send, save after each
+   message, retry later on failure.
+
+**Proof.** [`OutboxTests`](../tests/eShopMonolith.IntegrationTests/OutboxTests.cs),
+[`BackgroundWorkTests`](../tests/eShopMonolith.IntegrationTests/BackgroundWorkTests.cs),
+[`BackgroundFailureBackoffTests`](../tests/eShopMonolith.IntegrationTests/BackgroundFailureBackoffTests.cs),
+[`OutboxProcessorTests`](../tests/eShopMonolith.Application.Tests/Services/OutboxProcessorTests.cs).
+
+**Try it.** In `OutboxRepository`'s claim SQL, delete the line
+`AND ([LockedUntilUtc] IS NULL OR [LockedUntilUtc] < @now)`. Run
+`Processors_running_at_the_same_time_send_every_message_exactly_once` – it fails: the locks last only for the
+statement, so without the lease a second processor claims the same message a moment later and the customer gets the
+e-mail twice.
+
+---
+
+## 7. Security of the web app
+
+**Why.** The shop has customers' addresses and an admin who can change prices. The defaults are not enough: a strict
+Content Security Policy, hardened cookies, rate limits, 2FA for the admin and no user enumeration. Explained in
+[`architecture.md` §6–7](architecture.md#7-web).
+
+**Stops.**
+1. [`SecurityHeaders`](../src/eShopMonolith.Web/Security/SecurityHeaders.cs) – the CSP: `'self'` only, so views have
+   no inline code (see [`site.js`](../src/eShopMonolith.Web/wwwroot/js/site.js) for `data-confirm`).
+2. [`AuthCookieExtensions`](../src/eShopMonolith.Web/Extensions/AuthCookieExtensions.cs) – `Secure`, `HttpOnly`,
+   `SameSite`; the security stamp is checked every 5 minutes
+   ([`InfrastructureServiceCollectionExtensions`](../src/eShopMonolith.Infrastructure/Extensions/InfrastructureServiceCollectionExtensions.cs)),
+   so a blocked customer is signed out soon.
+3. [`RateLimitingExtensions`](../src/eShopMonolith.Web/Extensions/RateLimitingExtensions.cs) – per IP for sign-in, per
+   customer for orders and reviews.
+4. [`AdminControllerBase`](../src/eShopMonolith.Web/Areas/Admin/Controllers/AdminControllerBase.cs) – the admin area
+   requires `amr = mfa`; [`ShopSignInManager`](../src/eShopMonolith.Infrastructure/Identity/ShopSignInManager.cs) and
+   [`TwoFactorService`](../src/eShopMonolith.Infrastructure/Services/TwoFactorService.cs) for the second factor.
+5. [`AccountService`](../src/eShopMonolith.Application/Services/AccountService.cs) – the account rules behind the
+   [`IIdentityAccounts`](../src/eShopMonolith.Application/Interfaces/IIdentityAccounts.cs) port; "forgot password"
+   answers the same for every address.
+
+**Proof.** [`RazorContentSecurityPolicyTests`](../tests/eShopMonolith.ArchitectureTests/RazorContentSecurityPolicyTests.cs),
+[`SecurityHeadersTests`](../tests/eShopMonolith.IntegrationTests/SecurityHeadersTests.cs),
+[`WebHardeningTests`](../tests/eShopMonolith.IntegrationTests/WebHardeningTests.cs),
+[`AdminTwoFactorTests`](../tests/eShopMonolith.IntegrationTests/AdminTwoFactorTests.cs).
+
+**Try it.** Add `<script>alert(1)</script>` at the end of
+[`Views/Home/Privacy.cshtml`](../src/eShopMonolith.Web/Views/Home/Privacy.cshtml). Run
+`Views_have_no_inline_scripts` – it fails before any browser would have blocked the script silently.
+
+---
+
+## 8. MCP server and OAuth
+
+**Why.** Claude can manage the shop through the MCP endpoint. That is a **second user interface**, not a second
+application: a tool calls the same Application service as an admin page, with the same rules, transaction, outbox
+and audit trail. The shop is its own OAuth server, so Claude never sees a password. The whole picture:
+[`mcp-server.md`](mcp-server.md); decisions in [ADR 0012](adr/0012-mcp-server-in-the-web-app.md).
+
+**Stops.**
+1. [`CategoryTools`](../src/eShopMonolith.Web/Mcp/Tools/CategoryTools.cs) – a tool is a thin adapter: describe,
+   validate, call one service, map the `Result` ([`ToolResults`](../src/eShopMonolith.Web/Mcp/ToolResults.cs)).
+2. [`McpExtensions`](../src/eShopMonolith.Web/Mcp/McpExtensions.cs) – off unless `Mcp:Enabled`; an authorization
+   policy that names the OAuth scheme, so a token means nothing outside `/mcp`.
+3. [`McpOAuthExtensions`](../src/eShopMonolith.Web/Mcp/OAuth/McpOAuthExtensions.cs) and
+   [`AuthorizationController`](../src/eShopMonolith.Web/Controllers/AuthorizationController.cs) – OpenIddict, the
+   consent page, PKCE.
+4. [`McpOAuthAuthenticationHandler`](../src/eShopMonolith.Web/Mcp/OAuth/McpOAuthAuthenticationHandler.cs) and
+   [`AdminLookup`](../src/eShopMonolith.Infrastructure/Services/AdminLookup.cs) – every call runs as the admin who
+   approved, checked again each time.
+
+**Proof.** [`McpConventionTests`](../tests/eShopMonolith.ArchitectureTests/McpConventionTests.cs),
+[`McpTests`](../tests/eShopMonolith.IntegrationTests/McpTests.cs),
+[`McpOAuthTests`](../tests/eShopMonolith.IntegrationTests/McpOAuthTests.cs).
+
+**Try it.** In `CategoryTools`, remove `[Description("Page number, starting at 1.")]` from the `page` parameter. Run
+`Every_tool_and_every_parameter_is_described` – it fails: a parameter Claude cannot understand is a parameter it will
+guess.
+
+---
+
+## 9. Observability
+
+**Why.** In Azure you cannot attach a debugger. Traces show what one request did; metrics show how often something
+happens. The code is instrumented once with plain .NET types; *where* the data goes is configuration. Explained in
+[`architecture.md` → Observability](architecture.md#observability-phase-9).
+
+**Stops.**
+1. [`ShopTelemetry`](../src/eShopMonolith.Application/Diagnostics/ShopTelemetry.cs) – one `ActivitySource`; a failed
+   `Result` marks the span with its error code.
+2. [`ShopMetrics`](../src/eShopMonolith.Application/Diagnostics/ShopMetrics.cs) – counters through `IMeterFactory`.
+3. [`OrderService.CancelAsync`](../src/eShopMonolith.Application/Services/OrderService.cs) – a metric is counted only
+   **after** a successful save.
+4. [`ObservabilityExtensions`](../src/eShopMonolith.Web/Observability/ObservabilityExtensions.cs) and
+   [`DropParentlessClientSpansSampler`](../src/eShopMonolith.Web/Observability/DropParentlessClientSpansSampler.cs) –
+   the exporter by configuration; less noise, less cost.
+
+**Proof.** [`OrderServiceTests`](../tests/eShopMonolith.Application.Tests/Services/OrderServiceTests.cs),
+[`CheckoutServiceTests`](../tests/eShopMonolith.Application.Tests/Services/CheckoutServiceTests.cs),
+[`ObservabilityTests`](../tests/eShopMonolith.IntegrationTests/ObservabilityTests.cs).
+
+**Try it.** In `OrderService.CancelAsync`, remove `if (saved.IsSuccess)` so the metric is always counted. Run
+`A_cancellation_that_fails_to_save_is_not_counted` – it fails: the dashboard would count a cancellation that was
+rolled back.
+
+---
+
+## 10. The tests themselves
+
+**Why.** Four test projects, each for a different question: is the rule right (Domain), is the decision right
+(Application with fakes), does it hold in SQL Server and through the pages (Integration), and is the architecture
+still the one in the docs (Architecture). Explained in [`testing.md`](testing.md) and
+[ADR 0002](adr/0002-clean-architecture-enforced-by-tests.md).
+
+**Stops.**
+1. [`FakeRepository<T>`](../tests/eShopMonolith.Application.Tests/Fakes/FakeRepository.cs) – the services' own LINQ,
+   run on a list; read [`testing.md`](testing.md) for what fakes cannot prove.
+2. [`EShopWebApplicationFactory`](../tests/eShopMonolith.IntegrationTests/Infrastructure/EShopWebApplicationFactory.cs)
+   – the real app on a SQL Server and Azurite in Docker (Testcontainers).
+3. [`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs),
+   [`WebConventionTests`](../tests/eShopMonolith.ArchitectureTests/WebConventionTests.cs),
+   [`ImplementationVisibilityTests`](../tests/eShopMonolith.ArchitectureTests/ImplementationVisibilityTests.cs) – the
+   rules of [`architecture.md` §8](architecture.md#8-rules-enforced-by-tests) as code.
+4. [`DocumentationPathTests`](../tests/eShopMonolith.ArchitectureTests/DocumentationPathTests.cs) – keeps the paths in
+   this guide alive.
+
+**Try it.** Make [`ReviewModerationService`](../src/eShopMonolith.Application/Services/ReviewModerationService.cs)
+`public` instead of `internal`. Run `Application_service_implementations_are_internal` – it fails: a public class
+invites `new ReviewModerationService(...)` past DI.
+
+---
+
+## 11. Azure: Bicep, pipeline, managed identity
+
+**Why.** The app runs on Azure's free tiers with no passwords anywhere: the app reaches SQL, Blob Storage, Key Vault
+and e-mail with its managed identity, everything is created by Bicep, and only the pipeline deploys. Explained in
+[`deployment.md`](deployment.md), [`azure-setup.md`](azure-setup.md) and
+[ADR 0011](adr/0011-azure-free-tier-managed-identity.md).
+
+**Stops.**
+1. [`infra/main.bicep`](../infra/main.bicep) – every resource, every app setting, the role assignments; the costs in
+   the comments.
+2. [`azure-pipelines.yml`](../azure-pipelines.yml) – build, Bicep build + lint (warnings fail), tests, then deploy:
+   migrations, SQL access, restart, smoke test.
+3. [`AzureCredentialExtensions`](../src/eShopMonolith.Infrastructure/Extensions/AzureCredentialExtensions.cs) and
+   [`KeyVaultExtensions`](../src/eShopMonolith.Web/Extensions/KeyVaultExtensions.cs) – managed identity in Azure,
+   your own sign-in locally.
+4. [`scripts/grant-sql-access.cs`](../scripts/grant-sql-access.cs) – the app's identity becomes a SQL user (no SQL
+   password exists).
+5. [`HealthCheckExtensions`](../src/eShopMonolith.Web/Extensions/HealthCheckExtensions.cs) – `/health/ready` with a
+   key, so no stranger can keep the serverless database awake (and billed).
+
+**Proof.** The pipeline's "Check infrastructure" step, and
+[`ReadinessKeyTests`](../tests/eShopMonolith.IntegrationTests/ReadinessKeyTests.cs).
+
+**Try it.** In `infra/main.bicep`, give the `@secure()` parameter `healthReadyKey` a default value
+(`param healthReadyKey string = 'a-default-key-that-is-long-enough-123'`). Run `az bicep lint --file infra/main.bicep`
+– it warns `secure-parameter-default`, and the pipeline fails on any warning: a secret in the repository never reaches
+`main`.
+
+---
+
+## After the tours
+- The history of each part, with the alternatives that were rejected: [`prompts/`](prompts/), one plan per phase.
+- The modular version of the same shop, to compare: eShopAzure (`D:\repos\eShopAzure`).
+- Adding something new: "Where new code goes" in [`CLAUDE.md`](../CLAUDE.md) and
+  [`ways-of-working.md`](ways-of-working.md).
