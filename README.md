@@ -8,6 +8,7 @@ a remote MCP server. Runs locally on SQL Server + Azurite, and in Azure on the f
 ## Documentation
 | Read | For |
 |---|---|
+| [`docs/study-guide.md`](docs/study-guide.md) | **start here to learn from the code**: tours through the code in reading order, with exercises |
 | [`docs/OVERVIEW.md`](docs/OVERVIEW.md) | why the project exists, the roadmap of all phases |
 | [`docs/architecture.md`](docs/architecture.md) | layers, data access, domain model, outbox, audit trail, security, observability |
 | [`docs/adr/`](docs/adr/) | the key decisions, one record each |

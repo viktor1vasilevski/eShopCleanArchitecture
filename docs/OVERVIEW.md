@@ -1,6 +1,8 @@
 # eShopMonolith – Project Overview
 
 > Living document. Nothing here is set in stone – update it as the project evolves.
+>
+> To learn from the code, read this page, then follow the tours in [`study-guide.md`](study-guide.md).
 
 ## Why this project exists
 A learning project and a **comparison** with its sibling [eShopAzure](../../eShopAzure), a *modular* monolith.
@@ -101,6 +103,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     change ([`26-documentation.md`](prompts/26-documentation.md)).
 27. Unit tests for the five application services that only the integration tests covered (basket, orders, admin
     orders, discounts, review moderation) ([`27-application-service-tests.md`](prompts/27-application-service-tests.md)).
+28. Study guide – eleven tours through the code in reading order, each with a tried exercise; a test keeps every path
+    named in the docs alive ([`28-study-guide.md`](prompts/28-study-guide.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
