@@ -91,7 +91,11 @@ Fake images only need the right first bytes (the app checks the header, it does 
 - A page with a search box repeats the search text. To check that a product is *not* listed, look for its card
   (`shop-product-name">{name}<`), not just the name.
 - Application tests use `FakeRepository<T>` (in-memory list; the services' expressions are compiled and run on it)
-  and `FakeUnitOfWork` (counts saves, can return a failure such as `CommonErrors.Duplicate`).
+  and `FakeUnitOfWork` (counts saves, can return a failure such as `CommonErrors.Duplicate`). Every application service
+  has its own test class there; a new service gets one too.
+- A row version is a shadow property of EF Core, so the fake repositories only check the token's **format**
+  (`ConcurrencyTokens.Invalid` is "a conflict"); the real conflict is tested against SQL Server. `CreatedAtUtc` is
+  set by the persistence layer – a test that filters by it sets it with `entity.CreatedAt(...)` (`EntityTimestamps`).
 - **What the fakes cannot prove.** They run the same LINQ in memory, and memory is not SQL Server: `Contains` is
   case-sensitive there (case-insensitive in SQL), a null navigation throws (SQL just gives NULL), and nothing checks
   indexes, foreign keys, CHECK constraints or concurrency tokens. So a green Application test proves the service's
