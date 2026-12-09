@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the integration and the browser tests share: the test host (the real app against SQL Server and Azurite in
+       Testcontainers) and helpers to sign in, register, fill the catalog and read captured e-mails and logs.
+       A class library, not a test project: it holds no tests itself. -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Testcontainers.Azurite" />
+    <PackageReference Include="Testcontainers.MsSql" />
+    <!-- IAsyncLifetime for the host, Assert in the OAuth helpers. -->
+    <PackageReference Include="xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\eShopMonolith.Web\eShopMonolith.Web.csproj" />
+  </ItemGroup>
+
+</Project>

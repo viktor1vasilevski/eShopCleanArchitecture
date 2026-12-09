@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
-internal static partial class HttpClientExtensions
+public static partial class HttpClientExtensions
 {
     /// <summary>Loads the login form (to get the anti-forgery cookie + token) and posts credentials.</summary>
     public static Task<HttpResponseMessage> LoginAsync(this HttpClient client, string email, string password) =>

@@ -10,5 +10,7 @@
     <Project Path="tests/eShopMonolith.Domain.Tests/eShopMonolith.Domain.Tests.csproj" />
     <Project Path="tests/eShopMonolith.Application.Tests/eShopMonolith.Application.Tests.csproj" />
     <Project Path="tests/eShopMonolith.IntegrationTests/eShopMonolith.IntegrationTests.csproj" />
+    <Project Path="tests/eShopMonolith.E2ETests/eShopMonolith.E2ETests.csproj" />
+    <Project Path="tests/eShopMonolith.TestSupport/eShopMonolith.TestSupport.csproj" />
   </Folder>
 </Solution>

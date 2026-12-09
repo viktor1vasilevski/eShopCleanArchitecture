@@ -1,7 +1,7 @@
 # eShopMonolith CI/CD
 #   Every push to main and to a branch with a known prefix:
 #                                             Build (restore, build, Bicep build + lint, unit tests, integration
-#                                             tests, package).
+#                                             tests, browser tests, package).
 #   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
 #                                             (Bicep what-if + deploy -> migration bundle -> SQL access -> app
 #                                             -> smoke test /health/ready, /, /mcp).
@@ -148,6 +148,38 @@ stages:
               testResultsFiles: '**/*.trx'
               searchFolder: $(Agent.TempDirectory)/IntegrationTestResults
               testRunTitle: Integration tests
+
+          # Browser tests (Phase 30): Chromium through Playwright against the app on Kestrel (same containers). The
+          # browser and the Linux libraries it needs are installed first; the tests themselves only check that Chromium
+          # is there. A failed test leaves a Playwright trace, uploaded below.
+          - pwsh: >
+              tests/eShopMonolith.E2ETests/bin/$(buildConfiguration)/net10.0/playwright.ps1
+              install --with-deps chromium
+            displayName: Install Chromium for the browser tests
+
+          - script: >
+              dotnet test tests/eShopMonolith.E2ETests
+              --configuration $(buildConfiguration)
+              --no-build
+              --logger trx
+              --results-directory $(Agent.TempDirectory)/E2ETestResults
+            displayName: Run browser tests
+
+          - task: PublishTestResults@2
+            displayName: Publish browser test results
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '**/*.trx'
+              searchFolder: $(Agent.TempDirectory)/E2ETestResults
+              testRunTitle: Browser tests
+
+          # Only when a browser test failed: its trace (screenshots, DOM, network). Download it and open it with
+          # `playwright.ps1 show-trace <file>` or on trace.playwright.dev (it is read in the browser, not uploaded).
+          - publish: tests/eShopMonolith.E2ETests/bin/$(buildConfiguration)/net10.0/playwright-traces
+            artifact: playwright-traces-$(System.JobAttempt)
+            displayName: Upload browser test traces
+            condition: failed()
 
           - script: >
               dotnet publish src/eShopMonolith.Web/eShopMonolith.Web.csproj

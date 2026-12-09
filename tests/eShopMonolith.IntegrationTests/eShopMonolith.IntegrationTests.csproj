@@ -17,10 +17,13 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="eShopMonolith.TestSupport" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\eShopMonolith.Web\eShopMonolith.Web.csproj" />
+    <!-- The test host and the helpers, shared with the browser tests (Phase 30). -->
+    <ProjectReference Include="..\eShopMonolith.TestSupport\eShopMonolith.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

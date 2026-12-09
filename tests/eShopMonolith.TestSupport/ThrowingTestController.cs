@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using eShopMonolith.Domain.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
 /// <summary>
 /// Exists only in the test app (added as an application part by <see cref="EShopWebApplicationFactory"/>): throws on

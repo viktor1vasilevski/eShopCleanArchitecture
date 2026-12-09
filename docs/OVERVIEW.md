@@ -108,6 +108,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 29. A short row lock for every stock change – checkout and cancel lock their products until the commit, so a second
     buyer or an admin's rename waits instead of failing the checkout; "out of stock" instead of "try again"
     ([`29-stock-row-locks.md`](prompts/29-stock-row-locks.md), [ADR 0013](adr/0013-short-row-locks-for-stock-changes.md)).
+30. Browser tests – Playwright and Chromium against the app on Kestrel over HTTPS: buying, the admin's 2FA with a
+    remembered browser, the OAuth consent (Phase 24's bug as a test), the admin's form scripts; any console or CSP error
+    fails a test ([`30-e2e-browser-tests.md`](prompts/30-e2e-browser-tests.md), [ADR 0014](adr/0014-browser-tests-at-the-top.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

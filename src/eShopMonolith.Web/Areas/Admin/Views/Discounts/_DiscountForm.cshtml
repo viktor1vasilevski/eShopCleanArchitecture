@@ -12,7 +12,7 @@
 <div class="row g-3 mb-3">
     <div class="col-12 col-sm-6">
         <label asp-for="Type" class="form-label"></label>
-        <select asp-for="Type" class="form-select" id="discount-type">
+        <select asp-for="Type" class="form-select">
             <option value="@DiscountType.Percentage">Percentage (%)</option>
             <option value="@DiscountType.FixedAmount">Fixed amount per unit</option>
         </select>

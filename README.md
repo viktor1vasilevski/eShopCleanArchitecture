@@ -34,6 +34,8 @@ a remote MCP server. Runs locally on SQL Server + Azurite, and in Azure on the f
 | `tests/eShopMonolith.Domain.Tests` | Fast unit tests for entities and value objects. |
 | `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and services (with in-memory fakes of the repositories). |
 | `tests/eShopMonolith.IntegrationTests` | xUnit + WebApplicationFactory + Testcontainers SQL Server and Azurite: pages, Identity, EF, MCP end to end. |
+| `tests/eShopMonolith.E2ETests` | A few paths in a real browser (Playwright, Chromium) against the app on Kestrel: JavaScript, CSP, cookies, redirects. |
+| `tests/eShopMonolith.TestSupport` | No tests: the test host and helpers shared by the integration and the browser tests. |
 
 ## Prerequisites
 
@@ -119,8 +121,9 @@ to Application Insights ([`docs/azure-setup.md`](docs/azure-setup.md#telemetry-a
 dotnet test eShopMonolith.slnx
 ```
 
-Docker must be running: the integration tests start disposable SQL Server and Azurite containers (they never touch
-your local database or Azurite data) and generate a random admin password per run. Details: [`docs/testing.md`](docs/testing.md).
+Docker must be running: the integration and the browser tests start disposable SQL Server and Azurite containers
+(they never touch your local database or Azurite data) and generate a random admin password per run. The first run of
+the browser tests downloads Chromium (~150 MB, once per machine). Details: [`docs/testing.md`](docs/testing.md).
 
 ## Packages and code quality
 

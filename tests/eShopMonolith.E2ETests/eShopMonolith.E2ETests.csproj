@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Browser tests (Phase 30): the real app on Kestrel over HTTPS, driven by Chromium through Playwright.
+       The top of the test pyramid – a few paths where browser, HTML, JavaScript, CSP, cookies and server meet. -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Directly, not only through TestSupport: its build targets copy the app's manifests (static web assets, deps)
+         into this project's output – without them CSS and JS are served without a content type. -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Microsoft.Playwright" />
+    <Using Include="eShopMonolith.TestSupport" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\eShopMonolith.TestSupport\eShopMonolith.TestSupport.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -8,7 +8,7 @@ using eShopMonolith.Application.Constants;
 using Microsoft.AspNetCore.Mvc.Testing;
 using ModelContextProtocol.Client;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
 /// <summary>
 /// What Claude does to reach <c>/mcp</c> (Phase 22) – the consent page, "Allow", the code exchanged with PKCE, the MCP

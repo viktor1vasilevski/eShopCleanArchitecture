@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
 /// <summary>Replaces the real e-mail sender in the tests and keeps every e-mail the outbox sends.</summary>
 public sealed class CapturingEmailSender : IEmailSender

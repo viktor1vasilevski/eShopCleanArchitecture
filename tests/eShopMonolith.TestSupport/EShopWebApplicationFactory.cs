@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 using Testcontainers.Azurite;
 using Testcontainers.MsSql;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
 /// <summary>
 /// Boots the real app against throw-away SQL Server and Azurite (blob storage) containers (Docker required).
@@ -52,6 +52,10 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     {
         // "Testing" (not Development): Program.cs does not migrate; InitializeAsync does it explicitly.
         builder.UseEnvironment("Testing");
+        // The static files of a build (not a publish) are spread over wwwroot and obj/ (the compressed .gz copies); only
+        // Development reads the manifest that maps them by itself. Without it a browser that accepts gzip (every browser)
+        // gets an empty CSS or JS file – found by the browser tests (Phase 30); HttpClient never asks for gzip.
+        builder.UseStaticWebAssets();
         builder.UseSetting($"ConnectionStrings:{InfrastructureServiceCollectionExtensions.ConnectionStringName}", BuildConnectionString());
         builder.UseSetting("Seed:Admin:Email", AdminEmail);
         builder.UseSetting("Seed:Admin:Password", AdminPassword);

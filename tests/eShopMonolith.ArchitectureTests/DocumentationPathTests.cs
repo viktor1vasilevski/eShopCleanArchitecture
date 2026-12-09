@@ -8,7 +8,7 @@ namespace eShopMonolith.ArchitectureTests;
 /// <para>
 /// Checked: <c>README.md</c>, <c>CLAUDE.md</c> and <c>docs/**/*.md</c>. Not checked: the phase plans in
 /// <c>docs/prompts/</c> (a record of their time – they name files as they were then), links to the web, anchors
-/// (<c>#…</c>) and links that leave this repository (eShopAzure).
+/// (<c>#…</c>), links that leave this repository (eShopAzure) and paths in build output (<c>bin/</c>, <c>obj/</c>).
 /// </para>
 /// </summary>
 public sealed partial class DocumentationPathTests
@@ -45,7 +45,7 @@ public sealed partial class DocumentationPathTests
             from line in Lines(document)
             from Match path in RepositoryPath().Matches(line.Text)
             let value = path.Value.TrimEnd('.')
-            where !Exists(Path.Combine(Root, value))
+            where !IsBuildOutput(value) && !Exists(Path.Combine(Root, value))
             select $"{Relative(document)}:{line.Number}: {value}";
 
         Layers.AssertNone(offenders, "A path named in the docs does not exist (renamed or deleted?):");
@@ -65,6 +65,11 @@ public sealed partial class DocumentationPathTests
         File.ReadAllLines(document).Select((text, index) => (text, index + 1));
 
     private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+
+    // bin/ and obj/ are made by a build and depend on its configuration: a path there (e.g. the Playwright script of
+    // the browser tests) existed after a local Debug build and not on the agent, which builds Release.
+    private static bool IsBuildOutput(string path) =>
+        path.Contains("/bin/", StringComparison.Ordinal) || path.Contains("/obj/", StringComparison.Ordinal);
 
     private static string Relative(string path) => Path.GetRelativePath(Root, path).Replace('\\', '/');
 
