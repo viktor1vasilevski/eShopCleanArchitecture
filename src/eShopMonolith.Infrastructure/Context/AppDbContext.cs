@@ -103,8 +103,14 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
         Func<CancellationToken, Task<Result>> work, IsolationLevel isolationLevel, CancellationToken cancellationToken)
     {
         var strategy = Database.CreateExecutionStrategy();
+        var attempt = 0;
         var result = await strategy.ExecuteAsync(async () =>
         {
+            // A retry starts from a clean context: what the failed attempt changed in memory (e.g. a basket it already
+            // emptied) was rolled back in the database and must not be seen – or saved – by the next attempt.
+            if (++attempt > 1)
+                ChangeTracker.Clear();
+
             await using var transaction = await Database.BeginTransactionAsync(isolationLevel, cancellationToken);
             var outcome = await work(cancellationToken);
             if (outcome.IsSuccess)

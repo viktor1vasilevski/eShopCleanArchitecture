@@ -7,7 +7,10 @@ using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
+using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.IntegrationTests.Infrastructure;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace eShopMonolith.IntegrationTests;
@@ -118,10 +121,93 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
 
         Assert.Single(results, r => r.IsSuccess);
         var loser = Assert.Single(results, r => r.IsFailure);
-        // Depending on timing, the loser either saw the empty stock or lost the save. The save conflict itself is
-        // proven every run by Two_stock_changes_from_the_same_version_only_the_first_is_saved below.
-        Assert.Contains(loser.Error.Code, new[] { OrderErrors.StockChanged.Code, "Basket.CannotPlace" });
+        // Whatever the timing, the loser reads the stock only after the winner's lock is gone (Phase 29): a clear
+        // "out of stock", never "changed by someone else, try again".
+        Assert.Equal("Basket.CannotPlace", loser.Error.Code);
         Assert.Equal(0, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Another_save_of_a_product_waits_for_the_checkouts_lock_instead_of_failing_the_checkout()
+    {
+        // Before Phase 29 an admin's rename between the checkout's read and its save made the checkout fail on the row
+        // version, although the stock was enough. Deterministic, without sleeping: the test sees the admin's save waiting
+        // for the checkout's session in sys.dm_exec_requests. Without the lock the admin's save goes straight through,
+        // "waited" stays false and the checkout's save fails – the test fails either way.
+        var productId = await NewProductAsync(stock: 5);
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId, 2);
+        var userId = await UserIdOfAsync(customer.Email);
+
+        await using var checkout = factory.Services.CreateAsyncScope();
+        var unitOfWork = checkout.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = checkout.ServiceProvider.GetRequiredService<AppDbContext>();
+        Task<Result>? adminSave = null;
+        var waited = false;
+
+        var checkoutSave = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var basket = await checkout.ServiceProvider.GetRequiredService<IBasketRepository>().GetForCheckoutAsync(userId, ct);
+            var sessionId = await db.Database.SqlQuery<short>($"SELECT @@SPID AS [Value]").SingleAsync(ct);
+
+            adminSave = Task.Run(() => RenameAsync(productId));
+            waited = await WaitUntilBlockedByAsync(sessionId, adminSave);
+
+            basket!.Items[0].Product.DecreaseStock(2);
+            return await unitOfWork.SaveChangesAsync(ct);
+        });
+
+        Assert.True(waited);
+        Assert.True(checkoutSave.IsSuccess);
+        // The admin read the product before the checkout committed, so the admin's version is the outdated one now.
+        Assert.Equal(CommonErrors.ConcurrencyConflict, (await adminSave!).Error);
+        Assert.Equal(3, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task A_lock_outside_a_transaction_is_refused()
+    {
+        // It would end with its own statement and protect nothing.
+        var customer = await factory.RegisterCustomerAsync();
+        var userId = await UserIdOfAsync(customer.Email);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var baskets = scope.ServiceProvider.GetRequiredService<IBasketRepository>();
+        var orders = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => baskets.GetForCheckoutAsync(userId));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => orders.GetForCancelAsync(Guid.NewGuid()));
+    }
+
+    // Another person's change of the product, in its own scope (its own DbContext and connection).
+    private async Task<Result> RenameAsync(Guid productId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var product = await scope.ServiceProvider.GetRequiredService<IRepository<Product>>().GetByIdAsync(productId);
+        product!.UpdateDetails(CatalogTestData.Unique("Renamed"), null);
+        return await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
+    }
+
+    // True as soon as another session waits for a lock of this one; false if `other` finished without waiting.
+    private async Task<bool> WaitUntilBlockedByAsync(short sessionId, Task other)
+    {
+        await using var connection = new SqlConnection(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @session", connection);
+        command.Parameters.AddWithValue("@session", sessionId);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            if ((int)(await command.ExecuteScalarAsync())! > 0)
+                return true;
+            if (other.IsCompleted)
+                return false;
+
+            await Task.Delay(20);
+        }
+
+        return false;
     }
 
     [Fact]

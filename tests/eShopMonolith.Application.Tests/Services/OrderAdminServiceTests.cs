@@ -89,6 +89,20 @@ public sealed class OrderAdminServiceTests : IDisposable
         Assert.Equal(OrderStatus.Cancelled, order.Status);
         Assert.Equal(5, _lamp.Stock.Value);
         Assert.Equal(OrderEventType.Cancelled, EmailSent());
+        // One committed transaction: the products stay locked from the load until the save (Phase 29).
+        Assert.True(Assert.Single(_unitOfWork.Transactions).Committed);
+    }
+
+    [Fact]
+    public async Task Shipping_needs_no_transaction_of_its_own()
+    {
+        // Only a change of the stock locks products; a status change is guarded by the order's row version alone.
+        var order = PlaceOrder();
+
+        await CreateService().ShipAsync(order.Id);
+
+        Assert.Empty(_unitOfWork.Transactions);
+        Assert.Equal(1, _unitOfWork.SaveCount);
     }
 
     [Fact]

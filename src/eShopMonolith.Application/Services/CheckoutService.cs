@@ -17,12 +17,13 @@ namespace eShopMonolith.Application.Services;
 /// Placing an order – the clearest difference to eShopAzure. Stock, order and basket live in one database context,
 /// so this is <b>one transaction</b>:
 /// <list type="number">
-/// <item>load the basket with its items and their products (tracked);</item>
+/// <item>lock the basket's products, then load the basket with its items and those products (tracked);</item>
 /// <item><see cref="Order.Place"/> checks every line, freezes names and prices and takes the stock;</item>
-/// <item>empty the basket and save once.</item>
+/// <item>empty the basket and save once; the commit releases the locks.</item>
 /// </list>
-/// If two customers buy the last unit at the same time, the product's row version lets only one save succeed;
-/// the other gets <see cref="OrderErrors.StockChanged"/> and nothing of their checkout is stored.
+/// If two customers buy the last unit at the same time, the second one waits for the first one's lock, then reads the
+/// empty stock and gets a clear "out of stock" (Phase 29). Before that, the product's row version decided the race – and
+/// also failed checkouts that had enough stock, only because someone else had touched the same product row.
 /// eShopAzure needed "reserve stock → save the order → give the stock back on failure" across two modules.
 /// </summary>
 internal sealed class CheckoutService(
@@ -63,13 +64,31 @@ internal sealed class CheckoutService(
         if (address.IsFailure)
             return Result.Failure<Guid>(address.Error);
 
-        var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
-        if (customer is null)
-            return Result.Failure<Guid>(AccountErrors.NotACustomer);
-
         // An order sends e-mails to the address and takes stock: only from somebody who proved the address is theirs.
         if (!await customerDirectory.IsEmailConfirmedAsync(userId, cancellationToken))
             return Result.Failure<Guid>(OrderErrors.EmailNotConfirmed);
+
+        // One transaction, so the products' row locks (GetForCheckoutAsync) last until the order is saved. Everything
+        // the work tracks is loaded inside it: after a transient error it runs again from the start.
+        Guid orderId = default;
+        var placed = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var result = await PlaceInTransactionAsync(userId, address.Value, activity, ct);
+            if (result.IsSuccess)
+                orderId = result.Value;
+
+            return result;
+        }, cancellationToken: cancellationToken);
+
+        return placed.IsSuccess ? Result.Success(orderId) : Result.Failure<Guid>(placed.Error);
+    }
+
+    private async Task<Result<Guid>> PlaceInTransactionAsync(
+        string userId, DeliveryAddress address, Activity? activity, CancellationToken cancellationToken)
+    {
+        var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
+        if (customer is null)
+            return Result.Failure<Guid>(AccountErrors.NotACustomer);
 
         // Before the basket and the prices are loaded: a customer at the limit gets the answer cheaply. Two checkouts
         // of the same customer at the same moment could both pass this count; the rate limit on checkout keeps that
@@ -79,7 +98,9 @@ internal sealed class CheckoutService(
         if (placedCount >= Order.MaxPlacedOrdersPerCustomer)
             return Result.Failure<Guid>(OrderErrors.TooManyPlacedOrders);
 
-        var basket = await baskets.GetForCustomerAsync(userId, cancellationToken);
+        // Locks the basket's products first: a parallel checkout, cancel or admin save of one of them waits until this
+        // transaction ends, so the stock read here is still true when the order is saved (Phase 29).
+        var basket = await baskets.GetForCheckoutAsync(userId, cancellationToken);
         if (basket is null || basket.IsEmpty)
             return Result.Failure<Guid>(OrderErrors.BasketEmpty);
 
@@ -97,7 +118,7 @@ internal sealed class CheckoutService(
         var lines = basket.Items.Select(i => (i.Product, i.Quantity.Value, prices[i.ProductId])).ToList();
 
         // The domain checks stock and visibility of every line before it changes anything.
-        var placed = DomainResult.Try(() => Order.Place(number, customer, address.Value, lines));
+        var placed = DomainResult.Try(() => Order.Place(number, customer, address, lines));
         if (placed.IsFailure)
             return Result.Failure<Guid>(OrderErrors.CannotPlace(placed.Error.Message));
 
@@ -109,6 +130,8 @@ internal sealed class CheckoutService(
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         if (saved.IsFailure)
         {
+            // With the lock a conflict is rare now: a product row changed without the lock (e.g. a basket line added in
+            // another tab after the lock was taken). The row version still keeps it from being overwritten.
             return Result.Failure<Guid>(saved.Error == CommonErrors.ConcurrencyConflict
                 ? OrderErrors.StockChanged
                 : saved.Error);

@@ -98,6 +98,30 @@ public sealed class OrderTests
     }
 
     [Fact]
+    public void Cancelling_without_the_products_loaded_changes_nothing()
+    {
+        // What EF Core builds when the lines are loaded without ThenInclude(l => l.Product): the second product is missing.
+        var lamp = NewProduct(stock: 5);
+        var order = Place((lamp, 2), (NewProduct(), 1));
+        typeof(OrderLine).GetProperty(nameof(OrderLine.Product))!.SetValue(order.Lines[1], null);
+
+        Assert.Throws<InvalidOperationException>(order.Cancel);
+
+        // Checked before anything changed: still placed, and the first product got no stock back.
+        Assert.Equal(OrderStatus.Placed, order.Status);
+        Assert.Equal(3, lamp.Stock.Value);
+    }
+
+    [Fact]
+    public void Cancelling_an_order_loaded_without_its_lines_is_an_error()
+    {
+        // Without its lines a cancel would give no stock back at all.
+        var withoutLines = (Order)Activator.CreateInstance(typeof(Order), nonPublic: true)!;
+
+        Assert.Throws<InvalidOperationException>(withoutLines.Cancel);
+    }
+
+    [Fact]
     public void Ship_then_deliver_and_no_cancel_after_shipping()
     {
         var order = Place((NewProduct(), 1));

@@ -129,14 +129,15 @@ public sealed class Order : Entity
     /// <summary>Cancels a placed order and gives the stock back. The lines must be loaded with their products.</summary>
     public void Cancel()
     {
+        // Check first, then change (like Place): a failed call leaves the order and every product untouched. An order
+        // always has lines, so none means "loaded without them" – cancelling it would give no stock back.
+        if (_lines.Count == 0 || _lines.Any(l => l.Product is null))
+            throw new InvalidOperationException("Load the order lines with their products before cancelling.");
+
         MoveTo(OrderStatus.Cancelled, from: OrderStatus.Placed, "Only an order that has not been shipped can be cancelled.");
 
         foreach (var line in _lines)
-        {
-            if (line.Product is null)
-                throw new InvalidOperationException("Load the order lines with their products before cancelling.");
             line.Product.IncreaseStock(line.Quantity.Value);
-        }
     }
 
     /// <summary>
