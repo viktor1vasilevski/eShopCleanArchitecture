@@ -44,7 +44,8 @@ dotnet build eShopMonolith.slnx                                # 0 warnings – 
 dotnet test tests/eShopMonolith.ArchitectureTests              # + Domain.Tests, Application.Tests (fast)
 dotnet test tests/eShopMonolith.IntegrationTests               # Docker Desktop must run; run it twice
 dotnet test tests/eShopMonolith.E2ETests                       # browser (Playwright); Docker; run it twice
-dotnet tool restore                                            # dotnet-ef, pinned in dotnet-tools.json
+dotnet tool restore                                            # dotnet-ef, reportgenerator, pinned in dotnet-tools.json
+.\scripts\coverage.ps1                                         # coverage report of all tests (-UnitOnly: no Docker)
 dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web -o Migrations
 dotnet restore eShopMonolith.slnx --force-evaluate             # after a package change: refresh lock files
 ```

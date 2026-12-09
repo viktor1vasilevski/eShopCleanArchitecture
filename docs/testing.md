@@ -163,6 +163,28 @@ pipeline uploads the traces of a failed run as the artifact `playwright-traces-<
 The first run downloads Chromium once (`ShopInBrowser` calls Playwright's installer, a no-op when it is there). On the
 build agent the step before the tests also installs the Linux libraries Chromium needs.
 
+## Coverage (Phase 31)
+
+### Where to see it
+- **Pipeline**: every run has a **Code Coverage** tab – by assembly, by class, and the source with each line marked
+  covered or not. All five test projects feed one report: a line counts as covered if *any* test level ran it.
+- **Locally**: `.\scripts\coverage.ps1` (Docker must run) runs the tests with coverage and opens
+  `coverage-report/index.html` (git-ignored). `.\scripts\coverage.ps1 -UnitOnly` is the fast one, without Docker – its
+  numbers are lower, because integration and browser tests are what reach Infrastructure and Web.
+
+What is measured and what is left out (Migrations, the Razor views' generated classes, other generated code,
+auto-properties) is in [`coverage.runsettings`](../coverage.runsettings), with the reasons.
+
+### How to read it
+- **Red lines are the useful part**: code that no test runs. Ask "should a test reach this?" For an e-mail sender
+  that only runs in Azure, maybe not; for an admin page's edit action, yes.
+- **Branch coverage** is stricter than line coverage: `if (a && b)` is one line but several outcomes. A line can be
+  green while one of its branches never ran.
+- **Covered is not tested.** A test without an assert covers lines too; the report cannot tell. Mutation testing
+  (changing the code and checking that a test fails) is the honest answer, and a possible later phase.
+- **No threshold.** Nothing fails the build on a number: a required number brings tests written for the number. Look
+  at the report when you add or change a feature.
+
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.
 - Arrange / Act / Assert separated by blank lines; one behaviour per test.

@@ -10,6 +10,7 @@
   <ItemGroup>
     <!-- Directly, not only through TestSupport: its build targets copy the app's manifests (static web assets, deps)
          into this project's output – without them CSS and JS are served without a content type. -->
+    <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.Playwright" />
