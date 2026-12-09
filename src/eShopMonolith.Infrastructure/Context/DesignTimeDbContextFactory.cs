@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace eShopMonolith.Infrastructure.Context;
 
 /// <summary>
-/// Used only by the EF Core tools (<c>dotnet ef migrations add</c>, <c>database update</c>, <c>migrations bundle</c>),
-/// so they do not depend on the web app's configuration (User Secrets, environment).
-/// The default targets the local SQL Server; pass <c>--connection</c> to target another database.
-/// The string contains no credentials.
+/// For the EF Core tools only, so they do not depend on the web app's configuration. Local SQL Server by default
+/// (no credentials); <c>--connection</c> targets another database.
 /// </summary>
 internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {

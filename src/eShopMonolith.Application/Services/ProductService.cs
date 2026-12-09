@@ -8,10 +8,6 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// Product management. Uses the specific <see cref="IProductRepository"/> only for the edit page and the
-/// concurrency token; everything else goes through the generic repository methods it inherits.
-/// </summary>
 internal sealed class ProductService(
     IProductRepository products,
     IRepository<Category> categories,
@@ -25,7 +21,7 @@ internal sealed class ProductService(
 
         return products.GetPagedAsync(
             request,
-            // p.Category.Name: a navigation inside a projection becomes a JOIN; no Include needed.
+            // A navigation inside a projection becomes a JOIN; no Include needed.
             p => new ProductListItemResponse(
                 p.Id, p.Name.Value, p.Category.Name.Value, p.Price.Value, p.Stock.Value, p.IsActive,
                 p.Image != null ? p.Image.ImageId : null),
@@ -72,7 +68,6 @@ internal sealed class ProductService(
         if (product is null)
             return Result.Failure(CatalogErrors.ProductNotFound);
 
-        // A token that cannot be read cannot match the stored version either.
         if (!products.TrySetConcurrencyToken(product, request.ConcurrencyToken))
             return Result.Failure(CommonErrors.ConcurrencyConflict);
 

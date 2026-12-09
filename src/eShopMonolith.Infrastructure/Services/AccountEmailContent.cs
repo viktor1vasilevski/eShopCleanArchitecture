@@ -8,11 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace eShopMonolith.Infrastructure.Services;
 
-/// <summary>
-/// Called by the outbox processor when it sends an account e-mail: reads the address now (it may have changed) and asks
-/// Identity for a <b>fresh</b> token, so no token is ever stored. A retry gets a new token; each one is valid until it
-/// expires or the security stamp changes.
-/// </summary>
+/// <summary>The address now (it may have changed) and a <b>fresh</b> token, so no token is ever stored.</summary>
 internal sealed class AccountEmailContent(
     UserManager<AppUser> userManager,
     AppDbContext db,
@@ -24,7 +20,7 @@ internal sealed class AccountEmailContent(
         if (user?.Email is null || AccountRules.IsBlocked(user, timeProvider))
             return null;
 
-        // Only customers get account e-mails (the admin has no Customer row, and the outbox belongs to customers).
+        // Only customers: the admin has no Customer row.
         var displayName = await db.Customers
             .Where(c => c.UserId == userId)
             .Select(c => c.DisplayName.Value)

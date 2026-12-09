@@ -58,7 +58,7 @@ public sealed class OrderServiceTests : IDisposable
         var payload = OrderEventMessage.Deserialize(Assert.Single(_outbox.Items).Payload);
         Assert.Equal(OrderEventType.Cancelled, payload.Type);
         Assert.Equal(1, _unitOfWork.SaveCount);
-        // One committed transaction: the products stay locked from the load until the save (Phase 29).
+        // One committed transaction: the products stay locked from the load until the save.
         Assert.True(Assert.Single(_unitOfWork.Transactions).Committed);
     }
 

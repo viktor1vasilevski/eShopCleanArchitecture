@@ -10,25 +10,13 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Infrastructure.Background;
 
 /// <summary>
-/// The app's background work: it sends the outbox and does the housekeeping. It is built around one rule – <b>it never
-/// wakes the database just to look</b> (Phase 18). The database is serverless: it pauses when nobody uses it and is
-/// billed while it is awake, and before this phase a claim every 5 seconds kept it awake as long as the app ran.
-/// <para>It waits in memory and uses the database only for:</para>
-/// <list type="bullet">
-/// <item><b>a signal</b> – a request has just committed an outbox message (<see cref="OutboxSignal"/>): sent at once;</item>
-/// <item><b>a known retry</b> – a send of this process failed and its back-off ends now
-/// (<see cref="OutboxRound.NextDueAtUtc"/>);</item>
-/// <item><b>a sweep</b> – somebody else used the database within <see cref="BackgroundWorkOptions.ActivityWindow"/>
-/// (<see cref="DatabaseActivity"/>), at most once per <see cref="BackgroundWorkOptions.SweepInterval"/>: one claim for
-/// messages nobody announced (a crashed instance's lease, retries from before a restart, another instance's message),
-/// then the <see cref="ISweepTask"/>s (retention, seeding).</item>
-/// </list>
-/// Nothing runs at start-up: a cold start of the free App Service plan no longer wakes the database.
+/// Sends the outbox and does the housekeeping, and <b>never wakes the serverless database just to look</b>: it uses it
+/// only for <b>a signal</b> (<see cref="OutboxSignal"/>), <b>a known retry</b> (<see cref="OutboxRound.NextDueAtUtc"/>)
+/// or <b>a sweep</b> while somebody else keeps the database awake (<see cref="DatabaseActivity"/>). Nothing runs at
+/// start-up. Details: <c>docs/architecture.md</c>, outbox.
 /// <para>
-/// Each outbox round gets its own DI scope (and so its own DbContext), like a separate request: a context kept from an
-/// earlier round would hand back its own tracked copy of a message the claim returns again. An error is logged and the
-/// loop goes on; it never stops on its own. A round that keeps failing is tried later and later
-/// (<see cref="FailureBackoff"/>, Phase 23).
+/// Each round gets its own DI scope: a context kept from an earlier round would hand back its own stale copy of a
+/// message the claim returns again.
 /// </para>
 /// </summary>
 internal sealed partial class BackgroundWorkService(
@@ -42,8 +30,7 @@ internal sealed partial class BackgroundWorkService(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Every connection opened from here on is the background work's own: it must not count as "the database is in
-        // use" – otherwise each sweep would allow the next one and the database would never pause.
+        // Its own connections must not count as "in use": each sweep would allow the next, and the database never pause.
         DatabaseActivity.MarkCurrentFlowAsBackground();
 
         var settings = options.Value;
@@ -78,10 +65,8 @@ internal sealed partial class BackgroundWorkService(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
-                    // E.g. the database is not reachable for a moment. The messages are safe in the outbox. Real work (a
-                    // signal or a retry) is tried again – soon after a first failure, later and later while it keeps
-                    // failing (Phase 23), so a lasting fault cannot keep the database awake. A sweep simply waits for
-                    // the next one. A new signal is still tried at once: its request has just woken the database.
+                    // The messages are safe in the outbox. Real work is tried again later and later (FailureBackoff), so
+                    // a lasting fault cannot keep the database awake; a sweep waits for the next one.
                     if (signalled || retryDue)
                     {
                         var delay = backoff.Failed();
@@ -106,11 +91,10 @@ internal sealed partial class BackgroundWorkService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // The app is stopping.
         }
     }
 
-    /// <summary>Claims and sends until a claim finds nothing. Returns when the earliest handled message is due again.</summary>
+    /// <summary>Until a claim finds nothing. Returns when the earliest handled message is due again.</summary>
     private async Task<DateTime?> DrainOutboxAsync(CancellationToken stoppingToken)
     {
         DateTime? next = null;

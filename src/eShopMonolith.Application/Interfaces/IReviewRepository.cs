@@ -5,16 +5,13 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Interfaces;
 
-/// <summary>
-/// The generic repository for reviews plus what needs EF Core directly: the shadow <c>RowVersion</c> used so the
-/// admin approves exactly what they read (same pattern as <see cref="IProductRepository"/>).
-/// </summary>
+/// <summary>Adds the row version, so the admin approves exactly what they read.</summary>
 public interface IReviewRepository : IRepository<Review>
 {
-    /// <summary>The admin's list, oldest first, with a concurrency token per review.</summary>
+    /// <summary>Oldest first, with a concurrency token per review.</summary>
     Task<PagedResult<ReviewModerationItemResponse>> GetModerationPagedAsync(
         ReviewModerationListRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>Returns <c>false</c> if <paramref name="concurrencyToken"/> is not a valid token.</summary>
+    /// <summary><c>false</c> for an unreadable token.</summary>
     bool TrySetConcurrencyToken(Review review, string concurrencyToken);
 }

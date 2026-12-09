@@ -47,7 +47,7 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task A_second_product_can_be_added_to_an_existing_basket_and_bought()
     {
-        // Regression (found by the owner in Phase 10): the second line of an existing basket was taken for an existing
+        // Regression: the second line of an existing basket was taken for an existing
         // row (domain-generated id) and the save failed as "changed by someone else". Every earlier test used one
         // product per basket.
         var first = await NewProductAsync(price: 10m);
@@ -121,7 +121,7 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
 
         Assert.Single(results, r => r.IsSuccess);
         var loser = Assert.Single(results, r => r.IsFailure);
-        // Whatever the timing, the loser reads the stock only after the winner's lock is gone (Phase 29): a clear
+        // Whatever the timing, the loser reads the stock only after the winner's lock is gone: a clear
         // "out of stock", never "changed by someone else, try again".
         Assert.Equal("Basket.CannotPlace", loser.Error.Code);
         Assert.Equal(0, await StockOfAsync(productId));
@@ -130,8 +130,8 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task Another_save_of_a_product_waits_for_the_checkouts_lock_instead_of_failing_the_checkout()
     {
-        // Before Phase 29 an admin's rename between the checkout's read and its save made the checkout fail on the row
-        // version, although the stock was enough. Deterministic, without sleeping: the test sees the admin's save waiting
+        // Regression: without the row lock an admin's rename between the checkout's read and its save made the checkout
+        // fail on the row version, although the stock was enough. Deterministic, without sleeping: the test sees the admin's save waiting
         // for the checkout's session in sys.dm_exec_requests. Without the lock the admin's save goes straight through,
         // "waited" stays false and the checkout's save fails – the test fails either way.
         var productId = await NewProductAsync(stock: 5);

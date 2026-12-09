@@ -7,19 +7,13 @@ using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.Infrastructure.Identity;
 
-/// <summary>
-/// The port to ASP.NET Core Identity for the account rules in Application (Phase 21). Each method does one Identity
-/// thing and translates Identity's answer into the application's terms; no rule of the shop lives here.
-/// <see cref="UserManager{TUser}"/> saves the shared <c>AppDbContext</c>, so a call inside
-/// <c>IUnitOfWork.ExecuteInTransactionAsync</c> is part of that transaction.
-/// </summary>
+/// <summary>Translates Identity's answers into the application's terms; no rule of the shop lives here.</summary>
 internal sealed class IdentityAccounts(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
     OAuthGrants oauthGrants,
     TimeProvider timeProvider) : IIdentityAccounts
 {
-    // Identity's error codes we react to.
     private const string DuplicateEmailCode = nameof(IdentityErrorDescriber.DuplicateEmail);
     private const string DuplicateUserNameCode = nameof(IdentityErrorDescriber.DuplicateUserName);
     private const string InvalidTokenCode = nameof(IdentityErrorDescriber.InvalidToken);
@@ -61,7 +55,7 @@ internal sealed class IdentityAccounts(
                 : Result.Failure<string>(AccountErrors.RegistrationRejected(created.Errors.Select(e => e.Description)));
         }
 
-        // Always the Customer role – there is no parameter for another one. Nothing a visitor sends can choose a role.
+        // Nothing a visitor sends can choose a role.
         var role = await userManager.AddToRoleAsync(user, Roles.Customer);
         if (!role.Succeeded)
             throw new InvalidOperationException(
@@ -115,7 +109,7 @@ internal sealed class IdentityAccounts(
         var reset = await userManager.ResetPasswordAsync(await RequireAsync(userId), token, newPassword);
         if (reset.Succeeded)
         {
-            // Every other session ends with the new security stamp; apps connected over OAuth too (Phase 22).
+            // Every other session ends with the new security stamp; apps connected over OAuth too.
             await oauthGrants.RevokeAllAsync(userId, cancellationToken);
             return Result.Success();
         }
@@ -140,7 +134,7 @@ internal sealed class IdentityAccounts(
     private AccountUser? ToAccountUser(AppUser? user) =>
         user is null ? null : new AccountUser(user.Id, user.Email ?? string.Empty, user.EmailConfirmed, AccountRules.IsBlocked(user, timeProvider));
 
-    /// <summary>The caller found the user a moment ago; gone now means somebody deleted it meanwhile – unexpected.</summary>
+    /// <summary>The caller found the user a moment ago: gone now is unexpected.</summary>
     private async Task<AppUser> RequireAsync(string userId) =>
         await userManager.FindByIdAsync(userId) ?? throw new InvalidOperationException("The user does not exist (any more).");
 }

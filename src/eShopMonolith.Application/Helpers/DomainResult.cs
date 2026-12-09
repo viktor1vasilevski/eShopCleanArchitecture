@@ -4,9 +4,8 @@ using eShopMonolith.Domain.Exceptions;
 namespace eShopMonolith.Application.Helpers;
 
 /// <summary>
-/// The boundary between the domain (which throws <see cref="DomainException"/>) and the
-/// application layer (which returns <see cref="Result"/>). Only domain rule violations are caught;
-/// any other exception is a bug and keeps propagating.
+/// Turns a <see cref="DomainException"/> into a failed <see cref="Result"/>. Any other exception is a bug and keeps
+/// propagating.
 /// </summary>
 public static class DomainResult
 {

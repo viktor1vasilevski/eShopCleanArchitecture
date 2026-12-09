@@ -13,7 +13,7 @@ public static class CatalogErrors
     public static readonly Error ImageStorageUnavailable = new(
         "ProductImage.StorageUnavailable", "The image could not be stored right now. Please try again later.");
 
-    // Downloading an image from a URL (Phase 33). The messages are for the MCP client: they say what to change.
+    // Downloading an image from a URL. The messages are for the MCP client: they say what to change.
     public static Error ImageUrlNotAllowed(string reason) => new("ProductImage.UrlNotAllowed", reason);
 
     public static Error ImageDownloadFailed(string reason) => new("ProductImage.DownloadFailed", reason);

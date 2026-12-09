@@ -5,10 +5,8 @@ using eShopMonolith.Domain.Entities;
 namespace eShopMonolith.Infrastructure.Auditing;
 
 /// <summary>
-/// The properties whose <b>values</b> (old → new) the audit trail records. Every other change is recorded by name only:
-/// names, addresses and review texts are personal data, and a copy in the audit table would outlive what account
-/// deletion removes. What is here answers the questions an audit is for – "who set the price to 1.00?", "who cancelled
-/// this order?" – and is not about a person.
+/// The properties whose <b>values</b> are recorded; the rest by name only. Names, addresses and texts are personal
+/// data: a copy in the audit table would outlive the account's deletion.
 /// </summary>
 internal static class AuditAllowList
 {
@@ -27,7 +25,6 @@ internal static class AuditAllowList
 
     public static bool RecordsValuesOf(Type entityType, string property) => WithValues.Contains((entityType, property));
 
-    /// <summary>A change of <paramref name="property"/>: with its values if they are allowed, by name otherwise.</summary>
     public static AuditChange Change(Type entityType, string property, object? from, object? to) =>
         RecordsValuesOf(entityType, property) ? new AuditChange(property, Format(from), Format(to)) : new AuditChange(property);
 

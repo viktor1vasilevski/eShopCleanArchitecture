@@ -11,14 +11,8 @@ using OpenTelemetry.Trace;
 namespace eShopMonolith.Web.Observability;
 
 /// <summary>
-/// OpenTelemetry: the app is instrumented <b>once</b> (traces, metrics, logs); where the data goes is configuration.
-/// <list type="bullet">
-/// <item><c>APPLICATIONINSIGHTS_CONNECTION_STRING</c> set (Azure, by Bicep) → Azure Monitor / Application Insights,
-/// signed in with the managed identity (no key).</item>
-/// <item><c>OTEL_EXPORTER_OTLP_ENDPOINT</c> set (locally, optional) → any OTLP backend, e.g. the Aspire Dashboard.</item>
-/// <item>Neither (tests, a plain local run) → nothing is exported; the instrumentation costs next to nothing.</item>
-/// </list>
-/// Lives in Web, the composition root: observability is a concern of the host process, like logging configuration.
+/// Instrumented <b>once</b>; where the data goes is configuration: Application Insights in Azure, any OTLP backend
+/// locally, nothing in tests.
 /// </summary>
 public static class ObservabilityExtensions
 {
@@ -40,7 +34,7 @@ public static class ObservabilityExtensions
             .WithTracing(tracing => tracing
                 .AddSource(ShopTelemetry.Name)
                 .AddSource("Azure.*")
-                // One span per MCP request / tool call (Phase 11); silent when the MCP endpoint is not configured.
+                // One span per MCP request; silent when MCP is off.
                 .AddSource(McpExtensions.SdkTelemetryName)
                 .AddAspNetCoreInstrumentation(aspNetCore => aspNetCore.Filter = IsWorthTracing)
                 .AddHttpClientInstrumentation()
@@ -68,16 +62,14 @@ public static class ObservabilityExtensions
         if (!string.IsNullOrWhiteSpace(configuration[OtlpEndpointKey]))
             builder.UseOtlpExporter(); // reads OTEL_EXPORTER_OTLP_ENDPOINT / _PROTOCOL itself
 
-        // The sampler is set LAST, on purpose: UseAzureMonitorExporter installs its own (rate-limited) sampler, and the
-        // last SetSampler wins. Set first (as in the first version), ours was silently replaced in Azure and the
-        // outbox poll query was recorded every 5 seconds (found in run #278; covered by ObservabilityTests).
+        // LAST on purpose: UseAzureMonitorExporter installs its own sampler, and the last SetSampler wins.
         builder.WithTracing(tracing => tracing.SetSampler(new DropParentlessClientSpansSampler(
             new ParentBasedSampler(new TraceIdRatioBasedSampler(options.SamplingRatio)))));
 
         return services;
     }
 
-    /// <summary>Health probes (every few seconds from App Service) and static files would be most of the traces – and cost.</summary>
+    /// <summary>Health probes and static files would be most of the traces, and of the cost.</summary>
     private static bool IsWorthTracing(HttpContext context)
     {
         var path = context.Request.Path;

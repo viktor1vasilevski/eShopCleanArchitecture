@@ -33,17 +33,14 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
 
     public async Task<Result> CancelAsync(string userId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        // One transaction: the products' row locks (GetForCancelByCustomerAsync) last until the stock is given back, so
-        // a checkout of the same product at that moment waits instead of making this save fail (Phase 29).
+        // The row locks last until the stock is given back: a checkout of the same product waits instead of failing.
         var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            // The owner is part of the query, as in every read: someone else's order is never loaded, and is "not found"
-            // exactly like an order that does not exist.
+            // Someone else's order is "not found", exactly like one that does not exist.
             var order = await orders.GetForCancelByCustomerAsync(orderId, userId, ct);
             if (order is null)
                 return Result.Failure(OrderErrors.NotFound);
 
-            // Cancel gives the stock back through the lines' products – saved together with the new status.
             var cancelled = DomainResult.Try(order.Cancel);
             if (cancelled.IsFailure)
                 return cancelled;
@@ -52,7 +49,7 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
             return await unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken: cancellationToken);
 
-        // Counted only once it is really saved: a metric must not count what was rolled back.
+        // Only once committed: a metric must not count what was rolled back.
         if (saved.IsSuccess)
             metrics.OrderStatusChanged(OrderStatus.Cancelled, OrderChangedBy.Customer);
 

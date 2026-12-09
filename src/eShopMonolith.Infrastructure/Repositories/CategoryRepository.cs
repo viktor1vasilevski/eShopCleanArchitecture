@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace eShopMonolith.Infrastructure.Repositories;
 
-/// <summary>The generic repository for categories plus the shadow <c>RowVersion</c> for the edit form and MCP (Phase 20).</summary>
 internal sealed class CategoryRepository(AppDbContext db) : Repository<Category>(db), ICategoryRepository
 {
     public async Task<CategoryResponse?> GetForEditAsync(Guid id, CancellationToken cancellationToken = default)

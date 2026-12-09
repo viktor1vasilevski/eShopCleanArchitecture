@@ -7,9 +7,8 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// A price reduction for one product or for every product of a category, valid in a date range. The target is a real
-/// navigation (<see cref="Product"/> or <see cref="Category"/>). The discount only knows its own rule; which of several
-/// discounts wins is decided by <see cref="Services.PriceCalculator"/>. Its status is computed from the dates:
+/// A price reduction for one product or a whole category, in a date range. Which of several discounts wins is
+/// <see cref="Services.PriceCalculator"/>'s decision. The status follows from the dates:
 /// <code>
 ///            StartsAtUtc            EndsAtUtc (optional)
 /// Scheduled ─────►│◄──── Active ────►│◄──── Expired
@@ -111,9 +110,8 @@ public sealed class Discount : Entity
     };
 
     /// <summary>
-    /// How much this discount takes off one unit of <paramref name="listPrice"/>, rounded to cents.
-    /// <c>null</c> if it cannot be applied because the price would drop below 0.01
-    /// (e.g. 500 off a category that also has a 300 product): that product keeps its normal price.
+    /// The amount off one unit, rounded to cents; <c>null</c> if the price would drop below 0.01 (500 off a category
+    /// that has a 300 product) – that product keeps its normal price.
     /// </summary>
     public decimal? AmountOff(decimal listPrice)
     {

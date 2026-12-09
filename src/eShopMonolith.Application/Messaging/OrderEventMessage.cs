@@ -3,10 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace eShopMonolith.Application.Messaging;
 
-/// <summary>
-/// The payload of an order e-mail in the outbox. Contains the customer's e-mail address and name:
-/// <see cref="ToString"/> leaves them out, so a log line can never print them.
-/// </summary>
+/// <summary>Contains the e-mail address and name: <see cref="ToString"/> leaves them out, so no log line prints them.</summary>
 public sealed record OrderEventMessage(
     OrderEventType Type,
     Guid OrderId,

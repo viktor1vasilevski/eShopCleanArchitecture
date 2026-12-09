@@ -18,7 +18,7 @@ public enum AuditAction
     TwoFactorDeviceRemembered = 17,
     TwoFactorDevicesForgotten = 18,
 
-    // Phase 22: apps connected to the MCP endpoint over OAuth.
+    // Apps connected to the MCP endpoint over OAuth.
     McpAppConnected = 19,
     McpAppRevoked = 20,
 }

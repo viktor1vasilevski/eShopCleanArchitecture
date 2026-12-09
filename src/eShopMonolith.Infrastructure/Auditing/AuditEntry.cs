@@ -8,13 +8,9 @@ using eShopMonolith.Domain.Primitives;
 namespace eShopMonolith.Infrastructure.Auditing;
 
 /// <summary>
-/// One row of the audit trail: who changed what, when, through which door. Written in the <b>same</b> <c>SaveChanges</c>
-/// as the change it describes (by <see cref="Interceptors.AuditTrailInterceptor"/>, or by code for the security events Identity
-/// saves), so a change and its record exist together or not at all.
-/// <para>
-/// Not a domain entity: it describes the persistence of the others, and it is never changed after it is written –
-/// except by the database, which sets <see cref="ActorUserId"/> to <c>NULL</c> when that account is deleted.
-/// </para>
+/// Who changed what, when, through which door; written in the <b>same</b> <c>SaveChanges</c> as the change. Not a
+/// domain entity: it describes the persistence of the others and is never changed (except <see cref="ActorUserId"/>,
+/// set to <c>NULL</c> by the database when that account is deleted).
 /// </summary>
 internal sealed class AuditEntry
 {
@@ -30,7 +26,7 @@ internal sealed class AuditEntry
     public Guid Id { get; private init; } = SequentialGuid.New();
     public DateTime OccurredAtUtc { get; private init; }
 
-    /// <summary>The Identity user who acted; <c>null</c> for a visitor, the system, or an account deleted since.</summary>
+    /// <summary><c>null</c> for a visitor, the system, or an account deleted since.</summary>
     public string? ActorUserId { get; private set; }
 
     public AuditActorKind ActorKind { get; private init; }
@@ -42,24 +38,20 @@ internal sealed class AuditEntry
 
     public Guid EntityId { get; private init; }
 
-    /// <summary>The changed properties as JSON (<see cref="AuditChange"/>), or <c>null</c> when there are none to list.</summary>
+    /// <summary>JSON of <see cref="AuditChange"/>; <c>null</c> when there are none to list.</summary>
     public string? Changes { get; private init; }
 
-    /// <summary>The request's W3C trace id (the <c>OperationId</c> in Application Insights), if there was one.</summary>
+    /// <summary>The <c>OperationId</c> in Application Insights.</summary>
     public string? TraceId { get; private init; }
 
     // For EF Core only.
     private AuditEntry() { }
 
-    /// <summary>An entry made by whoever is acting now (<paramref name="actor"/>).</summary>
     public static AuditEntry Create(
         AuditAction action, string entityType, Guid entityId, IReadOnlyCollection<AuditChange> changes, ICurrentUser actor, DateTime utcNow) =>
         Create(action, entityType, entityId, changes, actor.UserId, actor.ActorKind, actor.Channel, utcNow);
 
-    /// <summary>
-    /// An entry with an explicit actor – e.g. a password reset: the visitor is not signed in, but the token proved who
-    /// they are.
-    /// </summary>
+    /// <summary>For a signed-out visitor whose token proved who they are (a password reset).</summary>
     public static AuditEntry Create(
         AuditAction action, string entityType, Guid entityId, IReadOnlyCollection<AuditChange> changes,
         string? actorUserId, AuditActorKind actorKind, AuditChannel channel, DateTime utcNow)

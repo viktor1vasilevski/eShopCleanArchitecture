@@ -1,8 +1,7 @@
 // Discount create/edit form. Convenience only: shows the product or the category picker and the help text for the
 // chosen type. Without JavaScript both pickers stay visible and the server uses the one the scope needs.
 (() => {
-    // The id asp-for gives the select ("Type"), so its <label for="Type"> names it (Phase 30: a custom id had left the
-    // field without a label for screen readers).
+    // The id asp-for gives the select ("Type"), so its <label for="Type"> names it for screen readers.
     const type = document.getElementById('Type');
     if (!type) return;
     const scopes = document.querySelectorAll('input[name="Scope"]');

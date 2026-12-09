@@ -14,7 +14,7 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Application.Tests.Services;
 
 /// <summary>
-/// The account rules (Phase 21: moved from Infrastructure to Application) – now testable with fakes, in milliseconds.
+/// The account rules, tested with fakes in milliseconds.
 /// The integration tests (AccountEmailTests, CustomerAccountTests, ChangePasswordTests, AuditTrailTests) still cover the
 /// same flows against the real Identity and SQL Server.
 /// </summary>

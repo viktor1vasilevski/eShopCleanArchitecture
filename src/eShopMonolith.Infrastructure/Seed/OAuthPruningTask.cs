@@ -5,13 +5,11 @@ using OpenIddict.Abstractions;
 namespace eShopMonolith.Infrastructure.Seed;
 
 /// <summary>
-/// Deletes OAuth tokens and authorizations that can never be used again – expired, redeemed or revoked – at most once a
-/// day (Phase 22). A sweep task of the background work (Phase 18): it runs while the database is awake anyway, and needs
-/// no scheduler package. Valid permanent authorizations ("Connected apps") are kept.
+/// Deletes OAuth tokens and authorizations that can never be used again, at most once a day. Valid connections stay.
 /// </summary>
 internal sealed class OAuthPruningTask(IServiceScopeFactory scopeFactory) : ISweepTask
 {
-    /// <summary>Kept for a while after they stopped working: long enough to see what happened, as long as a refresh token lives.</summary>
+    /// <summary>Long enough to see what happened: as long as a refresh token lives.</summary>
     public static readonly TimeSpan KeepFor = TimeSpan.FromDays(14);
 
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);

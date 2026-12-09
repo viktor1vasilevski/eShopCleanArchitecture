@@ -202,7 +202,7 @@ public sealed class OutboxProcessorTests : IDisposable
     [Fact]
     public async Task A_round_tells_when_its_earliest_failed_message_is_due_again()
     {
-        // The background work wakes at that moment instead of asking the database every few seconds (Phase 18).
+        // The background work wakes at that moment instead of asking the database every few seconds.
         var failing = Add(OrderEventType.Placed, "2026-001071");
         _sender.FailFor.Add("2026-001071");
 

@@ -26,6 +26,9 @@ Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `doc
   `IUnitOfWork` ([ADR 0003](docs/adr/0003-repositories-and-unit-of-work.md)).
 - **Rich entities**: behaviour and invariants live in the entity (private setters, factories, intent-named
   methods). No aggregates, but an entity owns its child collections (e.g. `Order` adds its own lines).
+- **Comments say why, briefly**: a `<summary>` only when it adds what the name does not; no phase numbers or history
+  in code; long explanations go to `docs/` or an ADR, with a one-line pointer
+  ([`ways-of-working.md`](docs/ways-of-working.md#comments-in-code)).
 - **Never edit a migration that is on `main`** – add a new one. Schema changes are expand/contract
   ([`docs/deployment.md`](docs/deployment.md#4-migrations-in-azure)).
 - Reuse from `D:\repos\eShopAzure` only views, CSS, layout and small helpers. Write Domain, Application and

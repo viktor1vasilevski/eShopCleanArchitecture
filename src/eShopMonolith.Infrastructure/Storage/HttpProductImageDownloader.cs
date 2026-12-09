@@ -10,16 +10,8 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Infrastructure.Storage;
 
 /// <summary>
-/// Downloads a product picture from a URL an MCP client chose (Phase 33, ADR 0015). The server fetching a URL someone
-/// else wrote is the classic SSRF door, so every rule here closes one part of it:
-/// <list type="bullet">
-///   <item>https on the default port only, and only hosts from <see cref="ProductImageDownloadOptions.AllowedHosts"/>;</item>
-///   <item>redirects are not followed by the handler (<c>AllowAutoRedirect = false</c>) but here, and every hop is
-///   checked like the first URL – an automatic redirect would leave the list after one step;</item>
-///   <item>one timeout for the whole download;</item>
-///   <item>the size limit is counted while reading, so a missing or lying <c>Content-Length</c> cannot get past it.</item>
-/// </list>
-/// Whether the bytes are an image is the upload's check (<c>ImageFormatDetector</c>), the same as for the admin form.
+/// Downloads a product picture from a URL an MCP client chose – the classic SSRF door. Each rule closes part of it
+/// (allowed hosts, every redirect checked, one timeout, size counted while reading): see ADR 0015.
 /// </summary>
 internal sealed partial class HttpProductImageDownloader(
     HttpClient http,
@@ -114,7 +106,7 @@ internal sealed partial class HttpProductImageDownloader(
     private static bool IsRedirect(HttpStatusCode status) => status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found
         or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-    /// <summary>The body in memory, or <c>null</c> as soon as it passes the limit (one byte more is enough to know).</summary>
+    /// <summary><c>null</c> as soon as the body passes the limit.</summary>
     private static async Task<MemoryStream?> ReadLimitedAsync(Stream body, CancellationToken cancellationToken)
     {
         var content = new MemoryStream();

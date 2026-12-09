@@ -32,8 +32,8 @@ internal sealed class OrderRepository(AppDbContext db, TimeProvider timeProvider
     }
 
     public async Task<IReadOnlyList<Order>> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default) =>
-        // Tracked: the caller anonymises them. Inside a serializable transaction this read takes a key-range lock on
-        // IX_Orders_CustomerId, so no order of this customer can be added until the transaction ends.
+        // Inside a serializable transaction this read takes a key-range lock on IX_Orders_CustomerId: no order of this
+        // customer can be added until the transaction ends.
         await Set.Where(o => o.Customer != null && o.Customer.UserId == userId).ToListAsync(cancellationToken);
 
     private IQueryable<Order> WithLines() =>

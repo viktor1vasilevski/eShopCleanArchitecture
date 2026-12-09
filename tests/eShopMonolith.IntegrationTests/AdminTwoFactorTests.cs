@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// Two-factor sign-in for the admin (Phase 16): required for the admin area, set up with a QR code / key and a first
+/// Two-factor sign-in for the admin: required for the admin area, set up with a QR code / key and a first
 /// code, a code at every sign-in, recovery codes that work once, wrong codes that count towards lockout.
 /// </summary>
 [Collection(WebAppCollection.Name)]

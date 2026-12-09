@@ -15,15 +15,14 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(m => m.LastError).HasMaxLength(OutboxMessage.LastErrorMaxLength);
         builder.Ignore(m => m.IsSent);
 
-        // Messages belong to a customer: deleting the account deletes them (they contain the e-mail address).
+        // Deleting the account deletes them: they contain the e-mail address.
         builder.HasOne<Customer>()
             .WithMany()
             .HasForeignKey(m => m.CustomerId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // The processor asks "not sent, not given up, due – oldest first" every few seconds. Finished rows are not in
-        // the index, so it stays small however many messages were sent.
-        // LockedUntilUtc is included, so the claim decides "nobody holds it" from the index alone.
+        // The claim's question. Finished rows are filtered out, so the index stays small; LockedUntilUtc is included,
+        // so "nobody holds it" is decided from the index alone.
         builder.HasIndex(m => new { m.NextAttemptAtUtc, m.OccurredAtUtc })
             .HasFilter("[SentAtUtc] IS NULL AND [FailedAtUtc] IS NULL")
             .IncludeProperties(m => m.LockedUntilUtc)

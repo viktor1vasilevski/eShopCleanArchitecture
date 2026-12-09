@@ -5,24 +5,23 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// One line of an <see cref="Order"/>. Points to the real product (foreign key) and keeps a copy of its name and
-/// price at checkout – the business needs to remember what was bought and paid, even if the product changes later.
+/// Points to the real product and keeps a copy of its name and price at checkout: what was bought and paid must not
+/// change when the product does.
 /// </summary>
 public sealed class OrderLine : Entity
 {
     public Guid ProductId { get; private set; }
     public Product Product { get; private set; } = null!;
 
-    /// <summary>The product's name when the order was placed.</summary>
     public string ProductName { get; private set; } = null!;
 
-    /// <summary>What the customer pays per unit (after the discount, if any), frozen when the order was placed.</summary>
+    /// <summary>What the customer pays per unit, after the discount.</summary>
     public UnitPrice UnitPrice { get; private set; } = null!;
 
-    /// <summary>The catalog price before the discount. Equal to <see cref="UnitPrice"/> without a discount.</summary>
+    /// <summary>Before the discount; equal to <see cref="UnitPrice"/> without one.</summary>
     public UnitPrice ListUnitPrice { get; private set; } = null!;
 
-    /// <summary>A copy of the discount's name; <c>null</c> without one. Later changes to the discount do not touch it.</summary>
+    /// <summary>A copy; <c>null</c> without a discount.</summary>
     public string? DiscountName { get; private set; }
 
     public Quantity Quantity { get; private set; } = null!;

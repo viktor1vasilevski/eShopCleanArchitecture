@@ -9,11 +9,7 @@ using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// The shop's read-only catalog. Every query filters on <see cref="Product.IsActive"/>, so a hidden product
-/// can never reach a customer. The category name and the rating come through navigations in the same query –
-/// eShopAzure needed a lookup into another module and a second query per page for the same page.
-/// </summary>
+/// <summary>Every query filters on <see cref="Product.IsActive"/>, so a hidden product never reaches a customer.</summary>
 internal sealed class CatalogService(
     IRepository<Product> products,
     IRepository<Category> categories,
@@ -37,7 +33,6 @@ internal sealed class CatalogService(
             orderBy: q => q.OrderBy(p => p.Name.Value).ThenBy(p => p.Id),
             cancellationToken);
 
-        // One discount query for the whole page.
         var prices = await pricing.QuoteAsync(
             page.Items.Select(p => new ProductPriceInput(p.Id, p.CategoryId, p.ListPrice)).ToList(), cancellationToken);
         return page with { Items = page.Items.Select(p => p with { Price = prices[p.Id] }).ToList() };

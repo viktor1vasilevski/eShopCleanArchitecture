@@ -12,17 +12,15 @@ using Microsoft.EntityFrameworkCore;
 namespace eShopMonolith.Infrastructure.Context;
 
 /// <summary>
-/// The <b>only</b> database context: Identity tables and (from Phase 2 on) every shop table, all in the
-/// <c>dbo</c> schema, with one migration history. It is also the <see cref="IUnitOfWork"/>, so whatever a
-/// use case changed through any repository is saved together in one transaction.
+/// The <b>only</b> context: Identity and every shop table, one migration history. Also the <see cref="IUnitOfWork"/>,
+/// so whatever a use case changed through any repository is saved in one transaction.
 /// </summary>
 public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
 {
     public AppDbContext(DbContextOptions<AppDbContext> options)
         : base(options)
     {
-        // Every failed save – also a concurrency conflict, for which EF Core calls no interceptor – drops the audit
-        // entries it was about to write, so a later save of this context cannot write them.
+        // Also a concurrency conflict, for which EF Core calls no interceptor: a later save must not write these entries.
         SaveChangesFailed += (_, _) => Interceptors.AuditTrailInterceptor.Forget(this);
     }
 
@@ -31,29 +29,24 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
     private const int UniqueConstraintViolation = 2627;
     private const int ForeignKeyViolation = 547;
 
-    /// <summary>For Infrastructure-only queries that join with Identity (claims, profile). Application uses repositories.</summary>
+    /// <summary>For Infrastructure queries that join with Identity. Application uses repositories.</summary>
     internal DbSet<Customer> Customers => Set<Customer>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
 
-        // OAuth for the MCP endpoint (Phase 22): OpenIddict's applications, authorizations, scopes and tokens, in the
-        // same database and migration history as everything else.
+        // OAuth for the MCP endpoint, in the same database and migration history.
         builder.UseOpenIddict();
 
         // Readable order numbers: 2026-001000, 2026-001001, ...
         builder.HasSequence<int>(Configurations.OrderConfiguration.NumberSequence).StartsAt(1000);
 
-        // Entity configurations (IEntityTypeConfiguration<T>) live in Configurations/.
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
-        // The domain creates the id (Entity.Id = SequentialGuid.New()), so the database never generates one.
-        // EF Core's default for a Guid key is "generated on add", and with that default a NEW entity that already has
-        // an id and is found through a navigation (basket.AddItem -> basket.Items) is taken for an EXISTING row:
-        // EF sends an UPDATE, it hits 0 rows, and the save fails as a concurrency conflict. That was the bug "a second
-        // product cannot be added to the basket". With ValueGeneratedNever EF treats an entity it discovers through a
-        // navigation as new (Added) – which, with ids made by the domain, is always right.
+        // The domain creates the ids. With EF Core's default ("generated on add") a new entity that already has an id
+        // and is found through a navigation is taken for an existing row: an UPDATE of 0 rows, a false concurrency
+        // conflict. ValueGeneratedNever makes it Added.
         foreach (var entityType in builder.Model.GetEntityTypes()
                      .Where(t => !t.IsOwned() && typeof(Domain.Primitives.Entity).IsAssignableFrom(t.ClrType)))
         {
@@ -68,8 +61,7 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
     }
 
     /// <summary>
-    /// Explicit implementation: <see cref="DbContext.SaveChangesAsync(CancellationToken)"/> keeps returning the row
-    /// count for EF Core and Identity, while the application sees a <see cref="Result"/> without EF Core types.
+    /// Explicit, so EF Core and Identity keep the row count while the application sees a <see cref="Result"/>.
     /// </summary>
     async Task<Result> IUnitOfWork.SaveChangesAsync(CancellationToken cancellationToken)
     {
@@ -93,11 +85,8 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
     }
 
     /// <summary>
-    /// One transaction around a use case that saves more than once – Identity's <c>UserManager</c> saves this context on
-    /// every call (Phase 21). With retry-on-failure enabled, a transaction of our own must run inside the execution
-    /// strategy: after a transient error the strategy runs <paramref name="work"/> again from the start. Committed only
-    /// on success; otherwise the transaction is rolled back (disposed without commit) and whatever the failed attempt
-    /// left in the change tracker is forgotten, so a later save of this request cannot write it.
+    /// With retry-on-failure, our own transaction must run inside the execution strategy. A failed attempt is rolled
+    /// back and its tracked changes forgotten, so a later save of this request cannot write them.
     /// </summary>
     async Task<Result> IUnitOfWork.ExecuteInTransactionAsync(
         Func<CancellationToken, Task<Result>> work, IsolationLevel isolationLevel, CancellationToken cancellationToken)
@@ -106,8 +95,7 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
         var attempt = 0;
         var result = await strategy.ExecuteAsync(async () =>
         {
-            // A retry starts from a clean context: what the failed attempt changed in memory (e.g. a basket it already
-            // emptied) was rolled back in the database and must not be seen – or saved – by the next attempt.
+            // A retry starts from a clean context: the failed attempt's changes were rolled back in the database.
             if (++attempt > 1)
                 ChangeTracker.Clear();
 

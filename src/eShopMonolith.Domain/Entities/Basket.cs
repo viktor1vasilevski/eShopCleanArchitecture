@@ -5,9 +5,7 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// A customer's basket: which products and how many. It owns its lines – they are added, changed and removed only
-/// through the basket. Prices are deliberately not stored: the basket always shows the current price; the order
-/// freezes it at checkout.
+/// Which products and how many. No prices on purpose: the basket shows the current price, the order freezes it.
 /// </summary>
 public sealed class Basket : Entity
 {
@@ -34,8 +32,7 @@ public sealed class Basket : Entity
     }
 
     /// <summary>
-    /// Adds units of an active product; a product already in the basket gets more units instead of a second line.
-    /// Whether there is enough stock is checked at checkout (and gently by the service before that).
+    /// A product already in the basket gets more units, not a second line. Stock is checked at checkout.
     /// </summary>
     public void AddItem(Product product, int quantity)
     {
@@ -64,7 +61,7 @@ public sealed class Basket : Entity
         item.SetQuantity(Quantity.Create(quantity));
     }
 
-    /// <summary>Removes a product. Removing one that is not there is fine (e.g. a double click).</summary>
+    /// <summary>Removing a product that is not there is fine (a double click).</summary>
     public void RemoveItem(Guid productId)
     {
         if (Find(productId) is { } item)

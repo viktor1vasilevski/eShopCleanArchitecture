@@ -6,9 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace eShopMonolith.Infrastructure.Messaging;
 
 /// <summary>
-/// Used when no e-mail service is configured (locally, in tests): logs the subject only – never the address.
-/// <b>Development only</b> it logs the body as well, so the developer can open the links of the account e-mails
-/// (confirm, reset). Those bodies contain a token: anywhere else that would be a secret in the logs.
+/// Without an e-mail service: logs the subject, never the address. The body (with its token) only in
+/// <b>Development</b>, so the developer can open the account links.
 /// </summary>
 internal sealed partial class LogOnlyEmailSender(ILogger<LogOnlyEmailSender> logger, IHostEnvironment environment) : IEmailSender
 {

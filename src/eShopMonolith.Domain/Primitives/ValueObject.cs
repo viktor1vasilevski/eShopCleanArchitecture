@@ -1,9 +1,6 @@
 namespace eShopMonolith.Domain.Primitives;
 
-/// <summary>
-/// Base class for value objects: no identity, compared by their values, immutable.
-/// A change replaces the whole value (<c>Name = ProductName.Create(...)</c>), it never edits it.
-/// </summary>
+/// <summary>No identity, compared by value, immutable: a change replaces the whole value.</summary>
 public abstract class ValueObject : IEquatable<ValueObject>
 {
     protected abstract IEnumerable<object?> GetEqualityComponents();

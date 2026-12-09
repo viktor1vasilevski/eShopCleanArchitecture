@@ -66,6 +66,21 @@ parallel job (1,800 min/month); do not buy parallel jobs.
    ADR when an architectural decision changed.
 4. A short summary for the owner in Macedonian: what changed, what is *not* done, what the owner must do.
 
+### Comments in code
+A comment earns its place by saying something the code cannot. Phase 34 cut the comments to this rule.
+- **Why, not what.** Explain a reason, a trade-off, a trap (*"send first, save after: at-least-once"*). Never narrate
+  what the next line does.
+- **A `<summary>` only when it adds something the name does not**: a rule, an order, when it fails, a unit, who calls
+  it. `/// <summary>Registers the application services.</summary>` over `AddApplication` goes.
+- **No history**: no phase numbers, *"found by the owner"*, *"before X it was Y"*. History lives in the commit, the
+  phase plan (`docs/prompts/`) and the ADRs. A test may say which bug it guards against (*"Regression: …"*) – that is
+  why the test exists – but without the phase number.
+- **One source of truth.** A long explanation belongs in `docs/` or an ADR; the code points to it in one line
+  (*"see ADR 0015"*). The same list of rules in a comment, an ADR and a doc drifts apart.
+- **Short**: a type's `<summary>` about five lines at most; a member's one or two.
+- Public contracts (interfaces in Application, options classes) keep their summaries: they are read where they are
+  used, through IntelliSense.
+
 ## 5. Reuse from eShopAzure (decision 6)
 - **Copy and adapt**: views, CSS, layouts, the admin menu, small helpers (`Result`/`Error`, `DomainException`,
   `TempDataKeys`, `ModelStateExtensions`, the test factory and HTTP helpers).

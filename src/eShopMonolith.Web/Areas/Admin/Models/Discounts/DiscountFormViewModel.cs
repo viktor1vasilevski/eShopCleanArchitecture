@@ -8,8 +8,7 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Web.Areas.Admin.Models.Discounts;
 
 /// <summary>
-/// Create/edit form for a discount. DataAnnotations are for browser-side UX only; the validators and the domain decide.
-/// Dates are in the shop's time zone (see <c>ShopTime</c>); the controller converts them to UTC.
+/// DataAnnotations are for the browser only; the validators and the domain decide. Dates are in the shop's time zone.
 /// </summary>
 public sealed class DiscountFormViewModel
 {
@@ -40,10 +39,9 @@ public sealed class DiscountFormViewModel
     [Display(Name = "Ends")]
     public DateTime? EndsAt { get; set; }
 
-    /// <summary>Edit only: the version of the discount the form was opened with (hidden field).</summary>
+    /// <summary>Edit only: the version the form was opened with.</summary>
     public string? ConcurrencyToken { get; set; }
 
-    /// <summary>The product or category, whichever the scope needs.</summary>
     public Guid TargetId => (Scope == DiscountScope.Category ? CategoryId : ProductId) ?? Guid.Empty;
 
     /// <summary>Options for the drop-downs; not posted back.</summary>

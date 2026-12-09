@@ -1,6 +1,6 @@
 namespace eShopMonolith.Application.Responses.Category;
 
-/// <summary>One category for editing. <see cref="ConcurrencyToken"/> goes back with the change (Phase 20).</summary>
+/// <summary>For editing: <see cref="ConcurrencyToken"/> goes back with the change.</summary>
 public sealed record CategoryResponse(
     Guid Id,
     string Name,

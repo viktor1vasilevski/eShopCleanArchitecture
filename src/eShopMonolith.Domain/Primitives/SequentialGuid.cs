@@ -4,18 +4,13 @@ using System.Security.Cryptography;
 namespace eShopMonolith.Domain.Primitives;
 
 /// <summary>
-/// Creates ids that SQL Server keeps in creation order. SQL Server does <b>not</b> compare a <c>uniqueidentifier</c>
-/// from left to right: it compares the bytes in the groups 10–15, then 8–9, 6–7, 4–5 and 0–3 (in the order
-/// <see cref="Guid.ToByteArray()"/> writes them). A version 7 GUID has its timestamp at the <i>front</i> and random
-/// bytes at the end, so SQL Server sorts it randomly: new rows land in the middle of the clustered index (page splits,
-/// fragmentation) and "order by Id" is not creation order. Here the timestamp goes where SQL Server looks first:
+/// Ids that SQL Server keeps in creation order. SQL Server compares a <c>uniqueidentifier</c> starting with bytes
+/// 10–15, so the time goes there (a version 7 GUID puts it at the front and sorts randomly). Why: ADR 0009.
 /// <code>
 /// bytes 10–15  milliseconds since 1970, big-endian   → SQL Server orders by time
 /// bytes  8–9   counter within the same millisecond   → ids made in one millisecond stay in order
 /// bytes  0–7   random                                → unique across instances and restarts
 /// </code>
-/// The same idea as SQL Server's <c>NEWSEQUENTIALID()</c> and EF Core's <c>SequentialGuidValueGenerator</c>. The result
-/// is not an RFC 9562 version 7 UUID (no version bits); nothing outside this app reads the ids, so ordering wins.
 /// </summary>
 public static class SequentialGuid
 {

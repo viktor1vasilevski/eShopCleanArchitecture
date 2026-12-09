@@ -89,7 +89,7 @@ public sealed class OrderAdminServiceTests : IDisposable
         Assert.Equal(OrderStatus.Cancelled, order.Status);
         Assert.Equal(5, _lamp.Stock.Value);
         Assert.Equal(OrderEventType.Cancelled, EmailSent());
-        // One committed transaction: the products stay locked from the load until the save (Phase 29).
+        // One committed transaction: the products stay locked from the load until the save.
         Assert.True(Assert.Single(_unitOfWork.Transactions).Committed);
     }
 

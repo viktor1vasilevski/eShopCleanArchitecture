@@ -11,9 +11,9 @@ using ModelContextProtocol.Client;
 namespace eShopMonolith.TestSupport;
 
 /// <summary>
-/// What Claude does to reach <c>/mcp</c> (Phase 22) – the consent page, "Allow", the code exchanged with PKCE, the MCP
+/// What Claude does to reach <c>/mcp</c> – the consent page, "Allow", the code exchanged with PKCE, the MCP
 /// client with the token. Shared by <c>McpOAuthTests</c> (which tests the flow) and <c>McpTests</c> (which only needs a
-/// token; since Phase 25 there is no other way in). Every method takes the host, so a test can use a host with changed
+/// token; there is no other way in). Every method takes the host, so a test can use a host with changed
 /// options.
 /// </summary>
 public static partial class McpOAuthFlow

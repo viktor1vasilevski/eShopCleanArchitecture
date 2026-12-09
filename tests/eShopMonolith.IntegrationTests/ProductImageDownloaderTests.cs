@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// The downloader's rules against SSRF (Phase 33, ADR 0015), each on its own. No app and no Docker: the downloader with
+/// The downloader's rules against SSRF (ADR 0015), each on its own. No app and no Docker: the downloader with
 /// a fake HTTP host, so every answer – redirects, sizes, errors – is exactly the one under test.
 /// </summary>
 public sealed class ProductImageDownloaderTests

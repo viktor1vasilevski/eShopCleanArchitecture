@@ -9,7 +9,7 @@ public sealed partial class McpConsentTests(ShopInBrowser shop)
     [Fact]
     public Task Allow_on_the_consent_page_sends_the_browser_back_to_claude_with_a_code() => shop.RunAsync(async page =>
     {
-        // Phase 24: the consent form posts to the shop, which redirects to Claude. Chrome checks that redirect against the
+        // The consent form posts to the shop, which redirects to Claude. Chrome checks that redirect against the
         // CSP's form-action and blocked it, while every HTTP test was green. Here the real browser follows it: the test
         // waits for the browser's request to Claude's callback – a blocked redirect never sends it. claude.ai does not
         // resolve in the test browser (ShopInBrowser), so the request goes nowhere.

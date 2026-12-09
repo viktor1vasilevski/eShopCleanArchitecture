@@ -171,10 +171,7 @@ public sealed class DiscountsController(
         return RedirectToLocalOrIndex(returnUrl);
     }
 
-    /// <summary>
-    /// Validator errors use the request's property names; the form uses its own (TargetId is ProductId or
-    /// CategoryId, the dates have no "Utc" suffix).
-    /// </summary>
+    /// <summary>The form's names differ from the request's (TargetId, the "Utc" suffix).</summary>
     private void AddValidationErrors(FluentValidation.Results.ValidationResult validation, DiscountScope? scope)
     {
         foreach (var error in validation.Errors)

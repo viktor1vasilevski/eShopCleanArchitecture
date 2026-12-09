@@ -7,8 +7,7 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Infrastructure.Messaging;
 
 /// <summary>
-/// Deletes finished outbox messages past their retention, at most once per <see cref="OutboxOptions.RetentionInterval"/>.
-/// A sweep task: it runs while the database is awake anyway. Every instance may do it; deleting what is already gone
+/// At most once per <see cref="OutboxOptions.RetentionInterval"/>. Every instance may do it: deleting what is gone
 /// deletes nothing.
 /// </summary>
 internal sealed class OutboxRetentionTask(IServiceScopeFactory scopeFactory, IOptions<OutboxOptions> options) : ISweepTask

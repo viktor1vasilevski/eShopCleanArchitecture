@@ -31,7 +31,6 @@ public static class InfrastructureServiceCollectionExtensions
     /// <summary>How long a blocked customer or an old password can stay signed in at most.</summary>
     public static readonly TimeSpan SecurityStampInterval = TimeSpan.FromMinutes(5);
 
-    /// <summary>Registers the database, the repositories, Identity, the image storage and the outbox.</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // TryAdd: a host that registered its own clock first (e.g. a fake one) keeps it.
@@ -50,8 +49,8 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// OpenIddict's stores in <see cref="AppDbContext"/>, the seeding of the MCP clients, pruning and revoking (Phase 22).
-    /// The authorization server itself (endpoints, token format) is configured by the host, next to the MCP endpoint.
+    /// OpenIddict's stores, client seeding and pruning. The authorization server itself is configured by the host,
+    /// next to the MCP endpoint.
     /// </summary>
     private static void AddOAuthStores(this IServiceCollection services)
     {
@@ -66,8 +65,7 @@ public static class InfrastructureServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Seeds the roles and the first admin in the background work's first sweep, instead of at start-up (Phase 18). For
-    /// hosts that do not seed at start-up themselves (Production).
+    /// Seeds roles and the first admin in the first sweep, not at start-up, so a cold start does not wake the database.
     /// </summary>
     public static IServiceCollection AddIdentitySeedingInBackground(this IServiceCollection services)
     {
@@ -75,10 +73,6 @@ public static class InfrastructureServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>
-    /// The one background service: outbox on a signal, known retries, and sweeps while the database is awake anyway
-    /// (<see cref="BackgroundWorkService"/>).
-    /// </summary>
     private static void AddBackgroundWork(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<BackgroundWorkOptions>()
@@ -96,7 +90,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddHostedService<BackgroundWorkService>();
     }
 
-    /// <summary>The read side of the audit trail and the daily deletion of old entries (the writing is an interceptor).</summary>
+    /// <summary>The read side and the retention; the writing is an interceptor.</summary>
     private static void AddAuditTrail(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<AuditTrailOptions>()
@@ -110,11 +104,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<ISweepTask, AuditRetentionTask>();
     }
 
-    /// <summary>Adds a readiness check for the image storage. Call on the host's <see cref="IHealthChecksBuilder"/>.</summary>
     public static IHealthChecksBuilder AddBlobStorageCheck(this IHealthChecksBuilder builder, string name, IEnumerable<string> tags) =>
         builder.AddCheck<BlobStorageHealthCheck>(name, tags: tags);
 
-    /// <summary>The one <see cref="AppDbContext"/>, which is also the unit of work.</summary>
     private static void AddDatabase(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString(ConnectionStringName)
@@ -122,13 +114,13 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<AuditInterceptor>();
         services.AddSingleton<AuditTrailInterceptor>();
-        // Phase 18: when the database was last used (so the background work never wakes it) and the signal for new
-        // outbox messages (so nothing has to poll for them).
+        // When the database was last used (so the background work never wakes it) and the signal for new outbox
+        // messages (so nothing polls for them).
         services.AddSingleton<DatabaseActivity>();
         services.AddSingleton<DatabaseActivityInterceptor>();
         services.AddSingleton<OutboxSignal>();
         services.AddSingleton<OutboxSignalInterceptor>();
-        // Who is acting, for the audit trail. The web app registers its own (the request's user) after this one.
+        // The web app registers the request's user after this, which replaces it.
         services.TryAddSingleton<ICurrentUser, SystemCurrentUser>();
 
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
@@ -141,7 +133,7 @@ public static class InfrastructureServiceCollectionExtensions
                     serviceProvider.GetRequiredService<OutboxSignalInterceptor>(),
                     serviceProvider.GetRequiredService<DatabaseActivityInterceptor>()));
 
-        // The context is the unit of work: same scoped instance, so every repository saves together.
+        // Same scoped instance, so every repository saves together.
         services.AddScoped<IUnitOfWork>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
     }
 
@@ -159,7 +151,6 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOutboxRepository, OutboxRepository>();
     }
 
-    /// <summary>ASP.NET Core Identity, the admin seeding and the services built on the Identity tables.</summary>
     private static void AddShopIdentity(this IServiceCollection services, IConfiguration configuration)
     {
         services
@@ -188,14 +179,13 @@ public static class InfrastructureServiceCollectionExtensions
             o.TokenLifespan = AccountTokens.PasswordResetLifespan;
         });
 
-        // How often a sign-in cookie is checked against the user's security stamp (default 30 minutes). A blocked
-        // customer or a changed password ends other sessions within this time; the price is one small query per
-        // signed-in user every 5 minutes.
+        // A blocked customer or a changed password ends other sessions within this time (default 30 minutes); the
+        // price is one small query per signed-in user every 5 minutes.
         services.Configure<SecurityStampValidatorOptions>(options =>
         {
             options.ValidationInterval = SecurityStampInterval;
-            // The check builds the principal anew and would drop how the session signed in ("amr": pwd / mfa) – the admin
-            // would lose "signed in with a second factor" every 5 minutes. Carry it over.
+            // The check builds the principal anew and would drop "amr": the admin would lose "signed in with a second
+            // factor" every 5 minutes. Carry it over.
             options.OnRefreshingPrincipal = context =>
             {
                 if (context.NewPrincipal?.Identity is ClaimsIdentity identity && context.CurrentPrincipal is { } current)
@@ -214,8 +204,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<AdminSeedOptions>().Bind(configuration.GetSection(AdminSeedOptions.SectionName));
         services.AddScoped<IdentitySeeder>();
 
-        // Identity behind ports (Phase 21): the account rules live in Application (IAccountService) and reach Identity
-        // through IIdentityAccounts; signing in and the second factor are pure Identity and stay here.
+        // The account rules live in Application and reach Identity through this port.
         services.AddScoped<IIdentityAccounts, IdentityAccounts>();
         services.AddScoped<ISecurityEvents, SecurityEvents>();
         services.AddScoped<ICredentialService, CredentialService>();
@@ -225,7 +214,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAccountEmailContent, AccountEmailContent>();
     }
 
-    /// <summary>Product images in Blob Storage: Azure (managed identity) or Azurite (connection string).</summary>
+    /// <summary>Azure (managed identity) or Azurite (connection string).</summary>
     private static void AddBlobStorage(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<BlobStorageOptions>()
@@ -255,7 +244,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddProductImageDownloads(configuration);
     }
 
-    /// <summary>Downloading product pictures from allowed hosts (Phase 33, the MCP tool SetProductImage; ADR 0015).</summary>
+    /// <summary>Downloads only from allowed hosts (ADR 0015).</summary>
     private static void AddProductImageDownloads(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<ProductImageDownloadOptions>()
@@ -276,7 +265,6 @@ public static class InfrastructureServiceCollectionExtensions
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
     }
 
-    /// <summary>The outbox retention and the e-mail sender (the sending itself is the background work's).</summary>
     private static void AddOutbox(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<OutboxOptions>()

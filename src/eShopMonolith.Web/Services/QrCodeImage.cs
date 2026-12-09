@@ -2,11 +2,7 @@ using QRCoder;
 
 namespace eShopMonolith.Web.Services;
 
-/// <summary>
-/// A QR code as a <c>data:</c> PNG for an <c>&lt;img&gt;</c>: drawn on the server, so the page needs no script and the
-/// strict CSP stays as it is (<c>img-src</c> allows <c>data:</c>). The PNG is written by QRCoder itself, without
-/// System.Drawing.
-/// </summary>
+/// <summary>A <c>data:</c> PNG drawn on the server, so the page needs no script and the strict CSP stays.</summary>
 public static class QrCodeImage
 {
     public static string ToDataUri(string text)

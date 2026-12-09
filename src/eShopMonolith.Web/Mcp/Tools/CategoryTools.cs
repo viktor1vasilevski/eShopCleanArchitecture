@@ -7,10 +7,7 @@ using ModelContextProtocol.Server;
 
 namespace eShopMonolith.Web.Mcp.Tools;
 
-/// <summary>
-/// Categories for the MCP client. Like <c>Areas/Admin/CategoriesController</c>: build the request, validate it, call
-/// one use case, map the <c>Result</c> – no rules of its own.
-/// </summary>
+/// <summary>Like the admin's <c>CategoriesController</c>: validate, call one use case, map the result – no rules of its own.</summary>
 [McpServerToolType]
 public sealed class CategoryTools(
     ICategoryService categoryService,
@@ -56,7 +53,7 @@ public sealed class CategoryTools(
             : ToolResults.Ok(new { categoryId = result.Value, message = "The category was created." });
     }
 
-    // Not idempotent any more (Phase 20): the same call a second time carries a stale token and is refused – as UpdateProduct.
+    // Not idempotent: the same call a second time carries a stale token and is refused – as UpdateProduct.
     [McpServerTool(Name = "UpdateCategory", Title = "Update category", Destructive = true, OpenWorld = false)]
     [Description("Renames a category and replaces its description. Call GetCategory first: both values are "
         + "overwritten, so send the current description again to keep it, together with the concurrencyToken from that "

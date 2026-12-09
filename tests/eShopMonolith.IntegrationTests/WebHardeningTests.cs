@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace eShopMonolith.IntegrationTests;
 
-/// <summary>Phase 12 D: forwarded headers, Secure cookies, the status page, the security stamp interval.</summary>
+/// <summary>Forwarded headers, Secure cookies, the status page, the security stamp interval.</summary>
 [Collection(WebAppCollection.Name)]
 public sealed class WebHardeningTests(EShopWebApplicationFactory factory)
 {

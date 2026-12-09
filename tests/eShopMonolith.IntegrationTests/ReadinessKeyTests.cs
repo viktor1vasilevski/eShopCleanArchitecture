@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// Phase 19: with <c>Health:ReadyKey</c> set (in Azure, by the pipeline for every deployment), only a caller with the key
+/// With <c>Health:ReadyKey</c> set (in Azure, by the pipeline for every deployment), only a caller with the key
 /// gets an answer from <c>/health/ready</c>. Everybody else gets a bare 404, and the database is not touched – an open
 /// probe would let anyone keep the serverless database awake.
 /// </summary>

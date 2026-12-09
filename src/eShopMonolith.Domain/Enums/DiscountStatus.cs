@@ -1,9 +1,6 @@
 namespace eShopMonolith.Domain.Enums;
 
-/// <summary>
-/// Where a discount is in its life at a given moment. Computed from the dates and the enabled flag, never stored,
-/// so it can never be out of date. No member uses 0.
-/// </summary>
+/// <summary>Computed from the dates and the enabled flag, never stored, so never out of date. No member uses 0.</summary>
 public enum DiscountStatus
 {
     /// <summary>Enabled, but the start date has not come yet.</summary>

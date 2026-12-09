@@ -5,10 +5,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace eShopMonolith.Infrastructure.Interceptors;
 
-/// <summary>
-/// Fills <see cref="Entity.CreatedAtUtc"/> and <see cref="Entity.UpdatedAtUtc"/> just before EF Core saves.
-/// The domain keeps those setters private; EF Core writes them through the change tracker.
-/// </summary>
+/// <summary>Fills the timestamps, whose setters the domain keeps private, just before EF Core saves.</summary>
 internal sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInterceptor
 {
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
@@ -47,9 +44,8 @@ internal sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesI
     }
 
     /// <summary>
-    /// Value objects are owned types. Replacing one (<c>Category.Rename</c> sets a new <c>CategoryName</c>) marks only
-    /// the owned entry as changed; the owner stays Unchanged. It is still a change to the owner, so audit it.
-    /// (The older eShop project misses exactly this case.)
+    /// Replacing a value object (<c>Category.Rename</c>) changes only the owned entry; the owner stays Unchanged. It is
+    /// still a change of the owner.
     /// </summary>
     private static bool HasChangedOwnedValue(EntityEntry entry) =>
         entry.References.Any(reference =>

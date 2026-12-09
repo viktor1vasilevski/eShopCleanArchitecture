@@ -5,8 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 /// <summary>
-/// The apps connected to the MCP endpoint over OAuth (Phase 22) – see them and cut one off. Revoking ends the app's
-/// tokens at once: its next call is refused, without a deploy and without changing a key.
+/// Revoking ends the app's tokens at once: its next call is refused, without a deploy or a new key.
 /// </summary>
 public sealed class ConnectedAppsController(IMcpConnections connections) : AdminControllerBase
 {

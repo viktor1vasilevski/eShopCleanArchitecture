@@ -74,8 +74,7 @@ public sealed class CategoriesController(
             if (result.Error == CatalogErrors.CategoryNotFound)
                 return NotFound();
 
-            // As for products: on a conflict the user's input is kept, but the old token too – saving again keeps
-            // failing until they reload and see the other person's change.
+            // The old token is kept too: saving keeps failing until the user reloads and sees the other change.
             ModelState.AddResultError(result.Error, FieldsByErrorCode);
             return await EditViewAsync(id, model, cancellationToken);
         }
@@ -114,7 +113,6 @@ public sealed class CategoriesController(
         return RedirectToAction(nameof(Index));
     }
 
-    /// <summary>Re-shows the edit form with the user's input plus the read-only details from the database.</summary>
     private async Task<IActionResult> EditViewAsync(Guid id, CategoryFormViewModel model, CancellationToken cancellationToken)
     {
         var current = await categoryService.GetByIdAsync(id, cancellationToken);

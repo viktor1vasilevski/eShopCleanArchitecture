@@ -11,10 +11,8 @@ public static class AzureCredentialExtensions
     public const string ManagedIdentityClientIdKey = "AZURE_CLIENT_ID";
 
     /// <summary>
-    /// In Azure (<see cref="ManagedIdentityClientIdKey"/> is set): <see cref="ManagedIdentityCredential"/> for exactly
-    /// that identity – Microsoft's guidance for production: no walk through the credential chain on a cold start, and
-    /// no chance of signing in with something else that happens to be on the machine. Locally: <see cref="DefaultAzureCredential"/>
-    /// (your <c>az login</c> or Visual Studio account). So do not set <c>AZURE_CLIENT_ID</c> on your own machine.
+    /// Azure: <see cref="ManagedIdentityCredential"/> for exactly that identity (no credential chain on a cold start).
+    /// Locally: <see cref="DefaultAzureCredential"/>, so do not set <c>AZURE_CLIENT_ID</c> on your own machine.
     /// </summary>
     public static TokenCredential CreateAzureCredential(this IConfiguration configuration) =>
         configuration[ManagedIdentityClientIdKey] is { Length: > 0 } clientId

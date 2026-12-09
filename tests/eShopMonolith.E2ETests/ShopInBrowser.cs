@@ -80,7 +80,7 @@ public sealed class ShopInBrowser : IAsyncLifetime
     /// <summary>
     /// Runs one test in a fresh browser context (no cookies from other tests) with a page at <see cref="BaseUrl"/>.
     /// The test fails on <b>any</b> console error or uncaught script error on any page it opened – a CSP violation is
-    /// a console error in Chromium, so this catches Phase 24's blocked "Allow" and every bug like it. A failed test
+    /// a console error in Chromium, so this catches a blocked "Allow" on the consent page and every bug like it. A failed test
     /// leaves a trace in <see cref="TraceDirectory"/>.
     /// </summary>
     public async Task RunAsync(Func<IPage, Task> test, [CallerMemberName] string name = "")

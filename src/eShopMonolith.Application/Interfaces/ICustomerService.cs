@@ -4,12 +4,8 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Interfaces;
 
-/// <summary>The customer's own data that is not about signing in.</summary>
 public interface ICustomerService
 {
-    /// <summary>
-    /// Changes the display name. Stored once on <see cref="Customer"/>, so every review shows the new name at once –
-    /// eShopAzure had to update a copy on every review.
-    /// </summary>
+    /// <summary>Stored once on <see cref="Customer"/>, so every review shows the new name at once.</summary>
     Task<Result> ChangeDisplayNameAsync(string userId, ChangeDisplayNameRequest request, CancellationToken cancellationToken = default);
 }

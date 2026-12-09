@@ -8,15 +8,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace eShopMonolith.Infrastructure.Seed;
 
 /// <summary>
-/// The two OAuth clients of the MCP endpoint and its two scopes (Phase 22). Idempotent: created the first time, brought
-/// up to date on every run (e.g. when the public URL changes). These are the <b>only</b> clients: there is no
-/// registration endpoint, so nobody can add a third.
-/// <list type="bullet">
-/// <item>public clients (no secret – nothing that could leak from Claude's settings), PKCE required;</item>
-/// <item>explicit consent: the admin approves every new connection;</item>
-/// <item>allowed: the authorization code and refresh token grants, the two scopes, <c>offline_access</c>, and this one
-/// resource.</item>
-/// </list>
+/// The <b>only</b> OAuth clients (no registration endpoint): public, PKCE, explicit consent. Idempotent: brought up
+/// to date on every run, e.g. when the public URL changes.
 /// </summary>
 internal sealed partial class OAuthClientSeeder(
     IOpenIddictApplicationManager applications,

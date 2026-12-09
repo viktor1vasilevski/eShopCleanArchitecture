@@ -4,18 +4,14 @@ using System.Diagnostics.Metrics;
 namespace eShopMonolith.Application.Diagnostics;
 
 /// <summary>
-/// The shop's own telemetry names. Only <c>System.Diagnostics</c> types – part of .NET, not OpenTelemetry – so
-/// Application stays free of vendor packages; the host (Web) decides where traces and metrics are exported to.
+/// Only <c>System.Diagnostics</c> types, so Application needs no OpenTelemetry package; the host decides the export.
 /// </summary>
 public static class ShopTelemetry
 {
-    /// <summary>Name of the <see cref="System.Diagnostics.ActivitySource"/> and the <see cref="Meter"/>.</summary>
+    /// <summary>Of both the <see cref="System.Diagnostics.ActivitySource"/> and the <see cref="Meter"/>.</summary>
     public const string Name = "eShopMonolith";
 
-    /// <summary>
-    /// Spans of the use cases worth seeing on their own (checkout, outbox). Static is fine: an
-    /// <see cref="System.Diagnostics.ActivitySource"/> only creates spans while someone listens.
-    /// </summary>
+    /// <summary>Static is fine: it only creates spans while someone listens.</summary>
     public static readonly ActivitySource ActivitySource = new(Name);
 
     /// <summary>Attribute names (OpenTelemetry convention: lower case, dot separated, own prefix).</summary>

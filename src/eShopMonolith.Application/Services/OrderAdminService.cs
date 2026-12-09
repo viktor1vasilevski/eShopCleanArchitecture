@@ -45,9 +45,8 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         Counted(await ChangeAsync(orderId, orders.GetByIdAsync, o => o.Deliver(), e: null, cancellationToken), OrderStatus.Delivered);
 
     /// <summary>
-    /// Cancel gives the stock back, so it is one transaction in which the lines' products are locked until the save
-    /// (<see cref="IOrderRepository.GetForCancelAsync"/>): a checkout of the same product at that moment waits instead of
-    /// making this save fail (Phase 29).
+    /// One transaction with the products locked until the save: a checkout of the same product waits instead of making
+    /// this save fail.
     /// </summary>
     public async Task<Result> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         Counted(
@@ -60,8 +59,8 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         orders.CountAsync(o => o.Status == OrderStatus.Placed, cancellationToken);
 
     /// <summary>
-    /// Loads, changes and saves once. The order's row version makes a parallel change (e.g. the customer
-    /// cancelling while the admin ships) fail with a concurrency conflict instead of both succeeding.
+    /// The row version makes a parallel change (the customer cancelling while the admin ships) a conflict, not two
+    /// successes.
     /// </summary>
     private async Task<Result> ChangeAsync(
         Guid orderId, Func<Guid, CancellationToken, Task<Order?>> load, Action<Order> change, OrderEventType? e,
@@ -75,14 +74,13 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         if (changed.IsFailure)
             return changed;
 
-        // The customer's e-mail, saved together with the new status (outbox).
         if (e is { } eventType)
             await events.RecordAsync(order, eventType, cancellationToken);
 
         return await unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Counted only once it is really saved (committed): a metric must not count what was rolled back.</summary>
+    /// <summary>Only once committed: a metric must not count what was rolled back.</summary>
     private Result Counted(Result saved, OrderStatus status)
     {
         if (saved.IsSuccess)

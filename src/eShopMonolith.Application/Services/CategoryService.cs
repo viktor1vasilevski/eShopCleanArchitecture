@@ -8,11 +8,6 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// Category management: reads are projections (the product count comes through the <c>Products</c> navigation, no
-/// <c>Include</c>), writes load the entity and save with the unit of work. Like products, an edit carries the row version
-/// it was made on (<see cref="ICategoryRepository"/>, Phase 20).
-/// </summary>
 internal sealed class CategoryService(
     ICategoryRepository categories,
     IRepository<Product> products,
@@ -66,7 +61,6 @@ internal sealed class CategoryService(
         if (category is null)
             return Result.Failure(CatalogErrors.CategoryNotFound);
 
-        // A token that cannot be read cannot match the stored version either.
         if (!categories.TrySetConcurrencyToken(category, request.ConcurrencyToken))
             return Result.Failure(CommonErrors.ConcurrencyConflict);
 
@@ -102,7 +96,6 @@ internal sealed class CategoryService(
     private Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken cancellationToken) =>
         categories.ExistsAsync(c => c.Name.Value == name && (exceptId == null || c.Id != exceptId), cancellationToken);
 
-    /// <summary>Saves and turns generic database errors into category-specific ones.</summary>
     private async Task<Result> SaveAsync(Category category, CancellationToken cancellationToken)
     {
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);

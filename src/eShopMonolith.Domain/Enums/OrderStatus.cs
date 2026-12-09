@@ -1,6 +1,6 @@
 namespace eShopMonolith.Domain.Enums;
 
-/// <summary>Where an order is in its life. No member uses 0, so an unset value is never mistaken for a real one.</summary>
+/// <summary>No member uses 0, so an unset value is never mistaken for a real one.</summary>
 public enum OrderStatus
 {
     /// <summary>Placed by the customer; the stock is already taken. Can still be cancelled.</summary>

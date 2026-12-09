@@ -9,13 +9,8 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Web.Extensions;
 
 /// <summary>
-/// Two endpoints with two questions. Liveness (<c>/health</c>): is the process up? Readiness (<c>/health/ready</c>):
-/// can the app reach its database and blob storage? Only the checks tagged <see cref="ReadyTag"/> run for readiness.
-/// <para>
-/// Liveness is open: it touches nothing. Readiness opens a database connection, so in Azure it answers only a caller
-/// with the key (<see cref="ReadinessOptions"/>, Phase 19) – everybody else gets a plain 404, and the serverless
-/// database is not woken.
-/// </para>
+/// Liveness (<c>/health</c>) is open and touches nothing. Readiness (<c>/health/ready</c>) opens a database connection,
+/// so in Azure it answers only a caller with the key – anybody else gets a 404 and the database is not woken.
 /// </summary>
 public static class HealthCheckExtensions
 {
@@ -44,7 +39,6 @@ public static class HealthCheckExtensions
         return endpoints;
     }
 
-    /// <summary>Runs the checks only for a caller with the key; anybody else gets a bare 404 and nothing is checked.</summary>
     private static RequestDelegate RequireKey(string key, RequestDelegate checks) => context =>
     {
         string? presented = context.Request.Headers[ReadinessOptions.KeyHeader];

@@ -125,7 +125,7 @@ public sealed class CheckoutServiceTests : IDisposable
         Assert.Equal(3, _lamp.Stock.Value);
         Assert.True(basket.IsEmpty);
         Assert.Equal(1, _unitOfWork.SaveCount);
-        // One committed transaction: the products stay locked from the load until the save (Phase 29).
+        // One committed transaction: the products stay locked from the load until the save.
         Assert.Equal((IsolationLevel.ReadCommitted, true), Assert.Single(_unitOfWork.Transactions));
     }
 

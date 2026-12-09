@@ -1,8 +1,7 @@
 namespace eShopMonolith.Application.Requests.Product;
 
 /// <param name="ConcurrencyToken">
-/// The value from <c>ProductResponse.ConcurrencyToken</c> when the edit form was opened.
-/// If the product was saved by someone else since then, the update fails instead of overwriting their change.
+/// Read when the form was opened: the update fails instead of overwriting someone else's change.
 /// </param>
 public sealed record UpdateProductRequest(
     string Name,

@@ -21,8 +21,7 @@ public sealed class ProductsController(
     public const string StatusInactive = "inactive";
 
     /// <summary>
-    /// Upper limit for the whole upload request. Larger than the image limit (2 MB) on purpose: a file a bit too
-    /// large still reaches the app and gets a clear "too large" message instead of a bare 413 error.
+    /// Larger than the image limit on purpose: a file a bit too large gets a clear message instead of a bare 413.
     /// </summary>
     public const long MaxImageRequestBytes = 10 * 1024 * 1024;
 
@@ -174,7 +173,6 @@ public sealed class ProductsController(
             return RedirectToAction(nameof(Edit), new { id });
         }
 
-        // The file name and content type sent by the browser are ignored; the service checks the bytes.
         await using var content = image.OpenReadStream();
         var result = await imageService.UploadAsync(id, content, concurrencyToken: null, cancellationToken);
         if (result.Error == CatalogErrors.ProductNotFound)
@@ -203,7 +201,6 @@ public sealed class ProductsController(
         return RedirectToAction(nameof(Edit), new { id });
     }
 
-    /// <summary>Re-shows the edit form with the user's input plus the read-only details from the database.</summary>
     private async Task<IActionResult> EditViewAsync(Guid id, ProductFormViewModel model, CancellationToken cancellationToken)
     {
         var current = await productService.GetByIdAsync(id, cancellationToken);

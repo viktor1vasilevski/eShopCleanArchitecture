@@ -16,14 +16,9 @@ using ModelContextProtocol.Server;
 namespace eShopMonolith.Web.Mcp;
 
 /// <summary>
-/// The remote MCP server (Phase 11): the shop's admin use cases as <b>tools</b> for an AI assistant (the Claude app
-/// through a custom connector, Claude Code), over Streamable HTTP at <see cref="Path"/>.
-/// <para>
-/// Everything here is behind one setting, <c>Mcp:Enabled</c> (Phase 25). Off: no authentication scheme, no MCP
-/// services, no authorization server and no endpoint – <c>/mcp</c> is an unknown URL (404). On: the only way in is an
-/// OAuth access token (Phase 22) that the admin approved after signing in with the second factor. The API key of
-/// Phase 11 is gone.
-/// </para>
+/// The shop's admin use cases as MCP <b>tools</b>, over Streamable HTTP at <see cref="Path"/>. Off
+/// (<c>Mcp:Enabled</c>): nothing of it exists and <c>/mcp</c> is a 404. On: the only way in is an OAuth token the admin
+/// approved with the second factor. See <c>docs/mcp-server.md</c>.
 /// </summary>
 public static class McpExtensions
 {
@@ -49,8 +44,7 @@ public static class McpExtensions
         services.AddAuthentication()
             .AddMcpOAuth(services, publicBaseUrl, environment.IsDevelopment());
 
-        // Naming the scheme in the policy is what ties it to this one endpoint: authorization authenticates with the
-        // OAuth token only (a cookie does not count here), and then requires the same role as the admin pages.
+        // The scheme in the policy ties it to this endpoint: only the OAuth token counts here, not a cookie.
         services.AddAuthorizationBuilder().AddPolicy(AuthorizationPolicy, policy => policy
             .AddAuthenticationSchemes(McpOAuthAuthenticationHandler.SchemeName)
             .RequireAuthenticatedUser()
@@ -63,9 +57,8 @@ public static class McpExtensions
         services.AddSingleton<ProductImageLinks>();
 
         services.AddMcpServer(server => server.ServerInfo = new Implementation { Name = "eShopMonolith admin", Version = "1.0.0" })
-            // Stateless: no session is kept in memory between requests, so any App Service instance can answer any
-            // request and nothing is lost when the app restarts or sleeps. (Also the SDK's default; said explicitly
-            // because the deployment depends on it.)
+            // Any instance can answer any request, and a restart loses nothing. The SDK's default, said explicitly
+            // because the deployment depends on it.
             .WithHttpTransport(transport => transport.Stateless = true)
             .WithTools<CategoryTools>(toolJson)
             .WithTools<ProductTools>(toolJson)
@@ -76,7 +69,7 @@ public static class McpExtensions
             // The log is the outer filter, so a refused write (no mcp:write) is logged with its error code too.
             .WithRequestFilters(filters => filters.AddCallToolFilter(LogToolCalls).AddCallToolFilter(RequireWriteScope));
 
-        // The instructions are sent to the client once, when it connects: context no single tool description can give.
+        // Sent once, when the client connects: context no single tool description can give.
         services.AddOptions<McpServerOptions>().Configure<ShopTime>((server, shopTime) => server.ServerInstructions =
             "Admin tools of the eShopMonolith web shop. Ids are GUIDs returned by the List* tools; never guess one. "
             + "Read before you write: UpdateCategory, UpdateProduct, SetProductImage, RemoveProductImage, ApproveReview and "
@@ -90,15 +83,8 @@ public static class McpExtensions
     }
 
     /// <summary>
-    /// After <c>UseStatusCodePages…</c>: an MCP client cannot use the shop's HTML "not signed in" or "too many
-    /// requests" page, so for <see cref="Path"/> a 401/429 stays what it is – a status code.
-    /// <para>
-    /// When MCP is switched off the answer for <see cref="Path"/> is given here: a plain <b>404</b>. Leaving it to
-    /// routing does not give one for a POST (every MCP call is a POST): routing finds no endpoint for that method and
-    /// says 405, and the status page – the request run again as <c>/Home/HttpStatus</c>, still a POST – is then
-    /// refused by the anti-forgery filter with 400. A caller would be told "bad request" instead of the truth:
-    /// there is nothing here. Nothing else of MCP exists in that case (no scheme, no services, no endpoint).
-    /// </para>
+    /// After <c>UseStatusCodePages…</c>: for <see cref="Path"/> a 401/429 stays a status code, not an HTML page. Off, it
+    /// answers a plain <b>404</b> itself: routing would say 405 for a POST, and the re-run status page a 400.
     /// </summary>
     public static IApplicationBuilder UseShopMcp(this WebApplication app)
     {
@@ -120,11 +106,10 @@ public static class McpExtensions
         });
     }
 
-    /// <summary>Maps <see cref="Path"/> – only when switched on. Requires an OAuth token, then applies the rate limit.</summary>
+    /// <summary>Only when switched on.</summary>
     public static void MapShopMcp(this WebApplication app)
     {
-        // Phase 25 removed the API key. A key left in Key Vault opens nothing, but it is a secret nobody needs any more:
-        // say so once, without its value, so it gets deleted.
+        // A retired API key left in Key Vault opens nothing, but nobody needs it: say so once, without its value.
         if (!string.IsNullOrWhiteSpace(app.Configuration[McpOptions.RetiredApiKeySetting]))
             McpLog.RetiredApiKeyStillSet(app.Logger, McpOptions.RetiredApiKeySetting);
 
@@ -138,11 +123,7 @@ public static class McpExtensions
         McpLog.Enabled(app.Logger, Path);
     }
 
-    /// <summary>
-    /// One log entry per tool call: which tool, how it ended, how long it took. Arguments and results are not logged
-    /// (see <see cref="McpLog"/>). An unexpected exception is logged by the SDK and the global handlers with its
-    /// details; here only the outcome is recorded.
-    /// </summary>
+    /// <summary>Which tool, how it ended, how long it took – never arguments or results (<see cref="McpLog"/>).</summary>
     private static McpRequestHandler<CallToolRequestParams, CallToolResult> LogToolCalls(
         McpRequestHandler<CallToolRequestParams, CallToolResult> next) => async (context, cancellationToken) =>
     {
@@ -178,8 +159,7 @@ public static class McpExtensions
     };
 
     /// <summary>
-    /// Only a read-only tool (<c>ReadOnly = true</c>) may run without the scope <c>mcp:write</c> (Phase 22): the admin can
-    /// connect Claude for reading only. A refused call is a tool error, so the model can say why; nothing runs.
+    /// Without <c>mcp:write</c> only <c>ReadOnly</c> tools run. A refused call is a tool error, so the model can say why.
     /// </summary>
     private static McpRequestHandler<CallToolRequestParams, CallToolResult> RequireWriteScope(
         McpRequestHandler<CallToolRequestParams, CallToolResult> next) => (context, cancellationToken) =>

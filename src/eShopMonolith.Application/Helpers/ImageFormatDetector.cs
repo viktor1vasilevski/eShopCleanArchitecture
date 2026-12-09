@@ -3,12 +3,11 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Application.Helpers;
 
 /// <summary>
-/// Recognises an image by its first bytes ("magic numbers"). The file name and the content type sent by
-/// the browser are chosen by the client and can be anything, so they are never trusted.
+/// Recognises an image by its first bytes. The file name and content type come from the client, so they are never
+/// trusted.
 /// </summary>
 public static class ImageFormatDetector
 {
-    /// <summary>How many bytes from the start of the file <see cref="Detect"/> needs.</summary>
     public const int HeaderLength = 12;
 
     private static ReadOnlySpan<byte> JpegSignature => [0xFF, 0xD8, 0xFF];
@@ -16,7 +15,6 @@ public static class ImageFormatDetector
     private static ReadOnlySpan<byte> Riff => "RIFF"u8;
     private static ReadOnlySpan<byte> WebP => "WEBP"u8;
 
-    /// <summary>Returns the content type of a supported image, or <c>null</c> if the bytes are not one.</summary>
     public static string? Detect(ReadOnlySpan<byte> header)
     {
         if (header.StartsWith(JpegSignature))

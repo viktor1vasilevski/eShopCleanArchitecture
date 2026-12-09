@@ -8,13 +8,9 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Infrastructure.Identity;
 
 /// <summary>
-/// Identity's sign-in manager with one stricter answer: a browser counts as "remembered" (Phase 17) only while its
-/// remember cookie carries the user's <b>current</b> security stamp.
-/// <para>
-/// Identity checks that stamp itself, but only for a cookie older than the validation interval (5 minutes here): a
-/// browser remembered a minute before "Forget remembered devices", a password change or an authenticator reset would
-/// still skip the code. Comparing on every password sign-in closes that gap for one small read of the user's stamp.
-/// </para>
+/// A browser counts as "remembered" only while its cookie carries the <b>current</b> security stamp. Identity checks
+/// that only after the validation interval, so a browser remembered a minute before "Forget remembered devices" would
+/// still skip the code.
 /// </summary>
 internal sealed class ShopSignInManager(
     UserManager<AppUser> userManager,

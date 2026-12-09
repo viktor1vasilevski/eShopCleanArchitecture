@@ -4,9 +4,7 @@ using eShopMonolith.Web.Options;
 namespace eShopMonolith.Web.Extensions;
 
 /// <summary>
-/// Slows down password guessing, mass registration, review spam and MCP abuse. Every policy is a fixed window of one
-/// minute; the limits come from <see cref="RateLimitingOptions"/>. The endpoints choose a policy by name
-/// (<see cref="RateLimitPolicies"/>).
+/// Slows down password guessing, mass registration, review spam and MCP abuse; each policy a one-minute fixed window.
 /// </summary>
 public static class RateLimitingExtensions
 {
@@ -27,7 +25,7 @@ public static class RateLimitingExtensions
             options.AddPolicy(RateLimitPolicies.Reviews, context => FixedWindow(ByUserOrIp(context), limits.ReviewPermitLimit));
             options.AddPolicy(RateLimitPolicies.Orders, context => FixedWindow(ByUserOrIp(context), limits.OrderPermitLimit));
 
-            // The MCP endpoint, per client IP. Runs after authorization, so it limits calls that carry the right API key.
+            // Per client IP, after authorization: it limits calls that carry a valid token.
             options.AddPolicy(RateLimitPolicies.Mcp, context => FixedWindow(ByIp(context), limits.McpPermitLimit));
         });
     }
@@ -36,7 +34,6 @@ public static class RateLimitingExtensions
 
     private static string ByUserOrIp(HttpContext context) => context.User.GetUserId() ?? ByIp(context);
 
-    /// <summary>One counter per <paramref name="partitionKey"/>: at most <paramref name="permitLimit"/> requests per minute.</summary>
     private static RateLimitPartition<string> FixedWindow(string partitionKey, int permitLimit) =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey,

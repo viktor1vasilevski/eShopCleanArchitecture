@@ -7,10 +7,8 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Web.Mcp;
 
 /// <summary>
-/// The absolute address of a product's picture for MCP results (Phase 33): the client is not a browser on the shop's
-/// pages, so a path alone means nothing to it. Built from <c>Shop:PublicBaseUrl</c> (the request's <c>Host</c> is
-/// chosen by the client) and the route of <see cref="ImagesController"/>. A hidden product's picture is only served to
-/// a signed-in admin.
+/// Absolute picture URLs for MCP results: a path means nothing outside the shop's pages. From
+/// <c>Shop:PublicBaseUrl</c>, because the request's <c>Host</c> is chosen by the client.
 /// </summary>
 public sealed class ProductImageLinks(IOptions<ShopOptions> shop, LinkGenerator links)
 {
@@ -27,8 +25,7 @@ public sealed class ProductImageLinks(IOptions<ShopOptions> shop, LinkGenerator 
     }
 
     /// <summary>
-    /// <paramref name="value"/> as the tools return it, with <c>imageUrl</c> next to <c>imageId</c>: on the object itself,
-    /// or on every element of its <c>items</c> (a paged list). The value must have <c>id</c> and <c>imageId</c>.
+    /// Adds <c>imageUrl</c> next to <c>imageId</c>, on the object or on each of its <c>items</c>.
     /// </summary>
     public JsonObject AddTo<T>(T value)
     {

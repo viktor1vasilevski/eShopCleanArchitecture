@@ -8,8 +8,7 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Infrastructure.Seed;
 
 /// <summary>
-/// Seeds the roles and the first admin user. Idempotent: safe to run on every startup.
-/// The admin's e-mail and password come only from configuration – there is no default password.
+/// Idempotent. The admin's e-mail and password come only from configuration – there is no default password.
 /// </summary>
 public sealed partial class IdentitySeeder(
     RoleManager<IdentityRole> roleManager,

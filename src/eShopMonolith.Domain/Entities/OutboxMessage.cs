@@ -3,9 +3,8 @@ using eShopMonolith.Domain.Primitives;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// Something to do after a change was saved – here: an e-mail to send ("transactional outbox"). It is saved in the
-/// <b>same transaction</b> as the change it describes (e.g. the new order), so both exist or neither does.
-/// A background processor works through the due messages afterwards:
+/// An e-mail to send, saved in the <b>same transaction</b> as the change it describes (transactional outbox, see
+/// <c>docs/architecture.md</c>). A background processor sends the due messages:
 /// <code>
 /// saved ──Claim──► claimed (LockedUntilUtc = now + lease) ──send ok──► Sent (SentAtUtc set, never sent again)
 ///   ▲                 │
@@ -13,7 +12,7 @@ namespace eShopMonolith.Domain.Entities;
 ///   │                 │    after MaxAttempts failures ──► Failed (FailedAtUtc set, no more attempts)
 ///   └─────────────────┘ the processor died: the lease runs out and the message is due again
 /// </code>
-/// The claim is what keeps two app instances from sending the same e-mail: only one of them can hold the lease.
+/// Only one processor can hold the lease, so two instances never send the same e-mail.
 /// </summary>
 public sealed class OutboxMessage : Entity
 {
@@ -24,16 +23,13 @@ public sealed class OutboxMessage : Entity
     /// <summary>Longest wait between two attempts, so a long outage does not delay the message for hours afterwards.</summary>
     public static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(5);
 
-    /// <summary>What kind of message, e.g. "OrderEvent". Lets the processor handle it.</summary>
+    /// <summary>E.g. "OrderEvent".</summary>
     public string Type { get; private set; } = null!;
 
     /// <summary>The serialized message. Contains personal data (e-mail address): never log it.</summary>
     public string Payload { get; private set; } = null!;
 
-    /// <summary>
-    /// The customer the message is about. A foreign key with cascade: deleting the account deletes their messages
-    /// (they contain the address).
-    /// </summary>
+    /// <summary>Cascade: deleting the account deletes its messages (they contain the address).</summary>
     public Guid CustomerId { get; private set; }
 
     public DateTime OccurredAtUtc { get; private set; }
@@ -47,8 +43,8 @@ public sealed class OutboxMessage : Entity
     public string? LastError { get; private set; }
 
     /// <summary>
-    /// Until when a processor holds this message (it is sending it). <c>null</c> = nobody. A lease, not a lock that has
-    /// to be released: if the processor dies, the message is simply due again once the time has passed.
+    /// Until when a processor holds this message; <c>null</c> = nobody. A lease: if the processor dies, the message is
+    /// due again once the time has passed.
     /// </summary>
     public DateTime? LockedUntilUtc { get; private set; }
 
@@ -74,10 +70,7 @@ public sealed class OutboxMessage : Entity
         };
     }
 
-    /// <summary>
-    /// Whether a processor may take the message now: not sent, not given up, its next attempt is due and nobody holds it.
-    /// The database asks the same question in one statement when it claims messages (<c>OutboxRepository</c>).
-    /// </summary>
+    /// <summary>Not sent, not given up, due, and nobody holds it. <c>OutboxRepository</c> asks the same in SQL.</summary>
     public bool IsDueAt(DateTime utcNow) =>
         SentAtUtc is null && FailedAtUtc is null && NextAttemptAtUtc <= utcNow
         && (LockedUntilUtc is null || LockedUntilUtc < utcNow);
