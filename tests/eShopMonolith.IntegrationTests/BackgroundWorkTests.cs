@@ -78,10 +78,21 @@ public sealed class BackgroundWorkTests(EShopWebApplicationFactory factory)
 
         // The first attempt failed; the retry (2 s back-off) comes from the time the processor reported, not from a poll.
         await factory.Emails.WaitForAsync($"We received your order {number}", TimeSpan.FromSeconds(10));
-        var attempts = await factory.WithServiceAsync<AppDbContext, int>(db => db.Set<OutboxMessage>()
-            .Where(m => m.Type == OrderEventMessage.MessageType && m.Payload.Contains(number) && m.SentAtUtc != null)
-            .Select(m => m.Attempts)
-            .SingleAsync());
+
+        // The processor sends first and saves "sent" afterwards (at-least-once), so the e-mail can arrive a moment
+        // before the row says so. Reading at once failed on the build agent ("Sequence contains no elements").
+        int? attempts = null;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (attempts is null && DateTime.UtcNow < deadline)
+        {
+            attempts = await factory.WithServiceAsync<AppDbContext, int?>(db => db.Set<OutboxMessage>()
+                .Where(m => m.Type == OrderEventMessage.MessageType && m.Payload.Contains(number) && m.SentAtUtc != null)
+                .Select(m => (int?)m.Attempts)
+                .SingleOrDefaultAsync());
+            if (attempts is null)
+                await Task.Delay(50);
+        }
+
         Assert.Equal(1, attempts);
     }
 

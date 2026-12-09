@@ -1,4 +1,6 @@
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Exceptions;
+using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Application.Constants;
 
@@ -10,6 +12,16 @@ public static class CatalogErrors
 
     public static readonly Error ImageStorageUnavailable = new(
         "ProductImage.StorageUnavailable", "The image could not be stored right now. Please try again later.");
+
+    // Downloading an image from a URL (Phase 33). The messages are for the MCP client: they say what to change.
+    public static Error ImageUrlNotAllowed(string reason) => new("ProductImage.UrlNotAllowed", reason);
+
+    public static Error ImageDownloadFailed(string reason) => new("ProductImage.DownloadFailed", reason);
+
+    /// <summary>The same code and message as the domain's rule, so an upload and a download say the same thing.</summary>
+    public static readonly Error ImageTooLarge = new(
+        DomainErrorCodes.ProductImageTooLarge,
+        $"The image cannot be larger than {ProductImage.MaxSizeInBytes / 1024 / 1024} MB.");
 
     public static readonly Error CategoryHasProducts = new(
         "Category.HasProducts", "The category still has products. Move them to another category first.");

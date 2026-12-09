@@ -175,7 +175,8 @@ that is already on `main`. To start over locally:
 
 ## MCP server – manage the shop from Claude
 
-The web app is also a **remote MCP server** at `/mcp`: 17 tools (8 read-only, 9 that change something) that call the
+The web app is also a **remote MCP server** at `/mcp`: 19 tools (8 read-only, 11 that change something, among them setting a product's picture from an allowed
+image host) that call the
 same use cases and validators as the admin pages. Off unless `Mcp:Enabled` is `true` (it is in Development and in
 Azure). The only way in is **OAuth**: you sign in as admin with the second factor and approve the app; *Connected apps*
 in the admin area shows and revokes connections. Keep every write tool on **"ask every time"** in the Claude app –

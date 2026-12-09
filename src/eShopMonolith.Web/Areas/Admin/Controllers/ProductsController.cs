@@ -176,7 +176,7 @@ public sealed class ProductsController(
 
         // The file name and content type sent by the browser are ignored; the service checks the bytes.
         await using var content = image.OpenReadStream();
-        var result = await imageService.UploadAsync(id, content, cancellationToken);
+        var result = await imageService.UploadAsync(id, content, concurrencyToken: null, cancellationToken);
         if (result.Error == CatalogErrors.ProductNotFound)
             return NotFound();
 
@@ -191,7 +191,7 @@ public sealed class ProductsController(
     [HttpPost]
     public async Task<IActionResult> RemoveImage(Guid id, CancellationToken cancellationToken)
     {
-        var result = await imageService.RemoveAsync(id, cancellationToken);
+        var result = await imageService.RemoveAsync(id, concurrencyToken: null, cancellationToken);
         if (result.Error == CatalogErrors.ProductNotFound)
             return NotFound();
 

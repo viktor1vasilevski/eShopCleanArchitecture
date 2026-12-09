@@ -4,6 +4,7 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Infrastructure.Identity;
+using eShopMonolith.Infrastructure.Options;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -87,8 +88,15 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
             // Test-only endpoints that throw on purpose (exception handling tests).
             services.AddControllersWithViews().AddApplicationPart(typeof(ThrowingTestController).Assembly);
+
+            // Product image downloads (Phase 33) reach the fake host, never the internet.
+            services.AddHttpClient(ProductImageDownloadOptions.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(ImageHost.CreateHandler);
         });
     }
+
+    /// <summary>What the product image downloader finds "on the internet" (Phase 33).</summary>
+    public FakeImageHost ImageHost { get; } = new();
 
     /// <summary>Every log entry the app wrote during the test run.</summary>
     public CapturingLoggerProvider Logs { get; } = new();

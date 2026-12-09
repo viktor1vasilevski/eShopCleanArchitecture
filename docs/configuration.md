@@ -27,6 +27,8 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `Shop:PublicBaseUrl` | – (required for e-mail links and MCP) | `http://localhost:5214` | Bicep | no |
 | `Shop:TimeZone` | `Europe/Skopje` | default | default | no |
 | `Mcp:Enabled` | `false` | `true` | Bicep `true` | no |
+| `ProductImages:AllowedHosts` | `loremflickr.com`, `live.staticflickr.com`, `picsum.photos`, `fastly.picsum.photos` | default | default | no |
+| `ProductImages:Timeout` / `MaxRedirects` | 15 s / 5 | default | default | no |
 | `Health:ReadyKey` | – (not set = `/health/ready` open) | not set | Bicep, new per deployment | short-lived |
 | `RateLimiting:AuthPermitLimit` | 10 / min per IP | default | default | no |
 | `RateLimiting:ReviewPermitLimit` | 10 / min per customer | default | default | no |
@@ -48,6 +50,10 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `Logging:LogLevel:*` | `appsettings.json`: EF Core commands and `OpenIddict` at *Warning* | same | same | no |
 
 `BackgroundWork:CheckInterval` must not be longer than `ActivityWindow` (checked at start-up).
+
+`ProductImages:AllowedHosts` (Phase 33, [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md)): exact host names,
+checked at start-up (no wildcards, ports or IP addresses). A list set in configuration **replaces** the default one –
+in Azure as `ProductImages__AllowedHosts__0`, `__1`, … in `infra/main.bicep`.
 
 ## Rules
 - **No secret in a file in the repo**, no default password. A missing seed admin is a warning, never a fallback.

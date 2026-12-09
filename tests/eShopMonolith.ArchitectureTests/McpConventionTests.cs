@@ -34,7 +34,7 @@ public sealed class McpConventionTests
         [
             "ApproveReview", "CancelOrder", "CreateCategory", "CreateDiscount", "CreateProduct", "GetCategory", "GetOrder", "GetProduct",
             "ListCategories", "ListCustomers", "ListOrders", "ListPendingReviews", "ListProducts", "MarkOrderShipped",
-            "RejectReview", "UpdateCategory", "UpdateProduct",
+            "RejectReview", "RemoveProductImage", "SetProductImage", "UpdateCategory", "UpdateProduct",
         ];
 
         var actual = Tools.Select(m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name).Order(StringComparer.Ordinal);

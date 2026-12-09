@@ -1,11 +1,11 @@
 # MCP server – manage the shop from Claude
 
-The web app is also a **remote MCP server** at `/mcp` (Streamable HTTP, stateless). Its 17 tools call the same use
+The web app is also a **remote MCP server** at `/mcp` (Streamable HTTP, stateless). Its 19 tools call the same use
 cases and validators as the admin pages. Examples: *"rename category Beard Oild to Beard Oils"*, *"put 10% discount
-on all soaps"*, *"how many orders this week"*.
+on all soaps"*, *"how many orders this week"*, *"give every product without a picture one"*.
 
-Code: `src/eShopMonolith.Web/Mcp/`. History and decisions: Phases 11, 22, 24 and 25 in [`prompts/`](prompts/) and
-[ADR 0012](adr/0012-mcp-server-in-the-web-app.md).
+Code: `src/eShopMonolith.Web/Mcp/`. History and decisions: Phases 11, 22, 24, 25 and 33 in [`prompts/`](prompts/),
+[ADR 0012](adr/0012-mcp-server-in-the-web-app.md) and [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md).
 
 ## 1. What it is
 A **second user interface, not a second application.** A tool does what an admin controller action does: build the
@@ -36,8 +36,10 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
 |---|---|---|---|
 | `ListCategories`, `GetCategory` | read | `ICategoryService` | `GetCategory` returns the `concurrencyToken` |
 | `CreateCategory`, `UpdateCategory` | write | `ICategoryService` | `UpdateCategory` needs the token |
-| `ListProducts`, `GetProduct` | read | `IProductService` | `GetProduct` returns the token |
-| `CreateProduct`, `UpdateProduct` | write | `IProductService` | `UpdateProduct` needs the token; no images |
+| `ListProducts`, `GetProduct` | read | `IProductService` | `GetProduct` returns the token; both return `imageUrl` |
+| `CreateProduct`, `UpdateProduct` | write | `IProductService` | `UpdateProduct` needs the token |
+| `SetProductImage` | write, **open world** | `IProductImageService` | needs the token; the server downloads the URL (section 3, "Downloads") |
+| `RemoveProductImage` | write | `IProductImageService` | needs the token; deletes the file |
 | `CreateDiscount` | write | `IDiscountAdminService` | |
 | `ListOrders`, `GetOrder` | read | `IOrderAdminService` | dates converted to UTC in the tool |
 | `MarkOrderShipped`, `CancelOrder` | write | `IOrderAdminService` | e-mail through the outbox, as from the admin page |
@@ -46,8 +48,15 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
 | `ApproveReview`, `RejectReview` | write | `IReviewModerationService` | need the token |
 
 `List*`/`Get*` tools – and only they – are annotated `ReadOnly = true`; every write tool states `Destructive`
-explicitly. The exact list of names is fixed by `McpConventionTests` (architecture tests). **Deliberately missing**: deleting anything, blocking customers, product
-images.
+explicitly. The exact list of names is fixed by `McpConventionTests` (architecture tests). **Deliberately missing**:
+deleting anything except a product's picture, blocking customers.
+
+**Pictures (Phase 33).** Claude builds a keyword URL such as `https://loremflickr.com/800/600/stained,glass` from the
+product's name and category and calls `SetProductImage`. The server downloads it, checks the bytes (JPEG, PNG or WebP,
+at most 2 MB) and stores its **own copy** in Blob Storage exactly as an admin upload does; the shop never links to the
+other site. `imageUrl` is the shop's address of that copy (`Shop:PublicBaseUrl` + `/images/products/…`; a hidden
+product's picture is only served to a signed-in admin). Tested with a fake HTTP host (`FakeImageHost`): no test
+reaches the internet.
 
 **Failures are tool errors, not exceptions**: `isError` with "Validation failed …" or `Code: message` – text the model
 can act on. The error code also travels in the result's `_meta` and into the log (`ToolResults`).
@@ -73,6 +82,10 @@ can act on. The error code also travels in the result's `_meta` and into the log
 - **Rate limit** `mcp`: `RateLimiting:McpPermitLimit` calls per minute per IP (default 60), after authorization.
 - **Logs**: one entry per tool call (tool, outcome, error code, duration). Never a token, a code, the arguments or the
   results. OpenIddict's own category is at *Warning* in `appsettings.json`: at *Information* it logs codes and tokens.
+- **Downloads** (`SetProductImage`, the only tool that leaves the shop – [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md)):
+  https on the default port only, hosts from `ProductImages:AllowedHosts` only (exact names); redirects are followed
+  by the downloader itself, at most 5, and **every hop** is checked again; 15 s for the whole download; the 2 MB limit
+  is counted while reading. A URL off the list is refused before any request is made.
 - **Prompt injection**: review texts, customer names and delivery addresses are written by strangers and reach the
   model through the read tools. Keep every write tool on **"ask every time"** in the Claude app – the confirmation is
   the moment you see what is about to happen.
@@ -120,6 +133,7 @@ approving again with the same rights reuses it, other rights replace it.
    - `[Description]` on the method **and** on every parameter (ids say where they come from);
    - validate → call one service → return `ToolResults.Ok/From/Invalid/Failed`;
    - a write that overwrites what was read takes a `concurrencyToken`;
+   - a tool that reaches outside the shop says `OpenWorld = true` and follows [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md);
    - only Application interfaces in the constructor (no repositories, `IUnitOfWork`, EF Core, Infrastructure).
 3. **Architecture test**: add the name to the agreed list in `McpConventionTests` – it fails until you do.
 4. **Integration test** in `McpTests` (through a real OAuth token, `McpOAuthFlow`): success, a validation error, and
