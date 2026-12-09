@@ -140,7 +140,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
 
         var tools = await mcp.ListToolsAsync();
 
-        Assert.Equal(17, tools.Count);
+        Assert.Equal(19, tools.Count);
         Assert.All(tools, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
 
         var list = tools.Single(t => t.Name == "ListOrders").ProtocolTool;
@@ -153,6 +153,9 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.NotEqual(true, cancel.Annotations.ReadOnlyHint);
 
         Assert.False(tools.Single(t => t.Name == "CreateCategory").ProtocolTool.Annotations!.DestructiveHint);
+
+        // The only tool that reaches beyond the shop: it downloads from the internet (Phase 33).
+        Assert.Equal(["SetProductImage"], tools.Where(t => t.ProtocolTool.Annotations!.OpenWorldHint == true).Select(t => t.Name));
     }
 
     [Fact]
@@ -472,6 +475,172 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.NotEqual(true, result.IsError);
         using var json = JsonDocument.Parse(TextOf(result));
         return Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).Clone();
+    }
+
+    // ---------------------------------------------------------------- product images (Phase 33)
+
+    [Fact]
+    public async Task SetProductImage_downloads_the_picture_and_the_shop_serves_its_own_copy()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var url = FakeImageHost.UniqueUrl();
+        var picture = FakeImageHost.Jpeg();
+        factory.ImageHost.Serve(url, picture);
+        await using var mcp = await ConnectAsync();
+        var read = await ReadProductAsync(mcp, productId);
+
+        var result = await mcp.CallToolAsync("SetProductImage", ImageArguments(read, url));
+
+        Assert.Equal(JsonValueKind.Null, read.GetProperty("imageUrl").ValueKind);
+        Assert.NotEqual(true, result.IsError);
+        using var json = JsonDocument.Parse(TextOf(result));
+        var imageId = json.RootElement.GetProperty("imageId").GetGuid();
+        var imageUrl = json.RootElement.GetProperty("imageUrl").GetString()!;
+        Assert.Equal($"https://localhost/images/products/{productId}/{imageId}", imageUrl);
+        using var visitor = factory.CreateClientWithoutRedirects();
+        Assert.Equal(picture, await visitor.GetByteArrayAsync(imageUrl));
+    }
+
+    [Fact]
+    public async Task SetProductImage_replaces_the_picture_and_deletes_the_old_file()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var (first, second) = (FakeImageHost.UniqueUrl(), FakeImageHost.UniqueUrl());
+        factory.ImageHost.Serve(first, FakeImageHost.Jpeg());
+        factory.ImageHost.Serve(second, FakeImageHost.Jpeg(4096));
+        await using var mcp = await ConnectAsync();
+        var firstResult = await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, productId), first));
+        var oldImageId = JsonDocument.Parse(TextOf(firstResult)).RootElement.GetProperty("imageId").GetGuid();
+
+        var result = await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, productId), second));
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.NotEqual(oldImageId, JsonDocument.Parse(TextOf(result)).RootElement.GetProperty("imageId").GetGuid());
+        Assert.Null(await OpenBlobAsync(productId, oldImageId));
+        using var visitor = factory.CreateClientWithoutRedirects();
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/images/products/{productId}/{oldImageId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SetProductImage_with_a_stale_token_is_refused_and_the_product_keeps_no_picture()
+    {
+        // The admin saved the product in the browser after Claude read it.
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var url = FakeImageHost.UniqueUrl();
+        factory.ImageHost.Serve(url, FakeImageHost.Jpeg());
+        await using var mcp = await ConnectAsync();
+        var read = await ReadProductAsync(mcp, productId);
+        await mcp.CallToolAsync("UpdateProduct", UpdateArguments(read, price: 77m));
+
+        var result = await mcp.CallToolAsync("SetProductImage", ImageArguments(read, url));
+
+        Assert.True(result.IsError);
+        Assert.Contains("Common.ConcurrencyConflict", TextOf(result), StringComparison.Ordinal);
+        Assert.Null((await factory.WithServiceAsync<IProductService, ProductResponse>(async s => (await s.GetByIdAsync(productId)).Value)).ImageId);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/candle.jpg", "ProductImage.UrlNotAllowed")]
+    [InlineData("http://loremflickr.com/800/600/candle", "ProductImage.UrlNotAllowed")]
+    public async Task SetProductImage_refuses_a_url_off_the_allowlist_without_fetching_it(string url, string code)
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        await using var mcp = await ConnectAsync();
+
+        var result = await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, productId), url));
+
+        Assert.True(result.IsError);
+        Assert.Contains(code, TextOf(result), StringComparison.Ordinal);
+        Assert.DoesNotContain(factory.ImageHost.Requests, r => r.AbsoluteUri == new Uri(url).AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task SetProductImage_refuses_a_download_that_is_not_a_picture()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var url = FakeImageHost.UniqueUrl();
+        // A server may say "image/jpeg" about anything: the bytes decide.
+        factory.ImageHost.Serve(url, "<html><body>Not found</body></html>"u8.ToArray(), contentType: "image/jpeg");
+        await using var mcp = await ConnectAsync();
+
+        var result = await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, productId), url));
+
+        Assert.True(result.IsError);
+        Assert.Contains("ProductImage.FormatNotSupported", TextOf(result), StringComparison.Ordinal);
+        Assert.Equal(JsonValueKind.Null, (await ReadProductAsync(mcp, productId)).GetProperty("imageUrl").ValueKind);
+    }
+
+    [Fact]
+    public async Task RemoveProductImage_clears_the_picture_and_deletes_the_file()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var url = FakeImageHost.UniqueUrl();
+        factory.ImageHost.Serve(url, FakeImageHost.Jpeg());
+        await using var mcp = await ConnectAsync();
+        var set = await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, productId), url));
+        var withPicture = JsonDocument.Parse(TextOf(set)).RootElement;
+        var imageId = withPicture.GetProperty("imageId").GetGuid();
+
+        var result = await mcp.CallToolAsync("RemoveProductImage", new Dictionary<string, object?>
+        {
+            ["productId"] = productId,
+            ["concurrencyToken"] = withPicture.GetProperty("concurrencyToken").GetString(),
+        });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(TextOf(result)).RootElement.GetProperty("imageUrl").ValueKind);
+        Assert.Null(await OpenBlobAsync(productId, imageId));
+    }
+
+    [Fact]
+    public async Task ListProducts_shows_the_picture_address_so_claude_can_skip_products_that_have_one()
+    {
+        var categoryId = await factory.CreateCategoryAsync();
+        var withPicture = await factory.CreateProductAsync(categoryId);
+        var without = await factory.CreateProductAsync(categoryId);
+        var url = FakeImageHost.UniqueUrl();
+        factory.ImageHost.Serve(url, FakeImageHost.Jpeg());
+        await using var mcp = await ConnectAsync();
+        await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, withPicture), url));
+
+        var result = await mcp.CallToolAsync("ListProducts", new Dictionary<string, object?> { ["categoryId"] = categoryId });
+
+        using var json = JsonDocument.Parse(TextOf(result));
+        var items = json.RootElement.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetGuid());
+        Assert.StartsWith($"https://localhost/images/products/{withPicture}/", items[withPicture].GetProperty("imageUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, items[without].GetProperty("imageUrl").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_read_only_connection_cannot_set_a_picture_and_nothing_is_downloaded()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var url = FakeImageHost.UniqueUrl();
+        factory.ImageHost.Serve(url, FakeImageHost.Jpeg());
+        await using var mcp = await McpOAuthFlow.ConnectAdminAsync(factory, factory, allowChanges: false);
+
+        var result = await mcp.CallToolAsync("SetProductImage", ImageArguments(await ReadProductAsync(mcp, productId), url));
+
+        Assert.True(result.IsError);
+        Assert.Contains("Mcp.ScopeMissing", TextOf(result), StringComparison.Ordinal);
+        Assert.DoesNotContain(factory.ImageHost.Requests, r => r.AbsoluteUri == url);
+    }
+
+    private static Dictionary<string, object?> ImageArguments(JsonElement product, string imageUrl) => new()
+    {
+        ["productId"] = product.GetProperty("id").GetGuid(),
+        ["imageUrl"] = imageUrl,
+        ["concurrencyToken"] = product.GetProperty("concurrencyToken").GetString(),
+    };
+
+    /// <summary>The file in Blob Storage (Azurite), or <c>null</c> once it is deleted. Downloads in the tests are JPEGs.</summary>
+    private async Task<object?> OpenBlobAsync(Guid productId, Guid imageId)
+    {
+        var file = await factory.WithServiceAsync<IProductImageStorage, Application.Responses.Product.ProductImageContent?>(s =>
+            s.OpenReadAsync($"products/{productId}/{imageId}.jpg"));
+        if (file is not null)
+            await file.Content.DisposeAsync();
+        return file;
     }
 
     private Task<McpClient> ConnectAsync() => McpOAuthFlow.ConnectAdminAsync(factory, factory);

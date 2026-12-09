@@ -14,18 +14,54 @@ namespace eShopMonolith.Application.Services;
 /// points to a file that exists; at worst an unused file is left behind.
 /// </summary>
 internal sealed class ProductImageService(
-    IRepository<Product> products,
+    IProductRepository products,
     IProductImageStorage storage,
+    IProductImageDownloader downloader,
     IUnitOfWork unitOfWork) : IProductImageService
 {
     /// <summary>Used when the bytes are not a supported image, so the domain rejects it with its own message.</summary>
     private const string UnknownContentType = "application/octet-stream";
 
-    public async Task<Result> UploadAsync(Guid productId, Stream content, CancellationToken cancellationToken = default)
+    public async Task<Result> UploadAsync(Guid productId, Stream content, string? concurrencyToken, CancellationToken cancellationToken = default)
+    {
+        var product = await FindAsync(productId, concurrencyToken, cancellationToken);
+        return product.IsFailure ? product : await StoreAsync(product.Value, content, cancellationToken);
+    }
+
+    public async Task<Result> SetFromUrlAsync(Guid productId, string imageUrl, string concurrencyToken, CancellationToken cancellationToken = default)
+    {
+        // The product and the token's format first: no download for a request that cannot succeed.
+        var product = await FindAsync(productId, concurrencyToken, cancellationToken);
+        if (product.IsFailure)
+            return product;
+
+        var downloaded = await downloader.DownloadAsync(imageUrl, cancellationToken);
+        if (downloaded.IsFailure)
+            return downloaded;
+
+        await using var content = downloaded.Value;
+        return await StoreAsync(product.Value, content, cancellationToken);
+    }
+
+    /// <summary>
+    /// The product, with the token set when one is given: a token that cannot be read cannot match either. A token
+    /// that is well-formed but old is found out when saving (the row version), which is what makes the check exact.
+    /// </summary>
+    private async Task<Result<Product>> FindAsync(Guid productId, string? concurrencyToken, CancellationToken cancellationToken)
     {
         var product = await products.GetByIdAsync(productId, cancellationToken);
         if (product is null)
-            return Result.Failure(CatalogErrors.ProductNotFound);
+            return Result.Failure<Product>(CatalogErrors.ProductNotFound);
+
+        if (concurrencyToken is not null && !products.TrySetConcurrencyToken(product, concurrencyToken))
+            return Result.Failure<Product>(CommonErrors.ConcurrencyConflict);
+
+        return Result.Success(product);
+    }
+
+    private async Task<Result> StoreAsync(Product product, Stream content, CancellationToken cancellationToken)
+    {
+        var productId = product.Id;
 
         // The header is read first and the whole file is uploaded afterwards, so the stream must be rewindable.
         // Uploaded form files are; anything else is buffered (it is at most a few MB).
@@ -62,12 +98,13 @@ internal sealed class ProductImageService(
         return Result.Success();
     }
 
-    public async Task<Result> RemoveAsync(Guid productId, CancellationToken cancellationToken = default)
+    public async Task<Result> RemoveAsync(Guid productId, string? concurrencyToken, CancellationToken cancellationToken = default)
     {
-        var product = await products.GetByIdAsync(productId, cancellationToken);
-        if (product is null)
-            return Result.Failure(CatalogErrors.ProductNotFound);
+        var found = await FindAsync(productId, concurrencyToken, cancellationToken);
+        if (found.IsFailure)
+            return found;
 
+        var product = found.Value;
         var removed = product.RemoveImage();
         if (removed is null)
             return Result.Success();

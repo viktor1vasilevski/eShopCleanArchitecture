@@ -116,6 +116,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 32. Closing the coverage gaps – 17 integration tests for the admin and shop actions and MCP tools no test ran (editing,
     switching and deleting discounts, the basket's quantity and remove, cancelling an order, deleting categories and
     reviews, customers and reviews through MCP); each one seen failing first ([`32-coverage-gaps.md`](prompts/32-coverage-gaps.md)).
+33. Product pictures through MCP – `SetProductImage` (the server downloads a keyword URL from an allowed host and keeps
+    its own copy) and `RemoveProductImage`, both with the concurrency token; `imageUrl` in the product results; every
+    redirect checked against the allowlist ([`33-mcp-product-images.md`](prompts/33-mcp-product-images.md),
+    [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

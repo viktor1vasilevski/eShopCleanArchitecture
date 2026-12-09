@@ -251,6 +251,29 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<ProductImageContainer>();
         services.AddSingleton<IProductImageStorage, BlobProductImageStorage>();
+
+        services.AddProductImageDownloads(configuration);
+    }
+
+    /// <summary>Downloading product pictures from allowed hosts (Phase 33, the MCP tool SetProductImage; ADR 0015).</summary>
+    private static void AddProductImageDownloads(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<ProductImageDownloadOptions>()
+            .Bind(configuration.GetSection(ProductImageDownloadOptions.SectionName))
+            .Validate(o => o.AllowedHosts.Length > 0 && o.AllowedHosts.All(h => Uri.CheckHostName(h) == UriHostNameType.Dns),
+                $"{ProductImageDownloadOptions.SectionName}:AllowedHosts must list host names (no wildcards, ports or addresses).")
+            .Validate(o => o.Timeout > TimeSpan.Zero && o.MaxRedirects >= 0,
+                $"{ProductImageDownloadOptions.SectionName}:Timeout must be positive and MaxRedirects not negative.")
+            .ValidateOnStart();
+
+        services.AddHttpClient<IProductImageDownloader, HttpProductImageDownloader>(ProductImageDownloadOptions.HttpClientName, client =>
+            {
+                // The downloader's own timeout covers the whole download; this is only the outer bound.
+                client.Timeout = TimeSpan.FromMinutes(1);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("eShopMonolith/1.0 (product images)");
+            })
+            // Redirects are followed by the downloader, which checks every hop against the allowlist.
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
     }
 
     /// <summary>The outbox retention and the e-mail sender (the sending itself is the background work's).</summary>
