@@ -154,6 +154,8 @@ _TeamCity*
 coverage*.json
 coverage*.xml
 coverage*.info
+# The local coverage report of scripts/coverage.ps1 (Phase 31)
+coverage-report/
 
 # Visual Studio code coverage results
 *.coverage

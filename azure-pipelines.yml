@@ -118,6 +118,8 @@ stages:
                   --configuration $(buildConfiguration) \
                   --no-build \
                   --logger trx \
+                  --settings coverage.runsettings \
+                  --collect "XPlat Code Coverage" \
                   --results-directory $(Agent.TempDirectory)/UnitTestResults
               done
             displayName: Run unit tests
@@ -137,6 +139,8 @@ stages:
               --configuration $(buildConfiguration)
               --no-build
               --logger trx
+              --settings coverage.runsettings
+              --collect "XPlat Code Coverage"
               --results-directory $(Agent.TempDirectory)/IntegrationTestResults
             displayName: Run integration tests
 
@@ -162,6 +166,8 @@ stages:
               --configuration $(buildConfiguration)
               --no-build
               --logger trx
+              --settings coverage.runsettings
+              --collect "XPlat Code Coverage"
               --results-directory $(Agent.TempDirectory)/E2ETestResults
             displayName: Run browser tests
 
@@ -180,6 +186,15 @@ stages:
             artifact: playwright-traces-$(System.JobAttempt)
             displayName: Upload browser test traces
             condition: failed()
+
+          # Code coverage (Phase 31): every test step above wrote a Cobertura file (settings: coverage.runsettings).
+          # The task merges them into one report – a line is covered if any test level ran it – and shows it in the
+          # run's "Code Coverage" tab. A report only: no threshold fails the build.
+          - task: PublishCodeCoverageResults@2
+            displayName: Publish code coverage
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: $(Agent.TempDirectory)/**/coverage.cobertura.xml
 
           - script: >
               dotnet publish src/eShopMonolith.Web/eShopMonolith.Web.csproj

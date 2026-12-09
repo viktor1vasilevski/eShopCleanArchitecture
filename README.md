@@ -119,6 +119,7 @@ to Application Insights ([`docs/azure-setup.md`](docs/azure-setup.md#telemetry-a
 
 ```powershell
 dotnet test eShopMonolith.slnx
+.\scripts\coverage.ps1        # the same tests with code coverage; opens the report in the browser
 ```
 
 Docker must be running: the integration and the browser tests start disposable SQL Server and Azurite containers

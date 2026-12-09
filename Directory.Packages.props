@@ -79,7 +79,8 @@
 
   <!-- Tests -->
   <ItemGroup>
-    <PackageVersion Include="coverlet.collector" Version="6.0.4" />
+    <!-- Code coverage (Phase 31). 6.x could not instrument the assemblies that use .NET 10's shared framework. -->
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <!-- Browser tests (Phase 30). The browser itself is downloaded once per machine: see docs/testing.md. -->
     <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
