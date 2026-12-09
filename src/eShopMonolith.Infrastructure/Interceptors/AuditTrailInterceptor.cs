@@ -11,18 +11,13 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace eShopMonolith.Infrastructure.Interceptors;
 
 /// <summary>
-/// Writes the audit trail: just before EF Core saves, one <see cref="AuditEntry"/> per added, changed or deleted entity
-/// is added to the same <c>SaveChanges</c> – so it is in the same transaction as the change, and no service has to
-/// remember it. Runs after <see cref="AuditInterceptor"/> (the timestamps), which is registered first.
-/// <para>
-/// It sees what goes through the change tracker. It does <b>not</b> see bulk SQL (<c>ExecuteDelete</c>, the outbox
-/// claim) or what the database cascades on its own (an account deletion's reviews and basket), and nothing Identity
-/// saves (<c>AppUser</c> is not an <see cref="Entity"/>) – those are written as explicit security events.
-/// </para>
+/// One <see cref="AuditEntry"/> per changed entity, added to the same <c>SaveChanges</c>: same transaction, and no
+/// service has to remember it. It does <b>not</b> see bulk SQL, database cascades or Identity's saves – those are
+/// explicit security events.
 /// </summary>
 internal sealed class AuditTrailInterceptor(ICurrentUser currentUser, TimeProvider timeProvider) : SaveChangesInterceptor
 {
-    /// <summary>Technical or high-churn rows: every e-mail sent and every "add to basket" would be an audit entry.</summary>
+    /// <summary>Technical or high-churn rows: every e-mail and every "add to basket" would be an entry.</summary>
     private static readonly HashSet<Type> NotAudited = [typeof(OutboxMessage), typeof(Basket), typeof(BasketItem)];
 
     /// <summary>Changed on every save or by the database; they say nothing about what the user changed.</summary>
@@ -89,10 +84,8 @@ internal sealed class AuditTrailInterceptor(ICurrentUser currentUser, TimeProvid
             .Select(p => AuditAllowList.Change(entry.Metadata.ClrType, p.Metadata.Name, p.OriginalValue, p.CurrentValue));
 
     /// <summary>
-    /// Value objects are owned types, tracked as entries of their own. A change replaces the instance, so EF sees the old
-    /// one <c>Deleted</c> and the new one <c>Added</c> (or the entry <c>Modified</c>); setting an optional one (the
-    /// image) is only <c>Added</c>, removing it only <c>Deleted</c>. Each pair becomes one change of the owner's
-    /// property – unless both sides hold the same values (an equal instance was set again).
+    /// A replaced value object is an old <c>Deleted</c> and a new <c>Added</c> entry (an optional one may be only one of
+    /// them). Each pair becomes one change of the owner's property, unless both hold the same values.
     /// </summary>
     private static Dictionary<(Type, Guid), List<AuditChange>> OwnedChangesByOwner(ChangeTracker tracker, List<EntityEntry<Entity>> owners)
     {
@@ -150,11 +143,8 @@ internal sealed class AuditTrailInterceptor(ICurrentUser currentUser, TimeProvid
             : [.. entry.Properties.Where(p => !p.Metadata.IsPrimaryKey()).Select(p => original ? p.OriginalValue : p.CurrentValue)];
 
     /// <summary>
-    /// A failed save must not leave its audit entries behind in the change tracker: a later, successful save of the
-    /// same context would write them – entries for a change that never happened. Called by <c>AppDbContext</c> from
-    /// its <c>SaveChangesFailed</c> <b>event</b>, not from this interceptor's <c>SaveChangesFailed</c>: EF Core does not
-    /// call the interceptor for a concurrency conflict (measured – the most common failure here), the event it raises
-    /// for every failure.
+    /// A later save would write a failed save's entries. Called from <c>AppDbContext</c>'s <c>SaveChangesFailed</c>
+    /// <b>event</b>: EF Core does not call the interceptor for a concurrency conflict, the event it raises for every failure.
     /// </summary>
     public static void Forget(DbContext context)
     {

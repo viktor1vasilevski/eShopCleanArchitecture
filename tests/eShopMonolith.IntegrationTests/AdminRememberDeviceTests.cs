@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// "Don't ask for a code on this device" (Phase 17): a browser that entered the code once and was told to remember it
+/// "Don't ask for a code on this device": a browser that entered the code once and was told to remember it
 /// signs in with the password alone – until 30 days pass, the devices are forgotten or the security stamp changes.
 /// Every other browser still needs the code.
 /// </summary>

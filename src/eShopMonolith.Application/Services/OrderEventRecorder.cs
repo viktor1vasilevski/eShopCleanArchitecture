@@ -4,10 +4,7 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// Turns "something happened to an order" into an outbox message. The caller saves it with the order change (same unit
-/// of work): an order is never saved without its e-mail, and no e-mail exists for an order that was not saved.
-/// </summary>
+/// <summary>The caller saves the message with the order change: never one without the other.</summary>
 internal sealed class OrderEventRecorder(
     IOutboxRepository outbox,
     ICustomerDirectory customers,

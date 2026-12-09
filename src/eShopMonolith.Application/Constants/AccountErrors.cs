@@ -25,7 +25,7 @@ public static class AccountErrors
     public static readonly Error TwoFactorNotEnabled = new(
         "Account.TwoFactorNotEnabled", "Two-factor sign-in is not set up for this account.");
 
-    /// <summary>"Connected apps" (Phase 22): no connection with this id belongs to the user.</summary>
+    /// <summary>No connection with this id belongs to the user.</summary>
     public static readonly Error ConnectionNotFound = new(
         "Account.ConnectionNotFound", "This connected app does not exist (any more).");
 
@@ -33,11 +33,9 @@ public static class AccountErrors
     public static readonly Error InvalidToken = new(
         "Account.InvalidToken", "This link is not valid any more. It may have expired or been used already – ask for a new one.");
 
-    /// <summary>Identity rejected the new account; the message lists the reasons.</summary>
     public static Error RegistrationRejected(IEnumerable<string> reasons) =>
         new("Account.RegistrationRejected", string.Join(" ", reasons));
 
-    /// <summary>The new password was rejected by the password policy; the message lists the reasons.</summary>
     public static Error PasswordRejected(IEnumerable<string> reasons) =>
         new("Account.PasswordRejected", string.Join(" ", reasons));
 }

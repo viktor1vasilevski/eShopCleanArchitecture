@@ -1,9 +1,7 @@
 namespace eShopMonolith.Application.Responses.Order;
 
-/// <summary>A basket line with the product's current data (one query, through <c>BasketItem.Product</c>) and price.</summary>
 /// <param name="ImageId"><c>null</c> without an image, or when the product is hidden (its image is not served).</param>
 /// <param name="UnitPrice">What one unit costs now, after the best active discount.</param>
-/// <param name="ListUnitPrice">The catalog price before the discount.</param>
 public sealed record BasketLineResponse(
     Guid ProductId,
     string Name,

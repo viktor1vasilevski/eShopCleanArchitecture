@@ -41,7 +41,7 @@ public sealed class LayerDependencyTests
             "Microsoft.AspNetCore",
             "Microsoft.Extensions.Configuration",
             "Azure",
-            // Telemetry uses System.Diagnostics (ActivitySource, Meter); exporting is the host's job (Phase 9).
+            // Telemetry uses System.Diagnostics (ActivitySource, Meter); exporting is the host's job.
             "OpenTelemetry").GetResult();
 
         AssertSuccess(result, "Application must not depend on Infrastructure, Web, EF Core, Dapper, SqlClient, ASP.NET Core, IConfiguration, Azure SDKs or OpenTelemetry.");

@@ -24,8 +24,8 @@ using ModelContextProtocol.Protocol;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// The remote MCP server (Phase 11) end to end: the SDK's own MCP client talks Streamable HTTP to <c>/mcp</c> of the
-/// real app. Covers the door (OAuth token only since Phase 25, rate limit, switched off) and that a tool is only another
+/// The remote MCP server end to end: the SDK's own MCP client talks Streamable HTTP to <c>/mcp</c> of the
+/// real app. Covers the door (OAuth token only, rate limit, switched off) and that a tool is only another
 /// way into the same use cases (validation, <c>Result</c>, outbox). Every test gets its token the way Claude does
 /// (<see cref="McpOAuthFlow"/>); the flow itself is tested in <c>McpOAuthTests</c>.
 /// </summary>
@@ -50,7 +50,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task The_retired_api_key_or_any_unknown_secret_is_401_with_the_pointer_to_the_sign_in()
     {
-        // Phase 25: a client still configured with the old key gets what any caller without a token gets – the
+        // A client still configured with the old key gets what any caller without a token gets – the
         // pointer to the OAuth metadata, from which it can find the sign-in.
         using var client = factory.CreateClientWithoutRedirects();
         var oldKey = $"{Guid.NewGuid():N}{Guid.NewGuid():N}";
@@ -102,7 +102,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task A_leftover_api_key_in_the_configuration_is_reported_without_its_value_and_opens_nothing()
     {
-        // The secret Mcp--ApiKey may still be in Key Vault after the deploy of Phase 25.
+        // The retired secret Mcp--ApiKey may still be in Key Vault.
         var leftover = $"leftover-{Guid.NewGuid():N}";
         await using var host = factory.WithWebHostBuilder(b => b.UseSetting("Mcp:ApiKey", leftover));
         using var client = host.CreateClient();
@@ -154,7 +154,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
 
         Assert.False(tools.Single(t => t.Name == "CreateCategory").ProtocolTool.Annotations!.DestructiveHint);
 
-        // The only tool that reaches beyond the shop: it downloads from the internet (Phase 33).
+        // The only tool that reaches beyond the shop: it downloads from the internet.
         Assert.Equal(["SetProductImage"], tools.Where(t => t.ProtocolTool.Annotations!.OpenWorldHint == true).Select(t => t.Name));
     }
 
@@ -199,7 +199,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task UpdateCategory_with_a_stale_token_is_refused_instead_of_overwriting()
     {
-        // Phase 20: the admin in the browser saved the category after Claude read it.
+        // The admin in the browser saved the category after Claude read it.
         var categoryId = await factory.CreateCategoryAsync(CatalogTestData.Unique("Soaps"));
         await using var mcp = await ConnectAsync();
         var read = await ReadCategoryAsync(mcp, categoryId);
@@ -368,14 +368,14 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.Contains(entries, e => e.Level == LogLevel.Warning && e.Message.StartsWith("MCP tool GetOrder returned an error (Order.NotFound)", StringComparison.Ordinal));
         // What was asked for never ends up in a log (the tokens: McpOAuthTests).
         Assert.DoesNotContain(entries, e => e.Message.Contains(secretText, StringComparison.Ordinal));
-        // Phase 25: no scheme looks at a token as if it were a key any more (C1 – one false warning per OAuth call).
+        // No scheme treats a token as an API key, so no OAuth call logs a false warning.
         Assert.DoesNotContain(entries, e => e.Message.Contains("API key is invalid", StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- helpers
 
     /// <summary>An MCP client (the SDK's) on the test server's <c>/mcp</c>, with a token of the seeded admin.</summary>
-    // ---------------------------------------------------------------- customers and reviews (Phase 32)
+    // ---------------------------------------------------------------- customers and reviews
 
     [Fact]
     public async Task ListCustomers_finds_a_customer_by_email_with_their_order_count()
@@ -477,7 +477,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         return Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).Clone();
     }
 
-    // ---------------------------------------------------------------- product images (Phase 33)
+    // ---------------------------------------------------------------- product images
 
     [Fact]
     public async Task SetProductImage_downloads_the_picture_and_the_shop_serves_its_own_copy()

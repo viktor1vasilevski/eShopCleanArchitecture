@@ -8,10 +8,6 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// The customer's basket. Names, prices and stock are read through <c>BasketItem.Product</c> in the same query;
-/// eShopAzure asked the Catalog module for snapshots and merged them in memory.
-/// </summary>
 internal sealed class BasketService(
     IBasketRepository baskets,
     IRepository<Product> products,
@@ -41,7 +37,7 @@ internal sealed class BasketService(
         if (rows is null)
             return BasketResponse.Empty;
 
-        // The current discounts, one query for the whole basket.
+        // One query for the whole basket.
         var prices = await pricing.QuoteAsync(
             rows.Select(r => new ProductPriceInput(r.ProductId, r.CategoryId, r.ListPrice)).ToList(), cancellationToken);
 
@@ -59,7 +55,7 @@ internal sealed class BasketService(
     private sealed record BasketRow(
         Guid ProductId, Guid CategoryId, string Name, Guid? ImageId, decimal ListPrice, int Quantity, int Stock, bool IsAvailable);
 
-    /// <summary>The number of units in the basket; 0 when the customer has no basket (the default of <c>int</c>).</summary>
+    /// <summary>Units, not lines; 0 without a basket.</summary>
     public Task<int> GetItemCountAsync(string userId, CancellationToken cancellationToken = default) =>
         baskets.FirstOrDefaultAsync(
             b => b.Items.Sum(i => i.Quantity.Value),
@@ -83,7 +79,6 @@ internal sealed class BasketService(
             baskets.Add(basket);
         }
 
-        // The domain refuses a hidden product and too many lines.
         var added = DomainResult.Try(() => basket.AddItem(product, quantity));
         if (added.IsFailure)
             return added;

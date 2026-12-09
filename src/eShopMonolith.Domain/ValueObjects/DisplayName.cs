@@ -3,9 +3,7 @@ using eShopMonolith.Domain.Primitives;
 
 namespace eShopMonolith.Domain.ValueObjects;
 
-/// <summary>
-/// The public name of a customer, shown next to their reviews. Chosen by the customer; the e-mail address is never shown.
-/// </summary>
+/// <summary>Shown next to a customer's reviews, so the e-mail address never is.</summary>
 public sealed class DisplayName : ValueObject
 {
     public const int MinLength = 2;

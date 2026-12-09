@@ -41,7 +41,7 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
     [Fact]
     public async Task Saving_a_category_someone_else_changed_shows_the_conflict_and_keeps_their_change()
     {
-        // Phase 20: the admin opens the edit form; meanwhile Claude (MCP) – here the service – renames the category.
+        // The admin opens the edit form; meanwhile Claude (MCP) – here the service – renames the category.
         var categoryId = await factory.CreateCategoryAsync();
         using var client = await factory.CreateAdminClientAsync();
         var editPath = $"/Admin/Categories/Edit/{categoryId}";

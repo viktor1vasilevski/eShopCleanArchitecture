@@ -5,10 +5,7 @@ using ProductEntity = eShopMonolith.Domain.Entities.Product;
 
 namespace eShopMonolith.Web.Areas.Admin.Models.Products;
 
-/// <summary>
-/// Create/edit form for a product. DataAnnotations are for browser-side UX only.
-/// Properties are nullable so an empty field is reported as "required" instead of silently becoming 0.
-/// </summary>
+/// <summary>Nullable, so an empty field is "required" instead of silently becoming 0.</summary>
 public sealed class ProductFormViewModel
 {
     [Required(ErrorMessage = "Name is required.")]
@@ -31,7 +28,7 @@ public sealed class ProductFormViewModel
     [Display(Name = "Category")]
     public Guid? CategoryId { get; set; }
 
-    /// <summary>Edit only: the version of the product the form was opened with (hidden field).</summary>
+    /// <summary>Edit only: the version the form was opened with.</summary>
     public string? ConcurrencyToken { get; set; }
 
     /// <summary>Options for the category drop-down; not posted back.</summary>

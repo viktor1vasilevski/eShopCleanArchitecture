@@ -8,10 +8,6 @@ using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// A customer's own reviews. The product name in the responses comes through <c>Review.Product</c> (a JOIN);
-/// eShopAzure asked the Catalog module for the names and merged them in memory.
-/// </summary>
 internal sealed class ReviewService(
     IRepository<Review> reviews,
     IRepository<Product> products,
@@ -54,7 +50,6 @@ internal sealed class ReviewService(
         if (await reviews.ExistsAsync(r => r.CustomerId == customer.Id && r.ProductId == productId, cancellationToken))
             return Result.Failure<Guid>(ReviewErrors.AlreadyReviewed);
 
-        // The domain refuses a hidden product.
         var created = DomainResult.Try(() => Review.Create(product, customer, request.Rating, request.Title, request.Text));
         if (created.IsFailure)
             return Result.Failure<Guid>(created.Error);

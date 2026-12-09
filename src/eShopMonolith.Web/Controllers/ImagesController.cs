@@ -6,10 +6,7 @@ using Microsoft.Net.Http.Headers;
 
 namespace eShopMonolith.Web.Controllers;
 
-/// <summary>
-/// Serves product images from the private blob container. The URL contains the image id, and a new upload
-/// gets a new id, so a URL always means the same bytes and browsers may cache it for a year.
-/// </summary>
+/// <summary>A new upload gets a new image id, so a URL always means the same bytes: cacheable for a year.</summary>
 [Route("images")]
 public sealed class ImagesController(IProductImageService imageService) : Controller
 {

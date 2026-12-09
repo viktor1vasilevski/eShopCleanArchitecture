@@ -1,6 +1,6 @@
 namespace eShopMonolith.Domain.Enums;
 
-/// <summary>Moderation state of a review. No member uses 0, so an unset value is never mistaken for a real one.</summary>
+/// <summary>No member uses 0, so an unset value is never mistaken for a real one.</summary>
 public enum ReviewStatus
 {
     /// <summary>Written or edited by the customer, waiting for the admin. Not public.</summary>

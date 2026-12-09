@@ -4,20 +4,9 @@ using Microsoft.AspNetCore.Diagnostics;
 namespace eShopMonolith.Web.ErrorHandling;
 
 /// <summary>
-/// The one place that decides what happens with an exception nobody handled: its status code, its log level and
-/// what the user sees. Expected failures never get here – they are a failed <c>Result</c>.
-/// <list type="bullet">
-/// <item><b>Escaped <see cref="DomainException"/></b>: 400, <i>Warning</i>, the domain message on the page. Its message
-/// is safe to show; the bug is that the service did not turn it into a <c>Result</c> (<c>DomainResult</c>).</item>
-/// <item><b>Anything else</b>: 500, <i>Error</i>, a generic page. Never the exception text (it can leak internals).</item>
-/// </list>
-/// A request <b>cancelled by the client</b> (closed tab) never gets here: since .NET 8 the exception handler middleware
-/// itself answers 499 and logs it at <i>Debug</i> without calling any handler (covered by a test).
-/// <para>
-/// Returning <c>false</c> lets the middleware render the page (<c>/Home/Error</c>) with the status code set here.
-/// The middleware's own logging is switched off (<see cref="ErrorHandlingExtensions"/>), so every exception is logged
-/// exactly once – here.
-/// </para>
+/// Status code, log level and page for an unhandled exception, logged exactly once – here. An escaped
+/// <see cref="DomainException"/>: 400, Warning, its (safe) message. Anything else: 500, Error, a generic page, never
+/// the exception text. A request cancelled by the client never gets here (the middleware answers 499).
 /// </summary>
 internal sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {

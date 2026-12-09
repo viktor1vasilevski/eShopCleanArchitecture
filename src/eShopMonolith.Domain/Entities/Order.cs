@@ -7,12 +7,9 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// An order. It owns its lines and keeps a snapshot of each product's name and price at the moment it was placed,
-/// so later catalog changes never change what the customer bought. The total is always computed here.
-/// <para>
-/// Plain monolith: the lines point to the real <see cref="Product"/>, so placing an order <b>takes the stock</b> and
-/// cancelling it <b>gives the stock back</b> – in the same unit of work as the order itself. No reservation, no compensation.
-/// </para>
+/// An order. Its lines freeze each product's name and price, so later catalog changes never change what was bought.
+/// The lines point to the real <see cref="Product"/>: placing takes the stock and cancelling gives it back, in the
+/// same unit of work as the order.
 /// <code>
 /// Placed ──Ship──► Shipped ──Deliver──► Delivered
 ///   │
@@ -24,9 +21,8 @@ public sealed class Order : Entity
     public const int NumberMaxLength = 20;
 
     /// <summary>
-    /// How many orders a customer may have waiting to be shipped. Pay on delivery means an order costs nothing until
-    /// it arrives, yet it takes the stock at once: without a limit, one account could block the whole stock with orders
-    /// nobody pays for. A rule over many orders needs the database, so the checkout checks it (like a unique name).
+    /// Orders a customer may have waiting to be shipped. Unpaid orders take stock (pay on delivery), so without a limit
+    /// one account could block it all. Checked by the checkout: a rule over many orders needs the database.
     /// </summary>
     public const int MaxPlacedOrdersPerCustomer = 3;
 
@@ -53,8 +49,7 @@ public sealed class Order : Entity
     /// <summary>How much the customer saved with discounts. Needs the lines loaded.</summary>
     public decimal DiscountTotal => Subtotal - Total;
 
-    // An order is never placed without lines, so none means "loaded without them" (e.g. GetByIdAsync). Without this
-    // check the subtotal would be 0 and the discount a negative amount – wrong numbers instead of a clear error.
+    // No lines means "loaded without them": better a clear error than a subtotal of 0 and a negative discount.
     private List<OrderLine> LoadedLines => _lines.Count > 0
         ? _lines
         : throw new InvalidOperationException("Load the order with its lines before asking for its subtotal.");
@@ -68,9 +63,8 @@ public sealed class Order : Entity
     private Order() { }
 
     /// <summary>
-    /// Places an order for the given products and quantities at the given prices (with their discounts), freezing the
-    /// names and prices and taking the stock. Fails if a product is hidden, there is not enough stock or a price no
-    /// longer matches the product's list price – nothing is changed then.
+    /// Freezes names and prices and takes the stock. Fails – changing nothing – if a product is hidden, out of stock,
+    /// or its price no longer matches the list price.
     /// </summary>
     public static Order Place(
         string number, Customer customer, DeliveryAddress deliveryAddress,
@@ -129,8 +123,7 @@ public sealed class Order : Entity
     /// <summary>Cancels a placed order and gives the stock back. The lines must be loaded with their products.</summary>
     public void Cancel()
     {
-        // Check first, then change (like Place): a failed call leaves the order and every product untouched. An order
-        // always has lines, so none means "loaded without them" – cancelling it would give no stock back.
+        // Check first, then change: a failed call leaves everything untouched. No lines = loaded without them.
         if (_lines.Count == 0 || _lines.Any(l => l.Product is null))
             throw new InvalidOperationException("Load the order lines with their products before cancelling.");
 

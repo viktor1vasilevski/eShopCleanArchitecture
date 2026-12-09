@@ -133,7 +133,7 @@ public sealed class ProductImageServiceTests
         Assert.Equal(CatalogErrors.ImageNotFound, result.Error);
     }
 
-    // ---------------------------------------------------------------- with a concurrency token and from a URL (Phase 33)
+    // ---------------------------------------------------------------- with a concurrency token and from a URL
 
     [Fact]
     public async Task A_token_that_cannot_be_read_refuses_upload_and_remove_without_touching_anything()

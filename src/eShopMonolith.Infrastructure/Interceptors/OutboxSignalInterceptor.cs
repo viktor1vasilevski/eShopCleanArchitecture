@@ -8,16 +8,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace eShopMonolith.Infrastructure.Interceptors;
 
 /// <summary>
-/// Wakes the background work (<see cref="OutboxSignal"/>) when a save that added outbox messages is <b>committed</b> –
-/// not before: an uncommitted row is locked, the claim would skip it (READPAST) and the e-mail would wait for a sweep.
-/// <list type="bullet">
-/// <item>A plain <c>SaveChanges</c> commits its own transaction (or runs one statement without one): signal when it
-/// is saved and no transaction of the caller is still open.</item>
-/// <item>Inside the caller's transaction (registration: user + customer + e-mail): signal when that transaction is
-/// committed.</item>
-/// </list>
-/// A failed save leaves its mark behind; the worst case is one extra, harmless signal after a later save of the same
-/// context. That is simpler and safer than forgetting a real one (a retried save does not run <c>SavingChanges</c> again).
+/// Signals once outbox messages are <b>committed</b> – after the save, or after the caller's own transaction. Earlier,
+/// the claim would skip the locked row (READPAST). A failed save may cause one extra, harmless signal later: safer
+/// than forgetting a real one.
 /// </summary>
 internal sealed class OutboxSignalInterceptor(OutboxSignal signal) : SaveChangesInterceptor, IDbTransactionInterceptor
 {
@@ -68,7 +61,6 @@ internal sealed class OutboxSignalInterceptor(OutboxSignal signal) : SaveChanges
             _pending.AddOrUpdate(context, Marker);
     }
 
-    /// <summary>After the save: committed already, unless the caller's own transaction is still open.</summary>
     private void SignalIfCommitted(DbContext? context)
     {
         if (context is not null && context.Database.CurrentTransaction is null)

@@ -8,8 +8,8 @@ using ModelContextProtocol.Server;
 namespace eShopMonolith.Web.Mcp.Tools;
 
 /// <summary>
-/// Products for the MCP client – the same use cases as the admin's product pages. Since Phase 33 also the picture:
-/// the server downloads it from an allowed host and stores its own copy (<see cref="IProductImageService"/>).
+/// The same use cases as the admin's product pages, plus the picture: downloaded from an allowed host and stored as
+/// the shop's own copy (<see cref="IProductImageService"/>).
 /// </summary>
 [McpServerToolType]
 public sealed class ProductTools(

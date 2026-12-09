@@ -15,7 +15,7 @@ public sealed class CategoryFormViewModel
     [DataType(DataType.MultilineText)]
     public string? Description { get; set; }
 
-    /// <summary>Edit only: the version of the category the form was opened with (hidden field, Phase 20).</summary>
+    /// <summary>Edit only: the version the form was opened with.</summary>
     public string? ConcurrencyToken { get; set; }
 
     /// <summary>Read-only details shown on the edit page; not posted back.</summary>

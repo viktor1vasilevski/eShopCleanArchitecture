@@ -4,10 +4,8 @@ using eShopMonolith.Domain.Enums;
 namespace eShopMonolith.Application.Diagnostics;
 
 /// <summary>
-/// The shop's business metrics. Created through <see cref="IMeterFactory"/> (the .NET 8+ pattern): the meter belongs to
-/// the DI container, so each test gets its own and tests never see each other's measurements.
-/// Few instruments, many dimensions (tags): "orders by status" is one counter with a <c>status</c> tag, not one
-/// counter per status – a dashboard can still split or sum them.
+/// Through <see cref="IMeterFactory"/>, so each test's container has its own meter. Few instruments, many tags:
+/// "orders by status" is one counter with a <c>status</c> tag.
 /// </summary>
 public sealed class ShopMetrics
 {

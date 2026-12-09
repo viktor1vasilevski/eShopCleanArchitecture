@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// <see cref="IUnitOfWork.ExecuteInTransactionAsync"/> against real SQL Server (Phase 21): Identity's
+/// <see cref="IUnitOfWork.ExecuteInTransactionAsync"/> against real SQL Server: Identity's
 /// <c>UserManager</c> saves on its own, yet a failed use case leaves neither its Identity user nor its shop rows behind.
 /// </summary>
 [Collection(WebAppCollection.Name)]

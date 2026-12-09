@@ -1,9 +1,6 @@
 namespace eShopMonolith.Application.Responses.Account;
 
-/// <summary>
-/// What the account rules need to know about an Identity user (<see cref="Interfaces.IIdentityAccounts"/>) – no Identity
-/// type crosses into Application.
-/// </summary>
+/// <summary>So no Identity type crosses into Application.</summary>
 /// <param name="IsBlocked">Blocked by the admin – not the short lockout after wrong passwords.</param>
 public sealed record AccountUser(string Id, string Email, bool EmailConfirmed, bool IsBlocked);
 

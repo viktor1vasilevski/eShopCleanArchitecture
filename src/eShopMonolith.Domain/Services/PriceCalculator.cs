@@ -5,10 +5,8 @@ using eShopMonolith.Domain.Primitives;
 namespace eShopMonolith.Domain.Services;
 
 /// <summary>
-/// Picks the discount for a product. Rule: <b>the best one wins</b> – of all active discounts for the product
-/// (its own and its category's), only the one that gives the lowest price is applied; discounts never stack.
-/// On a tie the product's own discount wins over the category's (it is the more specific one), then the one created
-/// first, so the result never depends on the order the discounts were loaded in.
+/// <b>The best discount wins</b> (its own or its category's); discounts never stack. On a tie the product's own wins,
+/// then the oldest, so the result never depends on the order they were loaded in.
 /// </summary>
 public static class PriceCalculator
 {

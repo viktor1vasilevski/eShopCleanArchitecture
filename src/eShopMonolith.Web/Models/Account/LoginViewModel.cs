@@ -3,9 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace eShopMonolith.Web.Models.Account;
 
 /// <summary>
-/// Form model for the login page. The DataAnnotations here drive browser-side validation (UX only);
-/// the authoritative rules are in <c>LoginRequestValidator</c> (FluentValidation, server-side).
-/// Properties are nullable because MVC binds empty form fields as null.
+/// DataAnnotations are for the browser only; <c>LoginRequestValidator</c> decides. Nullable: MVC binds empty fields as null.
 /// </summary>
 public sealed class LoginViewModel
 {

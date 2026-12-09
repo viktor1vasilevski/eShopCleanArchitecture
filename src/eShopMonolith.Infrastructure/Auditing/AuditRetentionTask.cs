@@ -7,9 +7,8 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.Infrastructure.Auditing;
 
 /// <summary>
-/// Deletes audit entries past their retention, at most once per <see cref="AuditTrailOptions.CleanupInterval"/> (a day).
-/// A sweep task: it runs while the database is awake anyway, never at start-up (Phase 18). Every instance may do it;
-/// deleting what is already gone deletes nothing.
+/// At most once per <see cref="AuditTrailOptions.CleanupInterval"/>. Every instance may do it: deleting what is gone
+/// deletes nothing.
 /// </summary>
 internal sealed partial class AuditRetentionTask(
     IServiceScopeFactory scopeFactory,

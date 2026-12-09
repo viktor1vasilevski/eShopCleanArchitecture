@@ -8,10 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace eShopMonolith.Infrastructure.Repositories;
 
-/// <summary>
-/// EF Core implementation of <see cref="IRepository{T}"/>, registered as an open generic.
-/// A specific repository derives from it and adds the queries that need <c>Include</c>.
-/// </summary>
+/// <summary>Registered as an open generic; a specific repository derives from it.</summary>
 internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
 {
     protected AppDbContext Db { get; } = db;
@@ -67,10 +64,8 @@ internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
     public void Remove(T entity) => Set.Remove(entity);
 
     /// <summary>
-    /// Optimistic concurrency for entities with a shadow <c>rowversion</c> (<paramref name="rowVersionProperty"/>): sets
-    /// its original value to the base64 token the user loaded, so EF Core adds "WHERE RowVersion = token" to the UPDATE
-    /// and the save fails if the row changed after the form was opened. A token that cannot be read cannot match the
-    /// stored version either: <c>false</c>.
+    /// Sets the shadow row version's original value to the token the user loaded, so the UPDATE gets
+    /// "WHERE RowVersion = token". <c>false</c> for an unreadable token.
     /// </summary>
     protected bool TrySetRowVersion(T entity, string rowVersionProperty, string concurrencyToken)
     {
@@ -88,7 +83,7 @@ internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
         return true;
     }
 
-    /// <summary>Reads are not tracked; ordered by id (creation order) unless the caller says otherwise.</summary>
+    /// <summary>Not tracked; by id (creation order) unless the caller says otherwise.</summary>
     private IQueryable<T> Query(Expression<Func<T, bool>>? filter, Func<IQueryable<T>, IOrderedQueryable<T>>? orderBy)
     {
         IQueryable<T> query = Set.AsNoTracking();

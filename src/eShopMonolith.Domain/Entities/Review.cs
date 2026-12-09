@@ -7,9 +7,8 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// A customer's rating and review of one product. Product and customer are real navigations (plain monolith),
-/// so the author's name is not copied onto the review – it is read through <see cref="Customer"/>.
-/// Status changes go through intent-named methods that enforce the allowed transitions:
+/// A customer's rating and review of one product. The author's name is not copied: it is read through
+/// <see cref="Customer"/>.
 /// <code>
 /// Create / Edit ──► Pending ──Approve──► Approved
 ///                      │  ▲                 │
@@ -44,7 +43,7 @@ public sealed class Review : Entity
     // For EF Core only.
     private Review() { }
 
-    /// <summary>Creates a review waiting for moderation. A hidden product cannot be reviewed.</summary>
+    /// <summary>The review waits for moderation. A hidden product cannot be reviewed.</summary>
     public static Review Create(Product product, Customer customer, int rating, string? title, string text)
     {
         if (product is null)
@@ -65,7 +64,7 @@ public sealed class Review : Entity
         return review;
     }
 
-    /// <summary>Changes the content. Any change has to be moderated again, even of an approved review.</summary>
+    /// <summary>Any change is moderated again, even of an approved review.</summary>
     public void Edit(int rating, string? title, string text)
     {
         Rating = Rating.Create(rating);
@@ -76,7 +75,7 @@ public sealed class Review : Entity
         RejectionReason = null;
     }
 
-    /// <summary>Makes the review public. Allowed from Pending and Rejected.</summary>
+    /// <summary>Allowed from Pending and Rejected.</summary>
     public void Approve()
     {
         if (Status == ReviewStatus.Approved)
@@ -86,7 +85,7 @@ public sealed class Review : Entity
         RejectionReason = null;
     }
 
-    /// <summary>Hides the review (also an approved one) and tells the author why. Allowed from Pending and Approved.</summary>
+    /// <summary>Hides the review and tells the author why. Allowed from Pending and Approved.</summary>
     public void Reject(string? reason)
     {
         if (Status == ReviewStatus.Rejected)

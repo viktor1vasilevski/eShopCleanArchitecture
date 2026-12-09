@@ -6,14 +6,14 @@ namespace eShopMonolith.Infrastructure.Configurations;
 
 internal sealed class ReviewConfiguration : IEntityTypeConfiguration<Review>
 {
-    /// <summary>Shadow property: only persistence needs it (see <see cref="ProductConfiguration.RowVersion"/>).</summary>
+    /// <summary>Shadow property: only persistence needs it.</summary>
     public const string RowVersion = "RowVersion";
 
     public void Configure(EntityTypeBuilder<Review> builder)
     {
         builder.ToTable("Reviews", t => t.HasCheckConstraint("CK_Reviews_Rating", "[Rating] BETWEEN 1 AND 5"));
 
-        // Real foreign keys (plain monolith). Products are never deleted (only hidden): Restrict.
+        // Products are never deleted (only hidden): Restrict.
         builder.HasOne(r => r.Product)
             .WithMany(p => p.Reviews)
             .HasForeignKey(r => r.ProductId)

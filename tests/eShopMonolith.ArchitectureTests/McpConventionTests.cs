@@ -7,7 +7,7 @@ using static eShopMonolith.ArchitectureTests.Layers;
 namespace eShopMonolith.ArchitectureTests;
 
 /// <summary>
-/// MCP tools (Phase 11) are a second user interface next to the admin controllers, so the same rule applies:
+/// MCP tools are a second user interface next to the admin controllers, so the same rule applies:
 /// <b>thin</b> – build the request, call one Application use case, map the <c>Result</c>. A tool with its own data
 /// access would be a way around the validators, the transactions and the outbox.
 /// </summary>

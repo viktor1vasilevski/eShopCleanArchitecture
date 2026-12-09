@@ -4,10 +4,7 @@ using eShopMonolith.Application.Messaging;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>
-/// The text of an account e-mail, built <b>when it is sent</b>: the token is made now and lives only in the e-mail
-/// (see <see cref="AccountEmailMessage"/>). Plain text, English, like the order e-mails.
-/// </summary>
+/// <summary>Built <b>when it is sent</b>: the token is made now and lives only in the e-mail.</summary>
 internal sealed class AccountEmailComposer(IAccountEmailContent content, IAccountLinks links)
 {
     public const string ConfirmEmailSubject = "Confirm your e-mail address";
@@ -15,7 +12,7 @@ internal sealed class AccountEmailComposer(IAccountEmailContent content, IAccoun
 
     private const string ShopName = "eShopMonolith";
 
-    /// <summary><c>null</c>: the e-mail is not needed any more (see <see cref="IAccountEmailContent.GetAsync"/>).</summary>
+    /// <summary><c>null</c>: no longer needed.</summary>
     public async Task<EmailMessage?> ComposeAsync(AccountEmailMessage message, CancellationToken cancellationToken)
     {
         var details = await content.GetAsync(message.Kind, message.UserId, cancellationToken);

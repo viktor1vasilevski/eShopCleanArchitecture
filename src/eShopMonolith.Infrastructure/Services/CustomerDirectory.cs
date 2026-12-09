@@ -14,9 +14,8 @@ using Microsoft.EntityFrameworkCore;
 namespace eShopMonolith.Infrastructure.Services;
 
 /// <summary>
-/// Customers with their Identity account and their order and review counts – <b>one query</b> joining the shop's
-/// <c>Customers</c> table with <c>AspNetUsers</c> (eShopAzure merged three modules in memory for the same page).
-/// Changes (block / unblock) go through <see cref="UserManager{TUser}"/> so Identity's own rules still apply.
+/// <b>One query</b> joining <c>Customers</c> with <c>AspNetUsers</c>. Block / unblock go through
+/// <see cref="UserManager{TUser}"/>, so Identity's own rules still apply.
 /// </summary>
 internal sealed class CustomerDirectory(
     AppDbContext db,
@@ -65,8 +64,7 @@ internal sealed class CustomerDirectory(
             return Result.Failure(CustomerErrors.NotFound);
 
         await userManager.SetLockoutEnabledAsync(user, true);
-        // A security event for the audit trail: Identity saves the lockout, which the audit interceptor cannot see. Added
-        // here, it is written by the same SaveChanges as the new lockout end (UserManager saves the whole context).
+        // The audit interceptor cannot see Identity's lockout; UserManager saves this event with it.
         db.Add(AuditEntry.Create(
             blocked ? AuditAction.CustomerBlocked : AuditAction.CustomerUnblocked, nameof(Customer), customerId.Value, [],
             currentUser, timeProvider.GetUtcNow().UtcDateTime));
@@ -76,7 +74,7 @@ internal sealed class CustomerDirectory(
 
         if (blocked)
         {
-            // A new security stamp invalidates the customer's sign-in cookies (checked every 5 minutes at the latest, InfrastructureServiceCollectionExtensions.SecurityStampInterval).
+            // Ends the customer's sessions within SecurityStampInterval.
             await userManager.UpdateSecurityStampAsync(user);
         }
         else
@@ -87,13 +85,12 @@ internal sealed class CustomerDirectory(
         return Result.Success();
     }
 
-    /// <summary>Customers joined with their Identity user. Filter and sort this, then project with <see cref="ToSummaries"/>.</summary>
+    /// <summary>Filter and sort this, then project with <see cref="ToSummaries"/>.</summary>
     private IQueryable<CustomerWithUser> Joined() =>
         db.Customers
             .AsNoTracking()
             .Join(db.Users, c => c.UserId, u => u.Id, (c, u) => new CustomerWithUser { Customer = c, User = u });
 
-    /// <summary>The last step of a query: counts through the Orders and Reviews navigations.</summary>
     private IQueryable<CustomerSummaryResponse> ToSummaries(IQueryable<CustomerWithUser> query)
     {
         var now = timeProvider.GetUtcNow();
@@ -108,7 +105,7 @@ internal sealed class CustomerDirectory(
             x.Customer.Id));
     }
 
-    /// <summary>A class (not an anonymous type) so it can be passed between the query steps above.</summary>
+    /// <summary>Not an anonymous type, so it can be passed between the query steps.</summary>
     private sealed class CustomerWithUser
     {
         public required Domain.Entities.Customer Customer { get; init; }

@@ -4,10 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace eShopMonolith.Infrastructure.Storage;
 
-/// <summary>
-/// The product image container. It is created on first use, so the app starts even when the storage is not
-/// reachable yet – e.g. locally before Azurite is started.
-/// </summary>
+/// <summary>Created on first use, so the app starts even when the storage is not reachable yet.</summary>
 internal sealed class ProductImageContainer(BlobServiceClient serviceClient, IOptions<BlobStorageOptions> options)
 {
     private volatile bool _ensured;

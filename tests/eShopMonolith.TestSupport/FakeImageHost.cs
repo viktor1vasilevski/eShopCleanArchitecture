@@ -5,7 +5,7 @@ using System.Net.Http.Headers;
 namespace eShopMonolith.TestSupport;
 
 /// <summary>
-/// The internet as the product image downloader sees it in the tests (Phase 33): every answer is set up by the test,
+/// The internet as the product image downloader sees it in the tests: every answer is set up by the test,
 /// per exact URL, and nothing ever leaves the machine. An URL nobody set up answers 404. Tests use unique URLs (a GUID
 /// in the path), so they do not see each other's answers.
 /// </summary>

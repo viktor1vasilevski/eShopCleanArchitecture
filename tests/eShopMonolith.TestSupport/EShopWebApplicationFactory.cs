@@ -41,7 +41,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
     public EShopWebApplicationFactory() => ClientOptions.BaseAddress = BaseAddress;
 
-    /// <summary>The background work's intervals in the tests (Phase 18; minutes in production).</summary>
+    /// <summary>The background work's intervals in the tests (minutes in production).</summary>
     public static readonly TimeSpan BackgroundCheckInterval = TimeSpan.FromMilliseconds(100);
     public static readonly TimeSpan BackgroundSweepInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan BackgroundActivityWindow = TimeSpan.FromSeconds(1);
@@ -55,7 +55,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseEnvironment("Testing");
         // The static files of a build (not a publish) are spread over wwwroot and obj/ (the compressed .gz copies); only
         // Development reads the manifest that maps them by itself. Without it a browser that accepts gzip (every browser)
-        // gets an empty CSS or JS file – found by the browser tests (Phase 30); HttpClient never asks for gzip.
+        // gets an empty CSS or JS file – found by the browser tests; HttpClient never asks for gzip.
         builder.UseStaticWebAssets();
         builder.UseSetting($"ConnectionStrings:{InfrastructureServiceCollectionExtensions.ConnectionStringName}", BuildConnectionString());
         builder.UseSetting("Seed:Admin:Email", AdminEmail);
@@ -89,13 +89,13 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
             // Test-only endpoints that throw on purpose (exception handling tests).
             services.AddControllersWithViews().AddApplicationPart(typeof(ThrowingTestController).Assembly);
 
-            // Product image downloads (Phase 33) reach the fake host, never the internet.
+            // Product image downloads reach the fake host, never the internet.
             services.AddHttpClient(ProductImageDownloadOptions.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(ImageHost.CreateHandler);
         });
     }
 
-    /// <summary>What the product image downloader finds "on the internet" (Phase 33).</summary>
+    /// <summary>What the product image downloader finds "on the internet".</summary>
     public FakeImageHost ImageHost { get; } = new();
 
     /// <summary>Every log entry the app wrote during the test run.</summary>
@@ -109,7 +109,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = BaseAddress });
 
     /// <summary>
-    /// The authenticator key of the seeded admin: two-factor sign-in is on for them (Phase 16), as the admin area
+    /// The authenticator key of the seeded admin: two-factor sign-in is on for them, as the admin area
     /// requires. <see cref="Totp.Code"/> turns it into the code the phone would show.
     /// </summary>
     public string AdminAuthenticatorKey { get; private set; } = string.Empty;

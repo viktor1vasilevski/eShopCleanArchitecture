@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// Phase 23: a background round that keeps failing is tried later and later, so a lasting fault cannot keep the
+/// A background round that keeps failing is tried later and later, so a lasting fault cannot keep the
 /// serverless database awake. No database and no web app here: the background service runs on its own, with an outbox
 /// processor that fails on purpose and milliseconds instead of minutes.
 /// <para>

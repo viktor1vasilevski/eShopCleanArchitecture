@@ -3,7 +3,6 @@ using eShopMonolith.Web.Services;
 
 namespace eShopMonolith.Web.Extensions;
 
-/// <summary>Who is acting, for the audit trail (<see cref="ICurrentUser"/>).</summary>
 public static class CurrentUserExtensions
 {
     /// <summary>Call after <c>AddInfrastructure</c>: this registration replaces Infrastructure's "always the system".</summary>

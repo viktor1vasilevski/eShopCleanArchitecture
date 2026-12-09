@@ -20,7 +20,7 @@ using Pkce = eShopMonolith.TestSupport.McpOAuthFlow.Pkce;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// Phase 22: OAuth 2.1 for the MCP endpoint, end to end over HTTP – the way Claude does it: a 401 with a pointer, the
+/// OAuth 2.1 for the MCP endpoint, end to end over HTTP – the way Claude does it: a 401 with a pointer, the
 /// metadata documents, the admin's consent (password + code), the code exchanged with PKCE, a short-lived token for
 /// exactly this resource, scopes per tool, rotating refresh tokens, revoking.
 /// </summary>
@@ -83,7 +83,7 @@ public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
         Assert.Contains("Mcp.ScopeMissing", Assert.IsType<TextContentBlock>(Assert.Single(refused.Content)).Text, StringComparison.Ordinal);
     }
 
-    // Phase 24: a browser applies form-action to the redirect after "Allow" – the test client does not, so the policy
+    // A browser applies form-action to the redirect after "Allow" – the test client does not, so the policy
     // itself is asserted. Without the app's origin there, Chrome blocks the code on its way to Claude.
     [Theory]
     [InlineData(McpAccess.ClaudeAiClientId, McpAccess.ClaudeAiRedirectUri, "https://claude.ai")]
@@ -236,7 +236,7 @@ public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(InitializeRequest(tokens.AccessToken))).StatusCode);
     }
 
-    // ---------------------------------------------------------------- one connection per app (Phase 25)
+    // ---------------------------------------------------------------- one connection per app
 
     [Fact]
     public async Task Allow_again_with_the_same_rights_reuses_the_connection()
@@ -272,7 +272,7 @@ public sealed partial class McpOAuthTests(EShopWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(InitializeRequest(withChanges.AccessToken))).StatusCode);
     }
 
-    // ---------------------------------------------------------------- no secrets in the logs (Phase 25)
+    // ---------------------------------------------------------------- no secrets in the logs
 
     [Fact]
     public async Task A_whole_connection_logs_neither_the_code_nor_the_tokens()

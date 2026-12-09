@@ -7,13 +7,8 @@ using eShopMonolith.Web.Mcp.OAuth;
 namespace eShopMonolith.Web.Services;
 
 /// <summary>
-/// The actor for the audit trail, read from the current request's user: the role says admin or customer, the
-/// <c>auth_method</c> claim of the MCP scheme says "through Claude". No request (the outbox sender, the retention jobs,
-/// start-up) → the system, in the background.
-/// <para>
-/// A singleton over <see cref="IHttpContextAccessor"/> (an async-local): the EF interceptor that asks it is a
-/// singleton too, and the answer is always the request that is running right now.
-/// </para>
+/// No request: the system. A singleton over <see cref="IHttpContextAccessor"/> (async-local), because the EF
+/// interceptor that asks it is one too.
 /// </summary>
 internal sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {

@@ -120,6 +120,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     its own copy) and `RemoveProductImage`, both with the concurrency token; `imageUrl` in the product results; every
     redirect checked against the allowlist ([`33-mcp-product-images.md`](prompts/33-mcp-product-images.md),
     [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md)).
+34. Fewer, better comments – a written rule (why, not what; no history in code; long explanations in `docs/` with a
+    pointer) and the code cut to it: about a third of the comment lines in `src` went, no code changed
+    ([`34-comment-diet.md`](prompts/34-comment-diet.md), [rule](ways-of-working.md#comments-in-code)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

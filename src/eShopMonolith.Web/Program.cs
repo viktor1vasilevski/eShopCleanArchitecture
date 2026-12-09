@@ -14,7 +14,7 @@ builder.Configuration.AddKeyVaultIfConfigured();
 builder.Services
     .AddApplication()
     .AddInfrastructure(builder.Configuration)
-    // Production seeds in the background work, not at start-up (Phase 18).
+    // Production seeds in the background work, not at start-up.
     .AddDatabaseStartup(builder.Environment);
 
 // The actor of every audit entry: the request's user (after AddInfrastructure, whose default is "the system").
@@ -24,11 +24,8 @@ builder.Services.AddShopTime(builder.Configuration);
 builder.Services.AddAccountLinks();
 builder.Services.AddShopCookies(builder.Environment.IsDevelopment());
 
-// Traces, metrics and logs (OpenTelemetry). Exported only where configured: Application Insights in Azure, OTLP locally.
 builder.Services.AddObservability(builder.Configuration);
 
-// Unhandled exceptions: classified, logged once and shown as an error page (Testing and Production; Development
-// keeps the developer exception page).
 builder.Services.AddErrorHandling();
 
 builder.Services.AddControllersWithViews(options =>
@@ -39,7 +36,6 @@ builder.Services.AddControllersWithViews(options =>
 
 builder.Services.AddShopRateLimiting(builder.Configuration);
 
-// The admin use cases as tools for an AI assistant (MCP, /mcp, OAuth) – only when Mcp:Enabled is true.
 builder.Services.AddShopMcp(builder.Configuration, builder.Environment);
 
 builder.Services.AddShopHealthChecks(builder.Configuration);
@@ -63,7 +59,6 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-// Friendly page for 404 and other error status codes without a body (keeps the original status code).
 app.UseStatusCodePagesWithReExecute("/Home/HttpStatus", "?code={0}");
 
 // /mcp answers a program, not a person: bare status codes instead of the HTML status page; 404 when not configured.
@@ -82,7 +77,6 @@ app.UseRateLimiter();
 app.MapStaticAssets();
 app.MapShopHealthChecks();
 
-// Remote MCP server: OAuth token + rate limit. Not mapped (404) when Mcp:Enabled is false.
 app.MapShopMcp();
 
 app.MapControllerRoute(

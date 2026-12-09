@@ -10,7 +10,6 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
     /// <summary>Shadow property: only persistence needs it.</summary>
     public const string RowVersion = "RowVersion";
 
-    /// <summary>The SQL sequence behind the readable order numbers.</summary>
     public const string NumberSequence = "OrderNumbers";
 
     public void Configure(EntityTypeBuilder<Order> builder)
@@ -20,7 +19,7 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.Number).HasMaxLength(Order.NumberMaxLength).IsUnicode(false).IsRequired();
         builder.HasIndex(o => o.Number).IsUnique();
 
-        // A real navigation to the customer. SET NULL: an order outlives a deleted account (it is anonymised first).
+        // SET NULL: an order outlives a deleted account (it is anonymised first).
         builder.HasOne(o => o.Customer)
             .WithMany(c => c.Orders)
             .HasForeignKey(o => o.CustomerId)
@@ -48,7 +47,6 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Ignore(o => o.Subtotal);
         builder.Ignore(o => o.DiscountTotal);
 
-        // The order owns its lines.
         builder.HasMany(o => o.Lines)
             .WithOne()
             .HasForeignKey("OrderId")

@@ -4,10 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace eShopMonolith.Web.Services;
 
-/// <summary>
-/// Absolute links for the account e-mails, built from the routes (<see cref="LinkGenerator"/>) and
-/// <see cref="ShopOptions.PublicBaseUrl"/> – never from a request, because the background sender has none.
-/// </summary>
+/// <summary>From <see cref="ShopOptions.PublicBaseUrl"/>, never from a request: the background sender has none.</summary>
 internal sealed class AccountLinks(LinkGenerator links, IOptions<ShopOptions> options) : IAccountLinks
 {
     public Uri ConfirmEmail(string userId, string token) => Build("ConfirmEmail", userId, token);

@@ -14,10 +14,6 @@ using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.Infrastructure.Services;
 
-/// <summary>
-/// Signing in and out and changing the password – ASP.NET Core Identity's <see cref="SignInManager{TUser}"/> and its
-/// cookies, no rule of the shop (Phase 21: split out of the former account service; the rules are in Application).
-/// </summary>
 internal sealed class CredentialService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
@@ -26,13 +22,9 @@ internal sealed class CredentialService(
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICredentialService
 {
-    // Identity's error code we react to.
     private const string PasswordMismatchCode = nameof(IdentityErrorDescriber.PasswordMismatch);
 
-    /// <summary>
-    /// A hash of a random password nobody knows, made once per process with Identity's default hasher – the one the app
-    /// uses, so checking against it costs the same as checking a real user's password.
-    /// </summary>
+    /// <summary>A random password's hash: checking against it costs the same as checking a real user's password.</summary>
     private static readonly Lazy<string> DummyPasswordHash = new(() =>
         new PasswordHasher<AppUser>().HashPassword(new AppUser(), Guid.NewGuid().ToString("N")));
 
@@ -43,8 +35,7 @@ internal sealed class CredentialService(
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user is null)
         {
-            // The same work as for a known address – one password hash check – so the response time does not tell
-            // whether the address is registered (Phase 20). The forgot-password page answers the same for both already.
+            // The same work as for a known address, so the response time does not tell whether it is registered.
             userManager.PasswordHasher.VerifyHashedPassword(new AppUser(), DummyPasswordHash.Value, request.Password);
             return Result.Failure<LoginResponse>(AccountErrors.InvalidCredentials);
         }
@@ -58,14 +49,12 @@ internal sealed class CredentialService(
             return Result.Failure<LoginResponse>(AccountErrors.NotAllowed);
 
         var isAdmin = await userManager.IsInRoleAsync(user, Roles.Admin);
-        // The password was right; Identity now remembers the user in a short-lived cookie until the code is entered.
         if (result.RequiresTwoFactor)
             return Result.Success(new LoginResponse(user.Email!, isAdmin, RequiresTwoFactor: true));
         if (!result.Succeeded)
             return Result.Failure<LoginResponse>(AccountErrors.InvalidCredentials);
 
-        // Two-factor sign-in is on, yet the password was enough: this browser was told to remember the second factor
-        // (Phase 17). Identity signed the session in as "pwd"; say what it really is, so the admin area lets it in.
+        // 2FA is on, yet the password was enough: a remembered browser. Identity wrote "pwd"; say what it really is.
         if (await userManager.GetTwoFactorEnabledAsync(user) && await signInManager.IsTwoFactorClientRememberedAsync(user))
         {
             await signInManager.SignInWithClaimsAsync(
@@ -79,7 +68,7 @@ internal sealed class CredentialService(
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Who passed the password step (the two-factor cookie lives a few minutes): nobody → start again.
+        // Nobody (the two-factor cookie lives a few minutes): start again.
         var user = await signInManager.GetTwoFactorAuthenticationUserAsync();
         if (user is null)
             return Result.Failure(AccountErrors.TwoFactorSignInExpired);
@@ -88,21 +77,19 @@ internal sealed class CredentialService(
         if (request.IsRecoveryCode)
         {
             result = await signInManager.TwoFactorRecoveryCodeSignInAsync(TwoFactorCodeRules.NormalizeRecoveryCode(request.Code));
-            // Identity does not count wrong recovery codes ("they are random"); here they count like every other wrong
-            // secret, so the lockout also limits guessing them.
+            // Identity does not count wrong recovery codes; here they count, so the lockout limits guessing them too.
             if (!result.Succeeded && !result.IsLockedOut)
                 await userManager.AccessFailedAsync(user);
         }
         else
         {
-            // "Don't ask for a code on this device" (Phase 17): Identity adds a second cookie that lets this browser skip
-            // the code step until it expires or the user's security stamp changes.
+            // "Don't ask on this device": a cookie valid until it expires or the security stamp changes.
             result = await signInManager.TwoFactorAuthenticatorSignInAsync(
                 TwoFactorCodeRules.Normalize(request.Code), request.RememberMe, rememberClient: request.RememberDevice);
 
             if (result.Succeeded && request.RememberDevice)
             {
-                // The request started signed out, so the actor is named explicitly: the code proved who it is.
+                // Signed out until now: the code proved who it is.
                 var actorKind = await userManager.IsInRoleAsync(user, Roles.Admin) ? AuditActorKind.Admin : AuditActorKind.Customer;
                 db.Add(AuditEntry.Create(
                     AuditAction.TwoFactorDeviceRemembered, TwoFactorKeys.AuditEntityType, TwoFactorKeys.AuditEntityId(user), [],
@@ -148,10 +135,9 @@ internal sealed class CredentialService(
                 : Result.Failure(AccountErrors.PasswordRejected(result.Errors.Select(e => e.Description)));
         }
 
-        // ChangePasswordAsync rotates the security stamp, which invalidates every existing cookie.
-        // Re-issue the cookie for this session so the user is not logged out of the current browser.
+        // The new security stamp ended every session: re-issue this one's cookie.
         await signInManager.RefreshSignInAsync(user);
-        // Apps connected over OAuth (Claude, Phase 22) end with the other sessions.
+        // Apps connected over OAuth end with the other sessions.
         await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
         return Result.Success();
     }

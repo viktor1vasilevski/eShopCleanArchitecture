@@ -19,7 +19,6 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
             table.HasCheckConstraint("CK_Products_Price", "[Price] > 0");
         });
 
-        // Value objects as owned types: plain columns of the Products table.
         builder.OwnsOne(p => p.Name, name =>
         {
             name.Property(n => n.Value).HasColumnName("Name").HasMaxLength(ProductName.MaxLength).IsRequired();
@@ -39,8 +38,7 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         });
         builder.Navigation(p => p.Stock).IsRequired();
 
-        // Optional value object: all four columns are NULL when the product has no image.
-        // ImageId and SizeInBytes are not nullable in the class, so EF Core can tell "no image" from "image".
+        // All four columns NULL = no image. ImageId and SizeInBytes are required in the class, so EF Core can tell.
         builder.OwnsOne(p => p.Image, image =>
         {
             image.Property(i => i.ImageId).HasColumnName("ImageId");
@@ -55,16 +53,13 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.IsActive).IsRequired();
         builder.HasIndex(p => p.IsActive);
 
-        // Computed; not columns.
         builder.Ignore(p => p.IsInStock);
         builder.Ignore(p => p.HasImage);
 
-        // The relationships themselves are configured in CategoryConfiguration and ReviewConfiguration.
-        // The read-only Reviews collection is backed by the private _reviews list.
+        // The relationship itself is in ReviewConfiguration.
         builder.Navigation(p => p.Reviews).UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        // SQL Server rowversion: changes on every update. Two admins editing the same product
-        // at once -> the second save fails instead of silently overwriting the first.
+        // Two edits at once: the second save fails instead of silently overwriting the first.
         builder.Property<byte[]>(RowVersion).IsRowVersion();
     }
 }

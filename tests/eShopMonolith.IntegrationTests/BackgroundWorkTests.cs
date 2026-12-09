@@ -15,7 +15,7 @@ using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 namespace eShopMonolith.IntegrationTests;
 
 /// <summary>
-/// Phase 18: the background work never wakes the database just to look. It uses it for a signal (a new outbox message),
+/// The background work never wakes the database just to look. It uses it for a signal (a new outbox message),
 /// a known retry, or a sweep while somebody else has just used the database anyway.
 /// </summary>
 [Collection(WebAppCollection.Name)]

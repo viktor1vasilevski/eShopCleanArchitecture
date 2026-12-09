@@ -31,8 +31,7 @@ internal sealed class DiscountConfiguration : IEntityTypeConfiguration<Discount>
         builder.Property(d => d.IsEnabled).IsRequired();
         builder.Ignore(d => d.Label);
 
-        // Real navigations to the target. Cascade: a deleted (empty) category takes its discounts with it;
-        // orders keep their own copy of a discount, nothing else refers to it.
+        // Cascade: a deleted (empty) category takes its discounts with it; orders keep their own copy.
         builder.HasOne(d => d.Product)
             .WithMany()
             .HasForeignKey(d => d.ProductId)

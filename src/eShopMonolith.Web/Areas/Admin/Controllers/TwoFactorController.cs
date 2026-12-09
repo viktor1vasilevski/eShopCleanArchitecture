@@ -8,10 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
-/// <summary>
-/// Two-factor sign-in for the admin: set it up (QR code, first code, recovery codes), renew the recovery codes, or start
-/// again with a new phone. The only admin page a password-only session may open.
-/// </summary>
+/// <summary>The only admin page a password-only session may open.</summary>
 [AllowWithoutSecondFactor]
 public sealed class TwoFactorController(
     ITwoFactorService twoFactor,
@@ -27,8 +24,7 @@ public sealed class TwoFactorController(
 
         if (setup.Value.IsEnabled)
         {
-            // Turned on – but not in this session (e.g. on another device before this cookie was renewed): this session
-            // must prove the second factor too, so it signs in again.
+            // Turned on, but not in this session: it must prove the second factor too.
             if (!SignedInWithSecondFactor)
                 return await SignInAgainAsync(cancellationToken);
 
@@ -117,6 +113,5 @@ public sealed class TwoFactorController(
         QrCodeDataUri = QrCodeImage.ToDataUri(setup.AuthenticatorUri),
     };
 
-    // [Authorize] (AdminControllerBase) guarantees a signed-in admin, so the id claim is always there.
     private string UserId => User.GetUserId()!;
 }

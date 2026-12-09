@@ -1,8 +1,8 @@
 namespace eShopMonolith.Infrastructure.Options;
 
 /// <summary>
-/// Bound from <c>Email</c>. With <see cref="Endpoint"/> set (Azure, Phase 8) e-mails go through Azure Communication
-/// Services with the app's managed identity; without it they are only logged (subject only, no address).
+/// Bound from <c>Email</c>. With <see cref="Endpoint"/>: Azure Communication Services (managed identity); without it
+/// e-mails are only logged (subject only, no address).
 /// </summary>
 public sealed class EmailOptions
 {

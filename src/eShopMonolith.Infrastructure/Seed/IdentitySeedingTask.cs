@@ -4,11 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace eShopMonolith.Infrastructure.Seed;
 
 /// <summary>
-/// Seeds the roles and the first admin (<see cref="IdentitySeeder"/>) once per process, in the first sweep – i.e. the
-/// first time somebody else has woken the database (Phase 18). Start-up no longer waits for it, and a cold start no
-/// longer wakes the database by itself. After a deployment the smoke test (<c>/health/ready</c>) opens a connection,
-/// so a new admin exists seconds after the deploy. A failure is logged and tried again in the next sweep.
-/// <para>Registered only where the host asks for it (Production): Development seeds at start, tests seed themselves.</para>
+/// Seeds once per process in the first sweep, so a cold start does not wake the database. After a deployment the
+/// smoke test wakes it, so a new admin exists seconds later. Production only.
 /// </summary>
 internal sealed class IdentitySeedingTask(IServiceScopeFactory scopeFactory) : ISweepTask
 {

@@ -52,7 +52,6 @@ public sealed class AccountController(
     {
         var request = new LoginRequest(model.Email?.Trim() ?? string.Empty, model.Password ?? string.Empty, model.RememberMe);
 
-        // Server-side validation is authoritative; browser validation can be bypassed.
         ModelState.AddValidationErrors(await loginValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(ClearPassword(model));
@@ -64,7 +63,6 @@ public sealed class AccountController(
             return View(ClearPassword(model));
         }
 
-        // The password was right; the account wants the code from the phone next (the admin, Phase 16).
         if (result.Value.RequiresTwoFactor)
             return RedirectToAction(nameof(LoginWithCode), new { returnUrl = model.ReturnUrl, rememberMe = model.RememberMe });
 
@@ -132,7 +130,6 @@ public sealed class AccountController(
     public Task<IActionResult> LoginWithRecoveryCode(LoginWithCodeViewModel model, CancellationToken cancellationToken) =>
         SecondStepAsync(model, isRecoveryCode: true, cancellationToken);
 
-    /// <summary>The code (from the app, or a recovery code) for the user whose password was just checked.</summary>
     private async Task<IActionResult> SecondStepAsync(LoginWithCodeViewModel model, bool isRecoveryCode, CancellationToken cancellationToken)
     {
         model.IsRecoveryCode = isRecoveryCode;
@@ -147,7 +144,6 @@ public sealed class AccountController(
             if (result.IsSuccess)
                 return this.RedirectToLocal(model.ReturnUrl, () => RedirectToAction("Index", "Dashboard", new { area = "Admin" }));
 
-            // The password step is too long ago: back to the start, with the reason.
             if (result.Error == AccountErrors.TwoFactorSignInExpired)
             {
                 TempData.SetErrorMessage(result.Error.Message);
@@ -229,7 +225,6 @@ public sealed class AccountController(
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     public async Task<IActionResult> ResendConfirmation(string? returnUrl, CancellationToken cancellationToken)
     {
-        // The id claim is there: [Authorize] guarantees a signed-in customer.
         await accountService.ResendConfirmationAsync(User.GetUserId()!, cancellationToken);
 
         TempData.SetStatusMessage(ConfirmationSentMessage);

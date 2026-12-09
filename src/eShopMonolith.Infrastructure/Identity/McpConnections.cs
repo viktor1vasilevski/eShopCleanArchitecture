@@ -9,9 +9,8 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace eShopMonolith.Infrastructure.Identity;
 
 /// <summary>
-/// The admin's OAuth connections (Phase 22), over OpenIddict's authorization store. A connection is a <b>permanent
-/// authorization</b>: every token Claude gets belongs to it, so revoking it ends them all (the validation checks the
-/// authorization on every call). Each approval and revocation is a security event of the audit trail.
+/// A connection is a <b>permanent authorization</b>: every token belongs to it, so revoking it ends them all (the
+/// validation checks it on every call).
 /// </summary>
 internal sealed class McpConnections(
     IOpenIddictApplicationManager applications,
@@ -32,9 +31,7 @@ internal sealed class McpConnections(
             ?? throw new InvalidOperationException("The client was validated by OpenIddict a moment ago.");
         var applicationId = await applications.GetIdAsync(application, cancellationToken);
 
-        // One connection per app (Phase 25). "Allow" again with the same rights – e.g. the app never redeemed the first
-        // code – reuses the connection instead of adding a row. Other rights are a real reconnection: the new connection
-        // replaces the old ones, whose tokens stop working.
+        // One connection per app: "Allow" again with the same rights reuses it; other rights replace the old ones.
         var replaced = new List<object>();
         await foreach (var existing in authorizations.FindAsync(
             userId, applicationId, Statuses.Valid, AuthorizationTypes.Permanent, scopes: null, cancellationToken))
@@ -113,7 +110,7 @@ internal sealed class McpConnections(
         return Result.Success();
     }
 
-    /// <summary>A security event about the user's own account – the entity is the Identity user, as for the 2FA events.</summary>
+    /// <summary>The entity is the Identity user, as for the 2FA events.</summary>
     private async Task RecordAsync(AuditAction action, string userId, CancellationToken cancellationToken)
     {
         securityEvents.Record(action, TwoFactorKeys.AuditEntityType, Guid.TryParse(userId, out var id) ? id : Guid.Empty);

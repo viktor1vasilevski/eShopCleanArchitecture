@@ -9,9 +9,8 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Application.Services;
 
 /// <summary>
-/// The database and the blob store cannot share a transaction – not even in a plain monolith – so the order matters:
-/// upload the new file, save the product, and only then delete the old file. If anything fails, the database still
-/// points to a file that exists; at worst an unused file is left behind.
+/// Database and blob store cannot share a transaction, so: upload the new file, save, then delete the old one. On any
+/// failure the database still points to a file that exists; at worst an unused file is left behind.
 /// </summary>
 internal sealed class ProductImageService(
     IProductRepository products,
@@ -43,10 +42,7 @@ internal sealed class ProductImageService(
         return await StoreAsync(product.Value, content, cancellationToken);
     }
 
-    /// <summary>
-    /// The product, with the token set when one is given: a token that cannot be read cannot match either. A token
-    /// that is well-formed but old is found out when saving (the row version), which is what makes the check exact.
-    /// </summary>
+    /// <summary>An unreadable token fails here; an old one when saving (the row version).</summary>
     private async Task<Result<Product>> FindAsync(Guid productId, string? concurrencyToken, CancellationToken cancellationToken)
     {
         var product = await products.GetByIdAsync(productId, cancellationToken);
@@ -63,8 +59,7 @@ internal sealed class ProductImageService(
     {
         var productId = product.Id;
 
-        // The header is read first and the whole file is uploaded afterwards, so the stream must be rewindable.
-        // Uploaded form files are; anything else is buffered (it is at most a few MB).
+        // The header is read first and the whole file uploaded afterwards, so the stream must be rewindable.
         await using var buffered = content.CanSeek ? null : await BufferAsync(content, cancellationToken);
         var file = buffered ?? content;
 
@@ -120,7 +115,6 @@ internal sealed class ProductImageService(
     public async Task<Result<ProductImageContent>> GetAsync(
         Guid productId, Guid imageId, bool includeHidden, CancellationToken cancellationToken = default)
     {
-        // A projection through the generic repository: no special query needed.
         var location = await products.FirstOrDefaultAsync(
             p => new { p.Image!.BlobName, p.IsActive },
             filter: p => p.Id == productId && p.Image != null && p.Image.ImageId == imageId,
@@ -135,10 +129,7 @@ internal sealed class ProductImageService(
             : Result.Success(file);
     }
 
-    /// <summary>
-    /// Copies a forward-only stream into memory. Stops one byte past the size limit: that is enough for the
-    /// domain to reject the file as too large, without holding an arbitrarily large upload in memory.
-    /// </summary>
+    /// <summary>Stops one byte past the size limit: enough for the domain to reject it, without unbounded memory.</summary>
     private static async Task<MemoryStream> BufferAsync(Stream source, CancellationToken cancellationToken)
     {
         var buffer = new MemoryStream();

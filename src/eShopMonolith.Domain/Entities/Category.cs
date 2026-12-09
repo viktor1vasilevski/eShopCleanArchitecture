@@ -6,8 +6,8 @@ using eShopMonolith.Domain.ValueObjects;
 namespace eShopMonolith.Domain.Entities;
 
 /// <summary>
-/// A flat product category. Name uniqueness and "delete only when empty" need the database,
-/// so they are checked by the application service and enforced by a unique index and a foreign key.
+/// A flat category. "Unique name" and "delete only when empty" need the database: the service checks them, a unique
+/// index and a foreign key enforce them.
 /// </summary>
 public sealed class Category : Entity
 {
@@ -18,11 +18,7 @@ public sealed class Category : Entity
     public CategoryName Name { get; private set; } = null!;
     public string? Description { get; private set; }
 
-    /// <summary>
-    /// The products in this category – a navigation for <b>queries</b> (counts, filters), not for changes.
-    /// A product is not a child of its category: it is moved with <see cref="Product.MoveToCategory"/>.
-    /// Not loaded unless a query asks for it.
-    /// </summary>
+    /// <summary>For queries; a product is not a child of its category (see <see cref="Product.MoveToCategory"/>).</summary>
     public IReadOnlyCollection<Product> Products => _products.AsReadOnly();
 
     // For EF Core only.

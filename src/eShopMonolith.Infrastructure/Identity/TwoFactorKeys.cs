@@ -2,7 +2,7 @@ using System.Text;
 
 namespace eShopMonolith.Infrastructure.Identity;
 
-/// <summary>Small helpers around the authenticator key (TOTP, RFC 6238) that Identity stores for a user.</summary>
+/// <summary>Helpers around the authenticator key (TOTP, RFC 6238).</summary>
 internal static class TwoFactorKeys
 {
     /// <summary>The name an authenticator app shows above the codes.</summary>
@@ -10,10 +10,9 @@ internal static class TwoFactorKeys
 
     public const int RecoveryCodeCount = 10;
 
-    /// <summary>The entity type of 2FA security events in the audit trail: the Identity user (an admin has no Customer).</summary>
+    /// <summary>2FA events are about the Identity user: an admin has no Customer.</summary>
     public const string AuditEntityType = "User";
 
-    /// <summary>The entity id of a 2FA security event: the Identity user's id (a GUID string).</summary>
     public static Guid AuditEntityId(AppUser user) => Guid.TryParse(user.Id, out var id) ? id : Guid.Empty;
 
     /// <summary>"abcd efgh ijkl …" – lower case in groups of four, easier to type than one long block.</summary>
@@ -30,7 +29,7 @@ internal static class TwoFactorKeys
         return text.ToString().ToLowerInvariant();
     }
 
-    /// <summary>The <c>otpauth://</c> link in the QR code: what every authenticator app understands.</summary>
+    /// <summary>The <c>otpauth://</c> link in the QR code.</summary>
     public static string AuthenticatorUri(string email, string key) =>
         $"otpauth://totp/{Uri.EscapeDataString(Issuer)}:{Uri.EscapeDataString(email)}?secret={key}&issuer={Uri.EscapeDataString(Issuer)}&digits=6";
 }

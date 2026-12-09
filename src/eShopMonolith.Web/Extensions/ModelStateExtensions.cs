@@ -6,10 +6,7 @@ namespace eShopMonolith.Web.Extensions;
 
 public static class ModelStateExtensions
 {
-    /// <summary>
-    /// Copies FluentValidation errors into ModelState, skipping fields that already have an error
-    /// (e.g. from DataAnnotations), so the same problem is not shown twice.
-    /// </summary>
+    /// <summary>Skips fields that already have an error, so the same problem is not shown twice.</summary>
     public static void AddValidationErrors(this ModelStateDictionary modelState, ValidationResult validation)
     {
         foreach (var error in validation.Errors)
@@ -19,10 +16,7 @@ public static class ModelStateExtensions
         }
     }
 
-    /// <summary>
-    /// Shows a failed <see cref="Result"/> on the form. If the error code starts with one of the prefixes in
-    /// <paramref name="fieldsByCodePrefix"/>, the message is shown next to that field; otherwise at the top of the form.
-    /// </summary>
+    /// <summary>Next to the field whose prefix the error code has; otherwise at the top of the form.</summary>
     public static void AddResultError(
         this ModelStateDictionary modelState,
         Error error,

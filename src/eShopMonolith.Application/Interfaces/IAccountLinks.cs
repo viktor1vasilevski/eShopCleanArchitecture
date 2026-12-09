@@ -1,8 +1,8 @@
 namespace eShopMonolith.Application.Interfaces;
 
 /// <summary>
-/// Absolute links to the shop's account pages, for e-mails. Implemented in Web, which knows the routes and the shop's
-/// public address – the background sender has no HTTP request to take the host from.
+/// Absolute links for e-mails, from the shop's public address: the background sender has no request to take the host
+/// from.
 /// </summary>
 public interface IAccountLinks
 {

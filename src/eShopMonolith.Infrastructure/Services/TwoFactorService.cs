@@ -13,10 +13,6 @@ using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.Infrastructure.Services;
 
-/// <summary>
-/// The admin's second factor (Phases 16 and 17) – Identity's authenticator key, recovery codes and remember cookie, with
-/// a security event for every change (Phase 21: split out of the former account service).
-/// </summary>
 internal sealed class TwoFactorService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
@@ -36,8 +32,7 @@ internal sealed class TwoFactorService(
         var key = await userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
         {
-            // The first visit makes the key. That also writes a new security stamp; renew this session's cookie, so the
-            // stamp check does not sign the user out in the middle of the set-up.
+            // Making the key writes a new security stamp: renew this session's cookie, or the set-up would sign it out.
             await userManager.ResetAuthenticatorKeyAsync(user);
             key = await userManager.GetAuthenticatorKeyAsync(user)
                 ?? throw new InvalidOperationException("Identity did not store the new authenticator key.");
@@ -65,13 +60,12 @@ internal sealed class TwoFactorService(
         if (!valid)
             return Result.Failure<IReadOnlyList<string>>(AccountErrors.InvalidTwoFactorCode);
 
-        // Saved by the same SaveChanges as the switch (UserManager saves the whole context). A new security stamp ends
-        // every other session of this user – they were signed in without the second factor.
+        // Saved with the switch (UserManager saves the whole context). The new stamp ends every session without 2FA.
         AddEvent(AuditAction.TwoFactorEnabled, user);
         await userManager.SetTwoFactorEnabledAsync(user, true);
         var codes = await NewRecoveryCodesAsync(user);
 
-        // This session proved the second factor just now: from here on it counts as "mfa" (the admin area needs it).
+        // This session just proved the second factor: from here on it counts as "mfa".
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false, [new Claim(AuthenticationMethods.ClaimType, AuthenticationMethods.MultiFactor)]);
         return Result.Success(codes);
     }
@@ -101,11 +95,10 @@ internal sealed class TwoFactorService(
         AddEvent(AuditAction.TwoFactorReset, user);
         await userManager.SetTwoFactorEnabledAsync(user, false);
         await userManager.ResetAuthenticatorKeyAsync(user);
-        // A connection approved with the old second factor must not outlive it (Phase 22).
+        // A connection approved with the old second factor must not outlive it.
         await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
 
-        // The old key is gone, so this session no longer has a working second factor: "password only" until the new
-        // key is set up – the admin area sends the user to the set-up page.
+        // No working second factor any more: "password only" until the new key is set up.
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false, [new Claim(AuthenticationMethods.ClaimType, AuthenticationMethods.Password)]);
         return Result.Success();
     }
@@ -118,15 +111,14 @@ internal sealed class TwoFactorService(
         if (user is null)
             return Result.Failure(AccountErrors.UserNotFound);
 
-        // Identity keeps no list of remembered browsers – each holds a cookie bound to the security stamp. A new stamp
-        // makes all of them worthless (and ends every other session); the event is saved by the same SaveChanges.
+        // Identity keeps no list of remembered browsers: each cookie is bound to the security stamp, so a new stamp ends them.
         AddEvent(AuditAction.TwoFactorDevicesForgotten, user);
         await userManager.UpdateSecurityStampAsync(user);
 
         // This browser: drop its remember cookie, and renew the session's cookie so it survives the new stamp.
         await signInManager.ForgetTwoFactorClientAsync();
         await signInManager.RefreshSignInAsync(user);
-        // "Forget everything that was trusted": the apps connected over OAuth too (Phase 22).
+        // "Forget everything that was trusted": the apps connected over OAuth too.
         await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
         return Result.Success();
     }
@@ -135,10 +127,7 @@ internal sealed class TwoFactorService(
     private async Task<IReadOnlyList<string>> NewRecoveryCodesAsync(AppUser user) =>
         [.. await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, TwoFactorKeys.RecoveryCodeCount) ?? []];
 
-    /// <summary>
-    /// A security event about the user's own account (the admin has no <c>Customer</c> row, so the entity is the Identity
-    /// user). Added to the context: the next UserManager save writes it together with the change.
-    /// </summary>
+    /// <summary>The entity is the Identity user (the admin has no <c>Customer</c> row); saved with the change.</summary>
     private void AddEvent(AuditAction action, AppUser user) =>
         db.Add(AuditEntry.Create(
             action, TwoFactorKeys.AuditEntityType, TwoFactorKeys.AuditEntityId(user), [], currentUser, timeProvider.GetUtcNow().UtcDateTime));
