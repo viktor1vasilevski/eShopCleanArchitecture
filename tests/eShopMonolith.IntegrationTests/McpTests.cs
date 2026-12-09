@@ -372,6 +372,108 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
     // ---------------------------------------------------------------- helpers
 
     /// <summary>An MCP client (the SDK's) on the test server's <c>/mcp</c>, with a token of the seeded admin.</summary>
+    // ---------------------------------------------------------------- customers and reviews (Phase 32)
+
+    [Fact]
+    public async Task ListCustomers_finds_a_customer_by_email_with_their_order_count()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId);
+        await customer.CheckoutAsync();
+        await using var mcp = await ConnectAsync();
+
+        var result = await mcp.CallToolAsync("ListCustomers", new Dictionary<string, object?> { ["search"] = customer.Email });
+
+        Assert.NotEqual(true, result.IsError);
+        using var json = JsonDocument.Parse(TextOf(result));
+        var item = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(customer.Email, item.GetProperty("email").GetString());
+        Assert.Equal(customer.DisplayName, item.GetProperty("displayName").GetString());
+        Assert.Equal(1, item.GetProperty("orderCount").GetInt32());
+        Assert.False(item.GetProperty("isBlocked").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ListPendingReviews_then_ApproveReview_publishes_the_review_in_the_shop()
+    {
+        var (productId, customer) = await PendingReviewAsync("Lovely smell, lasts all day");
+        await using var mcp = await ConnectAsync();
+
+        var review = await ReadPendingReviewAsync(mcp, customer.DisplayName);
+        var result = await mcp.CallToolAsync("ApproveReview", new Dictionary<string, object?>
+        {
+            ["reviewId"] = review.GetProperty("id").GetGuid(),
+            ["concurrencyToken"] = review.GetProperty("concurrencyToken").GetString(),
+        });
+
+        Assert.Equal("Lovely smell, lasts all day", review.GetProperty("text").GetString());
+        Assert.NotEqual(true, result.IsError);
+        using var visitor = factory.CreateClientWithoutRedirects();
+        Assert.Contains("Lovely smell, lasts all day", await visitor.GetStringAsync($"/Products/Details/{productId}"));
+    }
+
+    [Fact]
+    public async Task RejectReview_keeps_the_review_out_of_the_shop_and_its_author_sees_the_reason()
+    {
+        var (productId, customer) = await PendingReviewAsync("Buy cheaper at another shop");
+        await using var mcp = await ConnectAsync();
+        var review = await ReadPendingReviewAsync(mcp, customer.DisplayName);
+
+        var result = await mcp.CallToolAsync("RejectReview", new Dictionary<string, object?>
+        {
+            ["reviewId"] = review.GetProperty("id").GetGuid(),
+            ["concurrencyToken"] = review.GetProperty("concurrencyToken").GetString(),
+            ["reason"] = "Please review the product itself",
+        });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Contains("Please review the product itself", await customer.Client.GetStringAsync("/Profile/Reviews"));
+        using var visitor = factory.CreateClientWithoutRedirects();
+        Assert.DoesNotContain("Buy cheaper at another shop", await visitor.GetStringAsync($"/Products/Details/{productId}"));
+    }
+
+    [Fact]
+    public async Task ApproveReview_with_a_stale_token_is_refused_and_the_review_stays_rejected()
+    {
+        // The admin rejected the review in the browser after Claude listed it.
+        var (_, customer) = await PendingReviewAsync("Meh");
+        await using var mcp = await ConnectAsync();
+        var review = await ReadPendingReviewAsync(mcp, customer.DisplayName);
+        var reviewId = review.GetProperty("id").GetGuid();
+        var token = review.GetProperty("concurrencyToken").GetString()!;
+        await factory.WithServiceAsync<IReviewModerationService, Application.Responses.Shared.Result>(s =>
+            s.RejectAsync(reviewId, new Application.Requests.Review.RejectReviewRequest(null, token)));
+
+        var result = await mcp.CallToolAsync("ApproveReview", new Dictionary<string, object?>
+        {
+            ["reviewId"] = reviewId,
+            ["concurrencyToken"] = token,
+        });
+
+        Assert.True(result.IsError);
+        Assert.Contains("Common.ConcurrencyConflict", TextOf(result), StringComparison.Ordinal);
+        var pending = await mcp.CallToolAsync("ListPendingReviews", new Dictionary<string, object?> { ["search"] = customer.DisplayName });
+        using var json = JsonDocument.Parse(TextOf(pending));
+        Assert.Empty(json.RootElement.GetProperty("items").EnumerateArray());
+    }
+
+    private async Task<(Guid ProductId, TestCustomer Author)> PendingReviewAsync(string text)
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync());
+        var customer = await factory.RegisterCustomerAsync();
+        Assert.Equal(HttpStatusCode.Redirect, (await customer.WriteReviewAsync(productId, text: text)).StatusCode);
+        return (productId, customer);
+    }
+
+    private static async Task<JsonElement> ReadPendingReviewAsync(McpClient mcp, string authorName)
+    {
+        var result = await mcp.CallToolAsync("ListPendingReviews", new Dictionary<string, object?> { ["search"] = authorName });
+        Assert.NotEqual(true, result.IsError);
+        using var json = JsonDocument.Parse(TextOf(result));
+        return Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).Clone();
+    }
+
     private Task<McpClient> ConnectAsync() => McpOAuthFlow.ConnectAdminAsync(factory, factory);
 
     private static string TextOf(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;

@@ -194,6 +194,70 @@ public sealed class ReviewTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Admin_rejects_a_pending_review_on_the_moderation_page_and_its_author_sees_the_reason()
+    {
+        var productId = await NewProductAsync();
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.WriteReviewAsync(productId, text: "Shouting in capitals");
+        var review = await FindForModerationAsync(productId, customer.DisplayName);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var pending = await admin.GetStringAsync($"/Admin/Reviews?search={Uri.EscapeDataString(customer.DisplayName)}");
+        var reject = await admin.SubmitFormAsync("/Admin/Reviews", $"/Admin/Reviews/Reject/{review.Id}", new Dictionary<string, string>
+        {
+            ["reason"] = "Please write in normal case",
+            ["concurrencyToken"] = review.ConcurrencyToken,
+        });
+
+        Assert.Contains("Shouting in capitals", pending);
+        Assert.Equal(HttpStatusCode.Redirect, reject.StatusCode);
+        Assert.Contains("The review was rejected.", await admin.GetStringAsync("/Admin/Reviews"));
+        Assert.Equal(ReviewStatus.Rejected, (await FindForModerationAsync(productId, customer.DisplayName)).Status);
+        Assert.Contains("Please write in normal case", await customer.Client.GetStringAsync("/Profile/Reviews"));
+    }
+
+    [Fact]
+    public async Task Rejecting_with_a_token_from_before_a_change_is_refused_with_the_reason()
+    {
+        var productId = await NewProductAsync();
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.WriteReviewAsync(productId);
+        var opened = await FindForModerationAsync(productId, customer.DisplayName);
+        await ApproveAsync(productId, customer.DisplayName); // meanwhile, e.g. through Claude
+        using var admin = await factory.CreateAdminClientAsync();
+
+        await admin.SubmitFormAsync("/Admin/Reviews", $"/Admin/Reviews/Reject/{opened.Id}", new Dictionary<string, string>
+        {
+            ["reason"] = "Too late",
+            ["concurrencyToken"] = opened.ConcurrencyToken,
+        });
+
+        Assert.Contains("changed this review in the meantime", await admin.GetStringAsync("/Admin/Reviews"));
+        Assert.Equal(ReviewStatus.Approved, (await FindForModerationAsync(productId, customer.DisplayName)).Status);
+    }
+
+    [Fact]
+    public async Task Admin_deletes_a_review_and_the_product_page_no_longer_shows_it()
+    {
+        var productId = await NewProductAsync();
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.WriteReviewAsync(productId, text: "Spam link here");
+        await ApproveAsync(productId, customer.DisplayName);
+        var review = await FindForModerationAsync(productId, customer.DisplayName);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var delete = await admin.SubmitFormAsync("/Admin/Reviews?status=all", $"/Admin/Reviews/Delete/{review.Id}", new Dictionary<string, string>());
+
+        Assert.Equal(HttpStatusCode.Redirect, delete.StatusCode);
+        Assert.Contains("The review was deleted.", await admin.GetStringAsync("/Admin/Reviews"));
+        using var visitor = factory.CreateClientWithoutRedirects();
+        Assert.DoesNotContain("Spam link here", await visitor.GetStringAsync($"/Products/Details/{productId}"));
+        var left = await factory.WithServiceAsync<IReviewModerationService, PagedResult<ReviewModerationItemResponse>>(s =>
+            s.GetPagedAsync(new ReviewModerationListRequest { Search = customer.DisplayName, PageSize = 100 }));
+        Assert.DoesNotContain(left.Items, r => r.Id == review.Id);
+    }
+
+    [Fact]
     public async Task Posting_reviews_too_fast_is_limited()
     {
         // A second app instance on the same database, with a low limit just for this test.

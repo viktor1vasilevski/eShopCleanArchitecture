@@ -167,6 +167,40 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Admin_finds_an_empty_category_in_the_list_and_deletes_it()
+    {
+        var name = CatalogTestData.Unique("Empty shelf");
+        var categoryId = await factory.CreateCategoryAsync(name);
+        using var admin = await factory.CreateAdminClientAsync();
+        var deletePath = $"/Admin/Categories/Delete/{categoryId}";
+
+        var list = WebUtility.HtmlDecode(await admin.GetStringAsync($"/Admin/Categories?search={Uri.EscapeDataString(name)}"));
+        var confirmation = WebUtility.HtmlDecode(await admin.GetStringAsync(deletePath));
+        var delete = await admin.SubmitFormAsync(deletePath, new Dictionary<string, string>());
+
+        Assert.Contains(name, list);
+        Assert.Contains(name, confirmation);
+        Assert.Equal("/Admin/Categories", delete.Headers.Location?.OriginalString);
+        Assert.Contains($"Category \"{name}\" was deleted.", WebUtility.HtmlDecode(await admin.GetStringAsync("/Admin/Categories")));
+        Assert.True((await factory.WithServiceAsync<ICategoryService, Result<CategoryResponse>>(s => s.GetByIdAsync(categoryId))).IsFailure);
+    }
+
+    [Fact]
+    public async Task A_category_with_products_is_not_deleted_and_the_admin_is_told_why()
+    {
+        var categoryId = await factory.CreateCategoryAsync();
+        await factory.CreateProductAsync(categoryId);
+        using var admin = await factory.CreateAdminClientAsync();
+        var deletePath = $"/Admin/Categories/Delete/{categoryId}";
+
+        var delete = await admin.SubmitFormAsync(deletePath, new Dictionary<string, string>());
+
+        Assert.Equal("/Admin/Categories", delete.Headers.Location?.OriginalString);
+        Assert.Contains("The category still has products.", await admin.GetStringAsync("/Admin/Categories"));
+        Assert.True((await factory.WithServiceAsync<ICategoryService, Result<CategoryResponse>>(s => s.GetByIdAsync(categoryId))).IsSuccess);
+    }
+
     private async Task<Guid> FindCategoryIdAsync(string name)
     {
         var page = await factory.WithServiceAsync<ICategoryService, PagedResult<CategoryListItemResponse>>(s =>

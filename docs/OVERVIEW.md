@@ -113,6 +113,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     fails a test ([`30-e2e-browser-tests.md`](prompts/30-e2e-browser-tests.md), [ADR 0014](adr/0014-browser-tests-at-the-top.md)).
 31. Code coverage as a report – all five test projects into one report, in the pipeline's Code Coverage tab and
     locally with `scripts/coverage.ps1`; no threshold ([`31-code-coverage.md`](prompts/31-code-coverage.md)).
+32. Closing the coverage gaps – 17 integration tests for the admin and shop actions and MCP tools no test ran (editing,
+    switching and deleting discounts, the basket's quantity and remove, cancelling an order, deleting categories and
+    reviews, customers and reviews through MCP); each one seen failing first ([`32-coverage-gaps.md`](prompts/32-coverage-gaps.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
