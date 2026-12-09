@@ -354,6 +354,98 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
         Assert.Single(order.Lines); // the shop keeps its bookkeeping
     }
 
+    [Fact]
+    public async Task The_customer_changes_a_quantity_in_the_basket_and_the_order_takes_it()
+    {
+        var productId = await NewProductAsync(stock: 10, price: 10m);
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId, 2);
+
+        var update = await UpdateQuantityAsync(customer, productId, 5);
+
+        Assert.Equal("/Basket", update.Headers.Location?.OriginalString);
+        Assert.Matches($"""id="qty-{productId}"[^>]*value="5" """.TrimEnd(), await customer.Client.GetStringAsync("/Basket"));
+        var order = await OrderAsync(OrderIdFrom(await customer.CheckoutAsync()));
+        Assert.Equal(5, Assert.Single(order.Lines).Quantity);
+        Assert.Equal(50m, order.Total);
+    }
+
+    [Fact]
+    public async Task A_quantity_above_the_stock_is_refused_with_a_message_and_the_basket_keeps_the_old_one()
+    {
+        var productId = await NewProductAsync(stock: 3);
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId, 1);
+
+        var update = await UpdateQuantityAsync(customer, productId, 7);
+
+        Assert.Equal("/Basket", update.Headers.Location?.OriginalString);
+        var page = WebUtility.HtmlDecode(await customer.Client.GetStringAsync("/Basket"));
+        Assert.Contains("Only 3 of", page);
+        Assert.Matches($"""id="qty-{productId}"[^>]*value="1" """.TrimEnd(), page);
+    }
+
+    [Fact]
+    public async Task The_customer_removes_a_line_and_only_the_other_one_is_ordered()
+    {
+        var kept = await NewProductAsync(price: 10m);
+        var removed = await NewProductAsync(price: 20m);
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(kept);
+        await customer.AddToBasketAsync(removed);
+
+        var remove = await customer.Client.SubmitFormAsync("/Basket", "/Basket/Remove", new Dictionary<string, string>
+        {
+            ["productId"] = removed.ToString(),
+        });
+
+        Assert.Equal("/Basket", remove.Headers.Location?.OriginalString);
+        Assert.DoesNotContain($"qty-{removed}", await customer.Client.GetStringAsync("/Basket"));
+        var order = await OrderAsync(OrderIdFrom(await customer.CheckoutAsync()));
+        Assert.Equal(kept, Assert.Single(order.Lines).ProductId);
+    }
+
+    [Fact]
+    public async Task Admin_finds_a_new_order_in_the_list_and_cancels_it_the_stock_comes_back()
+    {
+        var productId = await NewProductAsync(stock: 5);
+        var (_, orderId) = await PlaceOrderAsync(productId, quantity: 2);
+        var number = (await OrderAsync(orderId)).Number;
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var list = await admin.GetStringAsync($"/Admin/Orders?status={OrderStatus.Placed}&search={number}");
+        var cancel = await admin.SubmitFormAsync($"/Admin/Orders/Details/{orderId}", $"/Admin/Orders/Cancel/{orderId}", new Dictionary<string, string>());
+
+        Assert.Contains(number, list);
+        Assert.Contains($"/Admin/Orders/Details/{orderId}", list);
+        Assert.Equal($"/Admin/Orders/Details/{orderId}", cancel.Headers.Location?.OriginalString);
+        Assert.Contains("The order was cancelled and its stock given back.", await admin.GetStringAsync($"/Admin/Orders/Details/{orderId}"));
+        Assert.Equal(OrderStatus.Cancelled, (await OrderAsync(orderId)).Status);
+        Assert.Equal(5, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Admin_cancelling_a_shipped_order_gets_the_reason_and_nothing_changes()
+    {
+        var productId = await NewProductAsync(stock: 5);
+        var (_, orderId) = await PlaceOrderAsync(productId);
+        await factory.WithServiceAsync<IOrderAdminService, Result>(s => s.ShipAsync(orderId));
+        using var admin = await factory.CreateAdminClientAsync();
+
+        await admin.SubmitFormAsync($"/Admin/Orders/Details/{orderId}", $"/Admin/Orders/Cancel/{orderId}", new Dictionary<string, string>());
+
+        Assert.Contains("Only an order that has not been shipped can be cancelled.", await admin.GetStringAsync($"/Admin/Orders/Details/{orderId}"));
+        Assert.Equal(OrderStatus.Shipped, (await OrderAsync(orderId)).Status);
+        Assert.Equal(4, await StockOfAsync(productId));
+    }
+
+    private static Task<HttpResponseMessage> UpdateQuantityAsync(TestCustomer customer, Guid productId, int quantity) =>
+        customer.Client.SubmitFormAsync("/Basket", "/Basket/Update", new Dictionary<string, string>
+        {
+            ["productId"] = productId.ToString(),
+            ["quantity"] = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+
     private Task<string> UserIdOfAsync(string email) =>
         factory.WithServiceAsync<Microsoft.AspNetCore.Identity.UserManager<eShopMonolith.Infrastructure.Identity.AppUser>, string>(
             async users => (await users.FindByEmailAsync(email))!.Id);

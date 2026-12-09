@@ -95,6 +95,14 @@ public static partial class HttpClientExtensions
         return await client.PostAsync(postPath, form);
     }
 
+    /// <summary>
+    /// The value of the input called <paramref name="name"/> in a page, as the browser would send it back (decoded),
+    /// e.g. the hidden concurrency token of an edit form. Empty if there is no such input.
+    /// </summary>
+    public static string InputValue(string html, string name) =>
+        System.Net.WebUtility.HtmlDecode(
+            Regex.Match(html, $"""<input[^>]*\bname="{Regex.Escape(name)}"[^>]*\bvalue="([^"]*)" """.TrimEnd()).Groups[1].Value);
+
     [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)" """)]
     private static partial Regex AntiForgeryTokenRegex();
 }

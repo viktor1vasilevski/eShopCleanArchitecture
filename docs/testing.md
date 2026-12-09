@@ -185,6 +185,14 @@ auto-properties) is in [`coverage.runsettings`](../coverage.runsettings), with t
 - **No threshold.** Nothing fails the build on a number: a required number brings tests written for the number. Look
   at the report when you add or change a feature.
 
+### Using it: Phase 32 as the example
+The first report showed whole actions in red: editing a discount, changing the basket, cancelling an order as the
+admin, four MCP tools. For each one: what does the user do there, and what should they get? That became one test
+(the new price in the shop, the line gone from the order, the stock back, the reason shown to the review's author).
+Then the action was **broken on purpose** (the save skipped) to see the test fail: a test that cannot fail checks
+nothing. Lines went from 89.5 % to 92.6 % – a side effect, not the aim. Details in
+[`32-coverage-gaps.md`](prompts/32-coverage-gaps.md).
+
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.
 - Arrange / Act / Assert separated by blank lines; one behaviour per test.

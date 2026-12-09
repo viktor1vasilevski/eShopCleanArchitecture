@@ -99,6 +99,76 @@ public sealed class DiscountTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Admin_edits_a_discount_through_the_form_and_the_shop_shows_the_new_price()
+    {
+        var categoryId = await factory.CreateCategoryAsync();
+        var productId = await factory.CreateProductAsync(categoryId, price: 200m);
+        var discountId = (await CreateDiscountAsync(DiscountScope.Product, productId, DiscountType.Percentage, 25)).Value;
+        var newName = CatalogTestData.Unique("Spring");
+        using var admin = await factory.CreateAdminClientAsync();
+        var editPath = $"/Admin/Discounts/Edit/{discountId}";
+        var form = await admin.GetStringAsync(editPath);
+
+        // What the browser sends back: the form as it was opened, with the name and the value changed.
+        var save = await admin.SubmitFormAsync(editPath, new Dictionary<string, string>
+        {
+            ["Name"] = newName,
+            ["Type"] = DiscountType.Percentage.ToString(),
+            ["Value"] = "40",
+            ["Scope"] = DiscountScope.Product.ToString(),
+            ["ProductId"] = productId.ToString(),
+            ["StartsAt"] = HttpClientExtensions.InputValue(form, "StartsAt"),
+            ["EndsAt"] = "",
+            ["ConcurrencyToken"] = HttpClientExtensions.InputValue(form, "ConcurrencyToken"),
+        });
+
+        Assert.Equal("/Admin/Discounts", save.Headers.Location?.OriginalString);
+        Assert.Contains($"Discount \"{newName}\" was saved.", WebUtility.HtmlDecode(await admin.GetStringAsync("/Admin/Discounts")));
+        var product = await ShopProductAsync(productId);
+        Assert.Equal(120m, product.Price.FinalPrice);
+        Assert.Equal(newName, product.Price.DiscountName);
+    }
+
+    [Fact]
+    public async Task Admin_switches_a_discount_off_and_on_again_and_the_price_follows()
+    {
+        var categoryId = await factory.CreateCategoryAsync();
+        var productId = await factory.CreateProductAsync(categoryId, price: 100m);
+        var discountId = (await CreateDiscountAsync(DiscountScope.Product, productId, DiscountType.FixedAmount, 10m)).Value;
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var off = await admin.SubmitFormAsync("/Admin/Discounts", $"/Admin/Discounts/Disable/{discountId}", new Dictionary<string, string>());
+        var priceWhenOff = (await ShopProductAsync(productId)).Price.FinalPrice;
+        var message = WebUtility.HtmlDecode(await admin.GetStringAsync("/Admin/Discounts"));
+        await admin.SubmitFormAsync("/Admin/Discounts", $"/Admin/Discounts/Enable/{discountId}", new Dictionary<string, string>());
+
+        Assert.Equal("/Admin/Discounts", off.Headers.Location?.OriginalString);
+        Assert.Equal(100m, priceWhenOff);
+        Assert.Contains("The discount is switched off.", message);
+        Assert.Equal(90m, (await ShopProductAsync(productId)).Price.FinalPrice);
+    }
+
+    [Fact]
+    public async Task Admin_deletes_a_discount_after_the_confirmation_page()
+    {
+        var categoryId = await factory.CreateCategoryAsync();
+        var productId = await factory.CreateProductAsync(categoryId, price: 100m);
+        var name = CatalogTestData.Unique("Gone");
+        var discountId = (await CreateDiscountAsync(DiscountScope.Product, productId, DiscountType.Percentage, 10, name: name)).Value;
+        using var admin = await factory.CreateAdminClientAsync();
+        var deletePath = $"/Admin/Discounts/Delete/{discountId}";
+
+        var confirmation = WebUtility.HtmlDecode(await admin.GetStringAsync(deletePath));
+        var delete = await admin.SubmitFormAsync(deletePath, new Dictionary<string, string>());
+
+        Assert.Contains(name, confirmation);
+        Assert.Equal("/Admin/Discounts", delete.Headers.Location?.OriginalString);
+        Assert.Contains("The discount was deleted.", await admin.GetStringAsync("/Admin/Discounts"));
+        Assert.False((await ShopProductAsync(productId)).Price.HasDiscount);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/Admin/Discounts/Edit/{discountId}")).StatusCode);
+    }
+
+    [Fact]
     public async Task A_customer_cannot_reach_the_discount_pages()
     {
         var customer = await factory.RegisterCustomerAsync();
