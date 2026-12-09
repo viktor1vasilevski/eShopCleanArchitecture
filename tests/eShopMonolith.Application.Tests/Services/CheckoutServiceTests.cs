@@ -1,3 +1,4 @@
+using System.Data;
 using System.Diagnostics;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Diagnostics;
@@ -124,6 +125,8 @@ public sealed class CheckoutServiceTests : IDisposable
         Assert.Equal(3, _lamp.Stock.Value);
         Assert.True(basket.IsEmpty);
         Assert.Equal(1, _unitOfWork.SaveCount);
+        // One committed transaction: the products stay locked from the load until the save (Phase 29).
+        Assert.Equal((IsolationLevel.ReadCommitted, true), Assert.Single(_unitOfWork.Transactions));
     }
 
     [Fact]
@@ -158,12 +161,13 @@ public sealed class CheckoutServiceTests : IDisposable
         Assert.Equal(2, _lamp.Stock.Value);
         Assert.Empty(_orders.Items);
         Assert.Equal(0, _unitOfWork.SaveCount);
+        Assert.False(Assert.Single(_unitOfWork.Transactions).Committed);
     }
 
     [Fact]
     public async Task A_concurrency_conflict_on_save_becomes_stock_changed()
     {
-        // Another customer bought the same product between loading and saving.
+        // A product row changed without the lock (e.g. a basket line added in another tab after the lock was taken).
         BasketWith(1);
         _unitOfWork.NextResult = Result.Failure(CommonErrors.ConcurrencyConflict);
 

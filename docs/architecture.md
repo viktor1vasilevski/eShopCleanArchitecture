@@ -61,8 +61,9 @@ IUnitOfWork             ◄────────── AppDbContext
   `IProductRepository : IRepository<Product>` (Phase 2): it reads and sets the shadow `RowVersion` for optimistic
   concurrency; `IReviewRepository` (Phase 4), `IDiscountRepository` (Phase 6) and `ICategoryRepository` (Phase 20) do
   the same; `IBasketRepository` and `IOrderRepository` (Phase 5) load the entity **with** its lines and their products
-  – for the customer's cancel with the owner in the query (`GetWithLinesForCustomerAsync`), so someone else's order is
-  never loaded. The `Include` stays in Infrastructure.
+  – for the checkout and the cancels, after locking those products (`GetForCheckoutAsync`, `GetForCancelAsync`; Phase
+  29), and for the customer's cancel with the owner in the query (`GetForCancelByCustomerAsync`), so someone else's
+  order is never loaded. The `Include` stays in Infrastructure.
 - Filter **before** projecting to a response: EF cannot translate a `Where` on a constructed DTO.
 - `CountAsync` for counters (dashboard) without loading rows.
 - Filters and orderings are LINQ expressions (`System.Linq`), not EF Core – Application stays free of EF Core.
@@ -117,20 +118,27 @@ IUnitOfWork             ◄────────── AppDbContext
 
 ### Basket and orders – one transaction
 ```
-CheckoutService:  basket (+ items + products, Include) ──► Order.Place(...)  ──► basket.Clear() ──► SaveChanges
-                                                            │ checks every line first (active, enough stock)
-                                                            └ product.DecreaseStock(qty) per line, name + price frozen
+CheckoutService (one transaction):
+  lock products (UPDLOCK) ──► basket (+ items + products, Include) ──► Order.Place(...) ──► basket.Clear() ──► SaveChanges ──► commit
+                                                                        │ checks every line first (active, enough stock)
+                                                                        └ product.DecreaseStock(qty) per line, name + price frozen
 ```
 - Stock, order and basket are saved **together or not at all**. eShopAzure needed "reserve stock → save order →
   give stock back on failure" across two modules.
-- Two buyers for the last unit: the product's `RowVersion` lets only one save win; the other gets
-  `OrderErrors.StockChanged`. No conditional SQL `UPDATE`, no reservation table.
+- **A short row lock for every stock change** (Phase 29, [ADR 0013](adr/0013-short-row-locks-for-stock-changes.md)):
+  checkout and both cancels lock their products (`UPDLOCK, ROWLOCK`, one per product, ordered by id – no deadlocks
+  between them) before they read them, until the commit. Two buyers for the last unit: the second waits a few
+  milliseconds, then reads the empty stock and gets a clear "out of stock". An admin's rename at that moment waits too,
+  instead of failing the checkout. The `RowVersion` stays as the guard for everything without the lock (then
+  `OrderErrors.StockChanged`). No conditional SQL `UPDATE` (it would write the stock past the domain), no reservation
+  table.
 - At most `Order.MaxPlacedOrdersPerCustomer` (3) orders per customer may wait to be shipped (Phase 13): pay on delivery
   costs nothing until delivery, but an order takes the stock at once. Checked by `CheckoutService` with a count
   (a rule over many orders needs the database) – a brake on abuse, not a hard invariant (two simultaneous checkouts
   of one customer could both pass).
-- `Order.Cancel()` gives the stock back through `OrderLine.Product`, in the same save as the new status. `Order` has its
-  own `RowVersion`, so a customer's cancel and an admin's ship at the same time cannot both succeed.
+- `Order.Cancel()` gives the stock back through `OrderLine.Product`, in the same save as the new status (and with the
+  same lock as the checkout). `Order` has its own `RowVersion`, so a customer's cancel and an admin's ship at the same
+  time cannot both succeed.
 - `Basket` owns `BasketItem`, `Order` owns `OrderLine` (removed from the collection = deleted). Loading them with their
   children needs `Include` → `IBasketRepository`, `IOrderRepository` (also the order number from a SQL sequence).
 - Order lines have a real FK to the product **and** a snapshot of the name and the price paid – a business rule, not a

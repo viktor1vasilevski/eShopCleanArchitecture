@@ -37,29 +37,37 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         return order is null ? Result.Failure<OrderDetailsResponse>(OrderErrors.NotFound) : Result.Success(order);
     }
 
-    public Task<Result> ShipAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, withLines: false, o => o.Ship(), OrderEventType.Shipped, cancellationToken);
+    public async Task<Result> ShipAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        Counted(await ChangeAsync(orderId, orders.GetByIdAsync, o => o.Ship(), OrderEventType.Shipped, cancellationToken), OrderStatus.Shipped);
 
     // No e-mail for "delivered": the customer is holding the parcel.
-    public Task<Result> DeliverAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, withLines: false, o => o.Deliver(), e: null, cancellationToken);
+    public async Task<Result> DeliverAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        Counted(await ChangeAsync(orderId, orders.GetByIdAsync, o => o.Deliver(), e: null, cancellationToken), OrderStatus.Delivered);
 
-    public Task<Result> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        ChangeAsync(orderId, withLines: true, o => o.Cancel(), OrderEventType.Cancelled, cancellationToken);
+    /// <summary>
+    /// Cancel gives the stock back, so it is one transaction in which the lines' products are locked until the save
+    /// (<see cref="IOrderRepository.GetForCancelAsync"/>): a checkout of the same product at that moment waits instead of
+    /// making this save fail (Phase 29).
+    /// </summary>
+    public async Task<Result> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        Counted(
+            await unitOfWork.ExecuteInTransactionAsync(
+                ct => ChangeAsync(orderId, orders.GetForCancelAsync, o => o.Cancel(), OrderEventType.Cancelled, ct),
+                cancellationToken: cancellationToken),
+            OrderStatus.Cancelled);
 
     public Task<int> CountPlacedAsync(CancellationToken cancellationToken = default) =>
         orders.CountAsync(o => o.Status == OrderStatus.Placed, cancellationToken);
 
     /// <summary>
-    /// Loads, changes and saves in one request. The order's row version makes a parallel change (e.g. the customer
+    /// Loads, changes and saves once. The order's row version makes a parallel change (e.g. the customer
     /// cancelling while the admin ships) fail with a concurrency conflict instead of both succeeding.
     /// </summary>
     private async Task<Result> ChangeAsync(
-        Guid orderId, bool withLines, Action<Order> change, OrderEventType? e, CancellationToken cancellationToken)
+        Guid orderId, Func<Guid, CancellationToken, Task<Order?>> load, Action<Order> change, OrderEventType? e,
+        CancellationToken cancellationToken)
     {
-        var order = withLines
-            ? await orders.GetWithLinesAsync(orderId, cancellationToken)
-            : await orders.GetByIdAsync(orderId, cancellationToken);
+        var order = await load(orderId, cancellationToken);
         if (order is null)
             return Result.Failure(OrderErrors.NotFound);
 
@@ -71,9 +79,14 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         if (e is { } eventType)
             await events.RecordAsync(order, eventType, cancellationToken);
 
-        var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Counted only once it is really saved (committed): a metric must not count what was rolled back.</summary>
+    private Result Counted(Result saved, OrderStatus status)
+    {
         if (saved.IsSuccess)
-            metrics.OrderStatusChanged(order.Status, OrderChangedBy.Admin);
+            metrics.OrderStatusChanged(status, OrderChangedBy.Admin);
 
         return saved;
     }

@@ -28,7 +28,7 @@ dotnet test tests/eShopMonolith.IntegrationTests --filter "FullyQualifiedName~<T
 | 2 | [Rich entities and value objects](#2-rich-entities-and-value-objects) | rules in the entity, check before change | Domain tests |
 | 3 | [Errors: `Result`, domain exceptions, validation](#3-errors-result-domain-exceptions-validation) | expected failure ≠ exception | Application tests |
 | 4 | [Data access](#4-data-access-repositories-unit-of-work-ef-mapping) | repositories, unit of work, `Include` | Integration tests |
-| 5 | [Optimistic concurrency](#5-optimistic-concurrency-row-versions) | row versions, stale forms | Integration tests |
+| 5 | [Concurrency](#5-concurrency-row-versions-and-row-locks) | row versions, stale forms, short row locks | Integration tests |
 | 6 | [Outbox and background work](#6-transactional-outbox-and-background-work) | never lose an e-mail, never send it twice | Integration tests |
 | 7 | [Security of the web app](#7-security-of-the-web-app) | CSP, cookies, 2FA, rate limits | Architecture tests |
 | 8 | [MCP and OAuth](#8-mcp-server-and-oauth) | a second UI on the same use cases | Architecture tests |
@@ -165,7 +165,7 @@ children. Explained in [`architecture.md` §3](architecture.md#3-data-access-dec
 
 ---
 
-## 5. Optimistic concurrency (row versions)
+## 5. Concurrency (row versions and row locks)
 
 **Why.** Two admins open the same product; both save. Without a check the second silently overwrites the first. Two
 customers buy the last unit; without a check both win. A row version makes the second save fail instead. Explained in
@@ -178,19 +178,27 @@ customers buy the last unit; without a check both win. A row version makes the s
    `Repository.TrySetRowVersion` – the token from the form becomes the original value EF compares.
 3. [`ProductService.UpdateAsync`](../src/eShopMonolith.Application/Services/ProductService.cs) – the form carries the
    token; the rule "every form that overwrites what was read carries the token".
-4. [`CheckoutService`](../src/eShopMonolith.Application/Services/CheckoutService.cs) – no token here: the product was
-   loaded in the same request, and a conflict on save becomes `OrderErrors.StockChanged`.
+4. [`CheckoutService`](../src/eShopMonolith.Application/Services/CheckoutService.cs) – no token here: the product is
+   read and saved within milliseconds of one request. There, *pessimistic* is the better fit:
+   [`ProductRowLocks`](../src/eShopMonolith.Infrastructure/Repositories/ProductRowLocks.cs) locks the products before
+   they are read, so another stock change waits instead of failing this one ([ADR 0013](adr/0013-short-row-locks-for-stock-changes.md)).
+   Optimistic across a person's think time (a form), pessimistic inside one request.
 
 **Proof.** [`CatalogPersistenceTests`](../tests/eShopMonolith.IntegrationTests/CatalogPersistenceTests.cs)
 (`Second_save_with_a_stale_token_is_a_concurrency_conflict`),
 [`OrderingTests`](../tests/eShopMonolith.IntegrationTests/OrderingTests.cs)
-(`Two_stock_changes_from_the_same_version_only_the_first_is_saved`).
+(`Two_stock_changes_from_the_same_version_only_the_first_is_saved`,
+`Another_save_of_a_product_waits_for_the_checkouts_lock_instead_of_failing_the_checkout`).
 
 **Try it.** In `ProductService.UpdateAsync`, delete the check `if (!products.TrySetConcurrencyToken(…)) return …;`.
 Run `Second_save_with_a_stale_token_is_a_concurrency_conflict` – it fails: the second admin's price wins and the
 first one's change is lost without anybody noticing.
 (Removing `.IsRowVersion()` from the mapping is no good exercise: the model then differs from the migrations, and
 every integration test stops at start-up with *PendingModelChangesWarning* – which is itself worth seeing once.)
+
+**Try it, too.** In `ProductRowLocks`, delete `WITH (UPDLOCK, ROWLOCK) `. Run `OrderingTests`: the race for the last
+unit ends in "try again" instead of "out of stock", and the admin's rename no longer waits – it goes through and
+makes the checkout fail.
 
 ---
 

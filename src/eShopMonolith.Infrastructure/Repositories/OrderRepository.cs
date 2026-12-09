@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Infrastructure.Configurations;
@@ -10,11 +11,25 @@ namespace eShopMonolith.Infrastructure.Repositories;
 
 internal sealed class OrderRepository(AppDbContext db, TimeProvider timeProvider) : Repository<Order>(db), IOrderRepository
 {
-    public Task<Order?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default) =>
-        WithLines().FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+    public Task<Order?> GetForCancelAsync(Guid id, CancellationToken cancellationToken = default) =>
+        LockedWithLinesAsync(o => o.Id == id, cancellationToken);
 
-    public Task<Order?> GetWithLinesForCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default) =>
-        WithLines().FirstOrDefaultAsync(o => o.Id == id && o.Customer != null && o.Customer.UserId == userId, cancellationToken);
+    public Task<Order?> GetForCancelByCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default) =>
+        LockedWithLinesAsync(o => o.Id == id && o.Customer != null && o.Customer.UserId == userId, cancellationToken);
+
+    // Like BasketRepository.GetForCheckoutAsync: the product ids untracked, the locks, then the tracked load.
+    private async Task<Order?> LockedWithLinesAsync(Expression<Func<Order, bool>> filter, CancellationToken cancellationToken)
+    {
+        var productIds = await Set
+            .AsNoTracking()
+            .Where(filter)
+            .SelectMany(o => o.Lines.Select(l => l.ProductId))
+            .ToListAsync(cancellationToken);
+
+        await ProductRowLocks.LockAsync(Db, productIds, cancellationToken);
+
+        return await WithLines().FirstOrDefaultAsync(filter, cancellationToken);
+    }
 
     public async Task<IReadOnlyList<Order>> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default) =>
         // Tracked: the caller anonymises them. Inside a serializable transaction this read takes a key-range lock on

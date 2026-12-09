@@ -8,4 +8,11 @@ internal sealed class FakeBasketRepository : FakeRepository<Basket>, IBasketRepo
 {
     public Task<Basket?> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Items.FirstOrDefault(b => b.Customer.UserId == userId));
+
+    /// <summary>No locks in memory; but like the real one it refuses to run outside a transaction.</summary>
+    public Task<Basket?> GetForCheckoutAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        FakeUnitOfWork.RequireTransaction();
+        return GetForCustomerAsync(userId, cancellationToken);
+    }
 }

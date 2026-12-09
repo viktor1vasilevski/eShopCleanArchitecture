@@ -21,8 +21,8 @@ public interface IUnitOfWork
     /// an exception rolls everything back, and after a failure nothing of it stays pending for a later save.
     /// <para>
     /// The application says <b>that</b> it is one transaction and how isolated; Infrastructure knows <b>how</b> (the
-    /// retrying execution strategy runs <paramref name="work"/> again from the start after a transient error – so it must
-    /// not depend on state from before the call).
+    /// retrying execution strategy runs <paramref name="work"/> again from the start after a transient error, on a cleared
+    /// change tracker – so it must load everything it changes itself, not use entities loaded before the call).
     /// </para>
     /// </summary>
     Task<Result> ExecuteInTransactionAsync(

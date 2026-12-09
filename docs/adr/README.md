@@ -18,6 +18,7 @@ topic.
 | [0010](0010-optimistic-concurrency-rowversion.md) | Optimistic concurrency with a round-tripped `rowversion` | 2, 4–6, 20 |
 | [0011](0011-azure-free-tier-managed-identity.md) | Azure free tier, managed identity, everything through Bicep and the pipeline | 8, 18, 19 |
 | [0012](0012-mcp-server-in-the-web-app.md) | A remote MCP server inside the web app, OAuth only, admin with 2FA | 11, 22, 25 |
+| [0013](0013-short-row-locks-for-stock-changes.md) | A short row lock for every stock change (checkout, cancel) | 29 |
 
 ## Writing a new ADR
 - Next number, file `NNNN-short-title.md`, sections: *Status*, *Context*, *Decision*, *Consequences*, *Alternatives*,

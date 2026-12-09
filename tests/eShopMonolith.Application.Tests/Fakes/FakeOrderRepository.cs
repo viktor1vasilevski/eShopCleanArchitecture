@@ -7,11 +7,18 @@ internal sealed class FakeOrderRepository : FakeRepository<Order>, IOrderReposit
 {
     private int _next = 1000;
 
-    public Task<Order?> GetWithLinesAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Items.FirstOrDefault(o => o.Id == id));
+    // No locks in memory; but like the real ones the loads for a cancel refuse to run outside a transaction.
+    public Task<Order?> GetForCancelAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        FakeUnitOfWork.RequireTransaction();
+        return Task.FromResult(Items.FirstOrDefault(o => o.Id == id));
+    }
 
-    public Task<Order?> GetWithLinesForCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Items.FirstOrDefault(o => o.Id == id && o.Customer?.UserId == userId));
+    public Task<Order?> GetForCancelByCustomerAsync(Guid id, string userId, CancellationToken cancellationToken = default)
+    {
+        FakeUnitOfWork.RequireTransaction();
+        return Task.FromResult(Items.FirstOrDefault(o => o.Id == id && o.Customer?.UserId == userId));
+    }
 
     public Task<IReadOnlyList<Order>> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>([.. Items.Where(o => o.Customer?.UserId == userId)]);

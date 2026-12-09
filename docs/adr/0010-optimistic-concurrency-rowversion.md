@@ -16,7 +16,9 @@ first. Two buyers can also race for the last unit of stock.
 - Deletes and one-click state changes (block a customer) carry no token: they overwrite nothing typed.
 
 ## Consequences
-- The last unit of stock: only one save wins – no conditional SQL `UPDATE`, no reservation table.
+- The last unit of stock: only one save wins – no conditional SQL `UPDATE`, no reservation table. Since Phase 29 the
+  checkout and the cancels also **lock** their products for the few milliseconds of the request
+  ([0013](0013-short-row-locks-for-stock-changes.md)): the row version alone failed changes that did not collide.
 - A customer's cancel and an admin's ship of the same order cannot both succeed.
 - Proven deterministically (two scopes load the same row, both save) as well as with a race
   (`OrderingTests`).

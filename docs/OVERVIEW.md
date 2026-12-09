@@ -105,6 +105,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     orders, discounts, review moderation) ([`27-application-service-tests.md`](prompts/27-application-service-tests.md)).
 28. Study guide – eleven tours through the code in reading order, each with a tried exercise; a test keeps every path
     named in the docs alive ([`28-study-guide.md`](prompts/28-study-guide.md)).
+29. A short row lock for every stock change – checkout and cancel lock their products until the commit, so a second
+    buyer or an admin's rename waits instead of failing the checkout; "out of stock" instead of "try again"
+    ([`29-stock-row-locks.md`](prompts/29-stock-row-locks.md), [ADR 0013](adr/0013-short-row-locks-for-stock-changes.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
