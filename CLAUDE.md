@@ -43,6 +43,7 @@ Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `doc
 dotnet build eShopMonolith.slnx                                # 0 warnings – warnings are errors
 dotnet test tests/eShopMonolith.ArchitectureTests              # + Domain.Tests, Application.Tests (fast)
 dotnet test tests/eShopMonolith.IntegrationTests               # Docker Desktop must run; run it twice
+dotnet test tests/eShopMonolith.E2ETests                       # browser (Playwright); Docker; run it twice
 dotnet tool restore                                            # dotnet-ef, pinned in dotnet-tools.json
 dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web -o Migrations
 dotnet restore eShopMonolith.slnx --force-evaluate             # after a package change: refresh lock files
@@ -63,12 +64,12 @@ No separate format step: style rules from `.editorconfig` run in the build (`Enf
 1. **Before**: new branch (above); read the plan, the relevant part of [`docs/architecture.md`](docs/architecture.md)
    and the code itself – don't guess file names or APIs.
 2. **While**: Domain → Application → Infrastructure → Web; tests at the right level ([`docs/testing.md`](docs/testing.md)).
-3. **After every change**: build (0 warnings) and the fast tests; before handing over, all four test projects with the
-   integration tests twice.
+3. **After every change**: build (0 warnings) and the fast tests; before handing over, all five test projects with the
+   integration and browser tests twice.
 4. **Hand over**: the Definition of Done below.
 
 ## Definition of done (for every change)
-1. Builds with **0 warnings**; all test projects pass (integration tests twice for flakiness).
+1. Builds with **0 warnings**; all test projects pass (integration and browser tests twice for flakiness).
 2. New behaviour has tests at the right level.
 3. Docs updated: README (if setup/commands changed), the affected doc in `docs/`, the phase plan's **Status**, an ADR
    if a decision changed.

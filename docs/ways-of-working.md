@@ -22,7 +22,7 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 1. Read the relevant code first (don't guess file names or APIs).
 2. Implement in layers: Domain → Application → Infrastructure → Web (see [`architecture.md`](architecture.md)).
 3. Add tests at the right level (see [`testing.md`](testing.md)).
-4. `dotnet build` (0 warnings – enforced, warnings are errors) and all tests green; integration tests twice.
+4. `dotnet build` (0 warnings – enforced, warnings are errors) and all tests green; integration and browser tests twice.
 5. Update docs (README, the phase's Status).
 6. Hand over: summary, what the owner should try, what is not done.
 7. Owner tests locally → commits → pushes → the pipeline runs (section 4).
@@ -60,7 +60,7 @@ Pipeline, deployment and rollback: [`deployment.md`](deployment.md). The organis
 parallel job (1,800 min/month); do not buy parallel jobs.
 
 ### Definition of done (every change)
-1. Builds with **0 warnings** (enforced: warnings are errors); all test projects pass, integration tests **twice**.
+1. Builds with **0 warnings** (enforced: warnings are errors); all test projects pass, integration and browser tests **twice**.
 2. New behaviour has tests at the right level ([`testing.md`](testing.md)).
 3. Docs updated: README if setup or commands changed, the affected doc in `docs/`, the phase plan's **Status**, and an
    ADR when an architectural decision changed.

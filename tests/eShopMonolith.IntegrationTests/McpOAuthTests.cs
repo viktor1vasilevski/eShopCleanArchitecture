@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using OpenIddict.Server;
-using Pkce = eShopMonolith.IntegrationTests.Infrastructure.McpOAuthFlow.Pkce;
+using Pkce = eShopMonolith.TestSupport.McpOAuthFlow.Pkce;
 
 namespace eShopMonolith.IntegrationTests;
 

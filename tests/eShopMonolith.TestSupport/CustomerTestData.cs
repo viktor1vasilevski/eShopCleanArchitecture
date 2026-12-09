@@ -2,9 +2,9 @@ using System.Net;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
-internal static class CustomerTestData
+public static class CustomerTestData
 {
     /// <summary>
     /// Registers a new customer (unique e-mail, random password). Registration signs them in. The address is confirmed

@@ -3,13 +3,13 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
 /// <summary>
 /// What an authenticator app does (TOTP, RFC 6238): a 6-digit code from the shared key and the current 30-second step.
 /// The tests compute the code the admin would read from the phone.
 /// </summary>
-internal static class Totp
+public static class Totp
 {
     private const string Base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 

@@ -329,26 +329,34 @@ rolled back.
 
 ## 10. The tests themselves
 
-**Why.** Four test projects, each for a different question: is the rule right (Domain), is the decision right
-(Application with fakes), does it hold in SQL Server and through the pages (Integration), and is the architecture
-still the one in the docs (Architecture). Explained in [`testing.md`](testing.md) and
+**Why.** Five test projects, each for a different question: is the rule right (Domain), is the decision right
+(Application with fakes), does it hold in SQL Server and through the pages (Integration), does it work in a real
+browser with its JavaScript and CSP (Browser), and is the architecture still the one in the docs (Architecture). Explained in [`testing.md`](testing.md) and
 [ADR 0002](adr/0002-clean-architecture-enforced-by-tests.md).
 
 **Stops.**
 1. [`FakeRepository<T>`](../tests/eShopMonolith.Application.Tests/Fakes/FakeRepository.cs) – the services' own LINQ,
    run on a list; read [`testing.md`](testing.md) for what fakes cannot prove.
-2. [`EShopWebApplicationFactory`](../tests/eShopMonolith.IntegrationTests/Infrastructure/EShopWebApplicationFactory.cs)
+2. [`EShopWebApplicationFactory`](../tests/eShopMonolith.TestSupport/EShopWebApplicationFactory.cs)
    – the real app on a SQL Server and Azurite in Docker (Testcontainers).
-3. [`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs),
+3. [`ShopInBrowser`](../tests/eShopMonolith.E2ETests/ShopInBrowser.cs) – the same host on Kestrel over HTTPS, and
+   Chromium; every browser test fails on a console error, so a CSP violation cannot pass unseen.
+   [`McpConsentTests`](../tests/eShopMonolith.E2ETests/McpConsentTests.cs) is the Phase 24 bug as a test.
+4. [`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs),
    [`WebConventionTests`](../tests/eShopMonolith.ArchitectureTests/WebConventionTests.cs),
    [`ImplementationVisibilityTests`](../tests/eShopMonolith.ArchitectureTests/ImplementationVisibilityTests.cs) – the
    rules of [`architecture.md` §8](architecture.md#8-rules-enforced-by-tests) as code.
-4. [`DocumentationPathTests`](../tests/eShopMonolith.ArchitectureTests/DocumentationPathTests.cs) – keeps the paths in
+5. [`DocumentationPathTests`](../tests/eShopMonolith.ArchitectureTests/DocumentationPathTests.cs) – keeps the paths in
    this guide alive.
 
 **Try it.** Make [`ReviewModerationService`](../src/eShopMonolith.Application/Services/ReviewModerationService.cs)
 `public` instead of `internal`. Run `Application_service_implementations_are_internal` – it fails: a public class
 invites `new ReviewModerationService(...)` past DI.
+
+**Try it, too.** In [`SecurityHeaders`](../src/eShopMonolith.Web/Security/SecurityHeaders.cs), make `PolicyFor` always
+return `policy` (Phase 24's bug). Run `dotnet test tests/eShopMonolith.E2ETests`: `McpConsentTests` fails, with Chrome's
+own CSP error from the consent page in the message, and the trace shows the click that went nowhere. Every HTTP test
+stays green.
 
 ---
 

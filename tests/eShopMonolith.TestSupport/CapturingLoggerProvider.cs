@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 
-namespace eShopMonolith.IntegrationTests.Infrastructure;
+namespace eShopMonolith.TestSupport;
 
 /// <summary>
 /// Keeps every log entry of the test app in memory, so tests can assert on what was logged (and how often).

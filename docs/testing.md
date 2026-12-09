@@ -1,21 +1,26 @@
 # Testing
 
-Four test projects, from fast and narrow to slow and wide. All use **xUnit**.
+Five test projects, from fast and narrow to slow and wide. All use **xUnit**.
 
 | Project | What | Speed | Needs |
 |---|---|---|---|
 | `tests/eShopMonolith.ArchitectureTests` | The rules of `architecture.md` (section 8): layer dependencies, rich entities, internal implementations, thin controllers | milliseconds | nothing |
 | `tests/eShopMonolith.Domain.Tests` | Entities, value objects, domain rules | milliseconds | nothing |
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
-| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~40 s (first run pulls the images) | **Docker** |
+| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~90 s (first run pulls the images) | **Docker** |
+| `tests/eShopMonolith.E2ETests` | A few paths in a **real browser** (Chromium, Playwright): JavaScript, the CSP, cookies and redirects together | ~15 s + start-up | **Docker**, Chromium (downloaded by the first run) |
+
+`tests/eShopMonolith.TestSupport` holds no tests: it is the test host and the helpers that the integration and the
+browser tests share (below).
 
 ```powershell
 dotnet test tests/eShopMonolith.ArchitectureTests
 dotnet test tests/eShopMonolith.Domain.Tests
 dotnet test tests/eShopMonolith.Application.Tests
 dotnet test tests/eShopMonolith.IntegrationTests     # start Docker Desktop first
+dotnet test tests/eShopMonolith.E2ETests             # Docker; the first run downloads Chromium (~150 MB, once)
 ```
-In the pipeline both kinds run as steps of one job (unit tests first), each with its own test run.
+In the pipeline they run as steps of one job (unit, integration, then browser tests), each with its own test run.
 
 ## Which level?
 - A rule of an entity or value object → **Domain test** (no mocks needed).
@@ -23,6 +28,9 @@ In the pipeline both kinds run as steps of one job (unit tests first), each with
   hand-written fakes (no mocking library). `IRepository<T>` and `IUnitOfWork` make this easy.
 - Anything that depends on EF mapping, SQL behaviour (unique indexes, foreign keys, concurrency), the generic
   repository, Identity, authorization, anti-forgery or views → **Integration test**.
+- Something only a **browser** does – running the page's JavaScript, applying the CSP, following a redirect of a form
+  – → **Browser test**, and only for a path where several of these meet. They are the top of the pyramid: few, slow,
+  and they prove that the parts work *together*. A rule is never tested there first.
 - A rule about the **structure** of the code (who may depend on whom, naming, visibility, "no public setters") →
   **Architecture test**. Every rule has a comment with its *why*; a rule over an empty list proves nothing, so each
   test class also checks that it found something to check, and `The_rules_can_fail_...` shows the scan really fails
@@ -31,13 +39,17 @@ In the pipeline both kinds run as steps of one job (unit tests first), each with
 ## How the integration tests work
 
 ### One app, two containers
-`Infrastructure/EShopWebApplicationFactory` (a `WebApplicationFactory<Program>`):
+`EShopWebApplicationFactory` (in `tests/eShopMonolith.TestSupport`, a `WebApplicationFactory<Program>`):
 1. starts a **SQL Server** container (`Testcontainers.MsSql`) and an **Azurite** container (`Testcontainers.Azurite`,
    with `--skipApiVersionCheck`) in parallel;
 2. boots the real app in environment **`Testing`** with settings injected via `UseSetting`: the connection string,
    the blob connection string, a generated admin e-mail/password (`Aa1!<guid>`) and a very high login rate limit
    (all tests share one IP);
 3. applies the migrations and seeds roles + admin (`MigrateAndSeedAsync`).
+
+It also calls `UseStaticWebAssets()`: in a build (not a publish) the compressed `.gz` copies of CSS and JS live under
+`obj/`, and only Development finds them by itself. Without it every browser – they all ask for gzip – got empty CSS and
+JS files in the tests. The browser tests found that; `HttpClient` never asks for gzip.
 
 Nothing secret is stored: the SQL `sa` password and the admin password are random per run, and the container is
 deleted at the end.
@@ -49,7 +61,7 @@ factory and one database and run **one after another**. Consequences:
 - Search or filter for *your* data; never assert on totals of a whole table.
 - Do not change global state other tests rely on (e.g. the seeded admin's password); create a separate user instead.
 
-### Helpers (`tests/eShopMonolith.IntegrationTests/Infrastructure`)
+### Helpers (`tests/eShopMonolith.TestSupport`, shared with the browser tests)
 | Helper | Use |
 |---|---|
 | `factory.CreateClientWithoutRedirects()` | anonymous `HttpClient` that does not follow redirects. Every client uses `https://localhost` (`EShopWebApplicationFactory.BaseAddress`): outside Development the cookies are `Secure` and would not be sent over http – a client you build with your own `WebApplicationFactoryClientOptions` needs `BaseAddress` too |
@@ -102,10 +114,60 @@ Fake images only need the right first bytes (the app checks the header, it does 
   decisions; whether the query and the rules hold in the database is proven only by an integration test. The default
   order matches SQL Server's on purpose (`SequentialGuid.CreationOrder`).
 
+## How the browser tests work (Phase 30)
+
+### The app on a real socket
+`TestServer` has no network port, so a browser cannot reach it. `ShopInBrowser` (the collection fixture of
+`tests/eShopMonolith.E2ETests`) uses the same `EShopWebApplicationFactory`, but calls .NET 10's
+`UseKestrel(...)` first: the app listens on a free port of `localhost` over **HTTPS**, with a certificate made in memory
+for this run (the browser is told to accept it). HTTPS as in production: `Secure` cookies, HSTS and the CSP behave as
+they do for real users. One headless Chromium serves the whole run; every test gets a fresh browser context (no cookies
+from other tests).
+
+`claude.ai` does not resolve in the test browser (`--host-resolver-rules`), so no test can reach the real Claude.
+`Page.RouteAsync` was not enough: it does not see a navigation that follows a redirect.
+
+### What every browser test checks on top
+`shop.RunAsync(page => …)` fails a test on **any console error or uncaught script error** on any page it opened. A CSP
+violation is a console error in Chromium – that is how Phase 24's blocked "Allow" would have been caught.
+
+### Writing one
+- **Select by role and label**: `page.GetByRole(AriaRole.Button, new() { Name = "Place order" })`,
+  `page.GetByLabel("Postal code")` – what a user sees, not CSS classes. If an input cannot be found by its label, the
+  page is missing a label: fix the markup (Phase 30 found the discount form's "Type").
+- **Never sleep.** Playwright waits by itself; assert with `Expect(locator).ToBeVisibleAsync()` and friends (up to
+  10 s, set in `ShopInBrowser`).
+- Data comes from the shared helpers (`shop.App.CreateProductAsync`, `shop.App.CreateAdminAsync`, `Totp.Code`,
+  `shop.App.Emails`), with unique names, as in the integration tests.
+- A link in an e-mail names `Shop:PublicBaseUrl` (`https://localhost`), not this run's port: follow its path and query.
+- Keep them few: a browser test is for a path where browser, JavaScript, CSP and server meet.
+
+### Watching one
+The browser runs headless (no window). To see it work, set `E2E_HEADED=1`: a visible Chromium window, every step
+slowed down by half a second.
+```powershell
+$env:E2E_HEADED = "1"; dotnet test tests/eShopMonolith.E2ETests --filter "FullyQualifiedName~CustomerTests"
+Remove-Item Env:E2E_HEADED   # back to headless in this window
+```
+The setting lives only in that PowerShell window; the pipeline never sets it.
+
+### When one fails
+The failed test leaves a **trace** (screenshots, DOM, network, console) in
+`tests/eShopMonolith.E2ETests/bin/<Configuration>/net10.0/playwright-traces/<TestName>.zip`. Open it:
+```powershell
+powershell -File tests/eShopMonolith.E2ETests/bin/Debug/net10.0/playwright.ps1 show-trace <file.zip>   # or pwsh
+```
+(or drop it on [trace.playwright.dev](https://trace.playwright.dev) – it is read in your browser, not uploaded). The
+pipeline uploads the traces of a failed run as the artifact `playwright-traces-<attempt>`.
+
+The first run downloads Chromium once (`ShopInBrowser` calls Playwright's installer, a no-op when it is there). On the
+build agent the step before the tests also installs the Linux libraries Chromium needs.
+
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.
 - Arrange / Act / Assert separated by blank lines; one behaviour per test.
 - Assert on error **codes** or `Error` instances from `*Errors`, not on message text – except where the message
   is what the user sees on a page.
-- No sleeps. No order dependence between tests. Run the integration tests **twice** before handing over a change.
+- No sleeps. No order dependence between tests. Run the integration and the browser tests **twice** before handing
+  over a change.
 - A new external dependency needs a container or setting in `EShopWebApplicationFactory`.
