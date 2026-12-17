@@ -65,7 +65,9 @@ IUnitOfWork             ◄────────── AppDbContext
   29), and for the customer's cancel with the owner in the query (`GetForCancelByCustomerAsync`), so someone else's
   order is never loaded. The `Include` stays in Infrastructure.
 - Filter **before** projecting to a response: EF cannot translate a `Where` on a constructed DTO.
-- `CountAsync` for counters (dashboard) without loading rows.
+- `CountAsync` for counters (dashboard) without loading rows; `CountByAsync(key, filter)` for a count per value in
+  one `GROUP BY` (orders per status, reviews per rating – the dashboard charts, Phase 37). A value no row has is
+  missing from the result, so the caller fills in the zeros.
 - Filters and orderings are LINQ expressions (`System.Linq`), not EF Core – Application stays free of EF Core.
 
 ### Customers and Identity

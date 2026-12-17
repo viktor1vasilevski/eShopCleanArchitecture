@@ -1,0 +1,47 @@
+@using eShopMonolith.Web.Areas.Admin.Models.Dashboard
+@model DonutChartViewModel
+<div class="admin-chart admin-donut-chart">
+    <div class="admin-donut">
+        @* The legend carries every name and number; the ring is the picture of it. *@
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="admin-donut-track" cx="50" cy="50" r="40" />
+            <g transform="rotate(-90 50 50)">
+                @foreach (var arc in Model.Arcs.Where(a => a.DashArray is not null))
+                {
+                    <circle class="admin-donut-arc @arc.Segment.ColorClass" cx="50" cy="50" r="40" pathLength="100"
+                            stroke-dasharray="@arc.DashArray" stroke-dashoffset="@arc.DashOffset" data-tip="@arc.Tip" />
+                }
+            </g>
+        </svg>
+        <div class="admin-donut-total">
+            <span class="admin-donut-total-value">@Model.Total</span>
+            <span class="admin-donut-total-label">@Model.TotalLabel</span>
+        </div>
+    </div>
+    @if (Model.Total == 0)
+    {
+        <p class="admin-chart-empty">@Model.EmptyText</p>
+    }
+    else
+    {
+        <ul class="admin-chart-legend">
+            @foreach (var arc in Model.Arcs)
+            {
+                var segment = arc.Segment;
+                <li>
+                    <span class="admin-legend-swatch @segment.ColorClass" aria-hidden="true">@segment.Icon</span>
+                    @if (segment.Url is not null)
+                    {
+                        <a href="@segment.Url" class="admin-legend-name">@segment.Label</a>
+                    }
+                    else
+                    {
+                        <span class="admin-legend-name">@segment.Label</span>
+                    }
+                    <span class="admin-legend-value">@segment.Count</span>
+                    <span class="admin-legend-share">@arc.Percent</span>
+                </li>
+            }
+        </ul>
+    }
+</div>

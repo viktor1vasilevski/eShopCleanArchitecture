@@ -1,0 +1,62 @@
+@using eShopMonolith.Web.Areas.Admin.Models.Dashboard
+@model SalesChartViewModel
+@{
+    var bars = Model.Bars;
+}
+@if (!Model.HasSales)
+{
+    <p class="admin-chart-empty">No sales in the last 30 days.</p>
+}
+else
+{
+    <div class="admin-chart admin-sales-chart">
+        <div class="admin-sales-axis" aria-hidden="true">
+            <span class="admin-sales-axis-top">@Model.AxisLabel(Model.AxisMax)</span>
+            <span class="admin-sales-axis-middle">@Model.AxisLabel(Model.AxisMax / 2)</span>
+            <span class="admin-sales-axis-bottom">0</span>
+        </div>
+        @* Stretched to the card (preserveAspectRatio="none"); the lines keep 1px with non-scaling-stroke. *@
+        <svg class="admin-sales-plot" viewBox="0 0 @SalesChartViewModel.PlotWidth @SalesChartViewModel.PlotHeight"
+             preserveAspectRatio="none" role="img"
+             aria-label="Sales per day for the last 30 days. The table below has the numbers.">
+            <line class="admin-chart-grid" x1="0" x2="@SalesChartViewModel.PlotWidth" y1="0" y2="0" vector-effect="non-scaling-stroke" />
+            <line class="admin-chart-grid" x1="0" x2="@SalesChartViewModel.PlotWidth" y1="@(SalesChartViewModel.PlotHeight / 2)" y2="@(SalesChartViewModel.PlotHeight / 2)" vector-effect="non-scaling-stroke" />
+            @foreach (var bar in bars)
+            {
+                <g class="admin-sales-day" data-tip="@bar.Tip">
+                    <rect class="admin-chart-hit" x="@bar.SlotX" y="0" width="@bar.SlotWidth" height="@SalesChartViewModel.PlotHeight" />
+                    @if (bar.Day.Revenue > 0)
+                    {
+                        <rect class="admin-chart-fill-1" x="@bar.X" y="@bar.Y" width="@bar.Width" height="@bar.Height" />
+                    }
+                </g>
+            }
+            <line class="admin-chart-baseline" x1="0" x2="@SalesChartViewModel.PlotWidth" y1="@SalesChartViewModel.PlotHeight" y2="@SalesChartViewModel.PlotHeight" vector-effect="non-scaling-stroke" />
+        </svg>
+        <div class="admin-sales-dates" aria-hidden="true">
+            <span>@bars[0].Day.Date.ToString("d MMM")</span>
+            <span>@bars[bars.Count / 2].Day.Date.ToString("d MMM")</span>
+            <span>@bars[^1].Day.Date.ToString("d MMM")</span>
+        </div>
+    </div>
+    <details class="admin-chart-table">
+        <summary>Show as a table</summary>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr><th scope="col">Day</th><th scope="col" class="text-end">Orders</th><th scope="col" class="text-end">Revenue</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var bar in bars.Reverse())
+                    {
+                        <tr>
+                            <td>@bar.Day.Date.ToString("d MMM yyyy")</td>
+                            <td class="text-end">@bar.Day.OrderCount</td>
+                            <td class="text-end">@bar.Day.Revenue.ToString("N2")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </details>
+}

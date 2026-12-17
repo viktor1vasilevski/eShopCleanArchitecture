@@ -267,6 +267,11 @@ Content Security Policy, hardened cookies, rate limits, 2FA for the admin and no
 5. [`AccountService`](../src/eShopMonolith.Application/Services/AccountService.cs) – the account rules behind the
    [`IIdentityAccounts`](../src/eShopMonolith.Application/Interfaces/IIdentityAccounts.cs) port; "forgot password"
    answers the same for every address.
+6. The dashboard charts ([`_SalesChart`](../src/eShopMonolith.Web/Areas/Admin/Views/Dashboard/_SalesChart.cshtml),
+   [`_DonutChart`](../src/eShopMonolith.Web/Areas/Admin/Views/Dashboard/_DonutChart.cshtml)) – charts under the same
+   CSP without a library: SVG drawn on the server sizes its marks with attributes (`height`, `stroke-dasharray`), not
+   `style`; [`dashboard-charts.js`](../src/eShopMonolith.Web/wwwroot/js/admin/dashboard-charts.js) moves the tooltip
+   through the CSSOM, which the CSP allows.
 
 **Proof.** [`RazorContentSecurityPolicyTests`](../tests/eShopMonolith.ArchitectureTests/RazorContentSecurityPolicyTests.cs),
 [`SecurityHeadersTests`](../tests/eShopMonolith.IntegrationTests/SecurityHeadersTests.cs),
