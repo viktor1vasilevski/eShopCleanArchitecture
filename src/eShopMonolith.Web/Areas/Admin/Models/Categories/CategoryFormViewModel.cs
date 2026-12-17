@@ -20,4 +20,7 @@ public sealed class CategoryFormViewModel
 
     /// <summary>Read-only details shown on the edit page; not posted back.</summary>
     public AuditInfoViewModel? Audit { get; set; }
+
+    /// <summary>Edit only, read-only like <see cref="Audit"/>.</summary>
+    public int ProductCount { get; set; }
 }

@@ -119,7 +119,9 @@ public sealed class CategoriesController(
         if (current.IsFailure)
             return NotFound();
 
-        model.Audit = ToForm(current.Value).Audit;
+        var saved = ToForm(current.Value);
+        model.Audit = saved.Audit;
+        model.ProductCount = saved.ProductCount;
         return View(nameof(Edit), model);
     }
 
@@ -129,5 +131,6 @@ public sealed class CategoriesController(
         Description = category.Description,
         ConcurrencyToken = category.ConcurrencyToken,
         Audit = new AuditInfoViewModel(category.Id, category.CreatedAtUtc, category.UpdatedAtUtc),
+        ProductCount = category.ProductCount,
     };
 }
