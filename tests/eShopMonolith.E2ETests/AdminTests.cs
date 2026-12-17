@@ -63,6 +63,12 @@ public sealed class AdminTests(ShopInBrowser shop)
         // The browser really loaded it from blob storage (naturalWidth is 0 for a broken image).
         await Expect(saved).ToHaveJSPropertyAsync("naturalWidth", 1);
 
+        // The visibility button sits inside the product form's layout but submits its own form.
+        await page.GetByRole(AriaRole.Link, new() { Name = productName }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Hide from shop" }).ClickAsync();
+        await Expect(page.GetByText("The product is now hidden from the shop.")).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Show in shop" })).ToBeVisibleAsync();
+
         // discount-form.js: only the picker of the chosen scope is shown, and the help text of the chosen type.
         var discountName = CatalogTestData.Unique("Winter sale");
         await page.GotoAsync("/Admin/Discounts/Create");

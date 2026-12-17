@@ -68,6 +68,20 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Category_edit_page_shows_how_many_products_it_has_with_a_link_to_them()
+    {
+        var categoryId = await factory.CreateCategoryAsync();
+        await factory.CreateProductAsync(categoryId, CatalogTestData.Unique("Lamp"));
+        await factory.CreateProductAsync(categoryId, CatalogTestData.Unique("Lamp"));
+        using var client = await factory.CreateAdminClientAsync();
+
+        var html = await client.GetStringAsync($"/Admin/Categories/Edit/{categoryId}");
+
+        Assert.Contains("2 products in this category.", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/Admin/Products?categoryId={categoryId}\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Admin_creates_a_category_and_a_product_through_the_forms()
     {
         using var client = await factory.CreateAdminClientAsync();

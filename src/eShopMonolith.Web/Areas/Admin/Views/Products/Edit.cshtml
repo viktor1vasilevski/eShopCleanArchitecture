@@ -6,20 +6,14 @@
 
 <partial name="_BackLink" model="@("All products")" />
 
-<div class="row g-4">
-    <div class="col-12 col-lg-8 col-xl-7">
-        <form asp-action="Edit" asp-route-id="@id" method="post" enctype="multipart/form-data" class="admin-card">
-            <input type="hidden" asp-for="ConcurrencyToken" />
-            <partial name="_ProductForm" model="Model" />
-            <div class="admin-form-actions">
-                <button type="submit" class="btn btn-primary px-4">Save</button>
-                <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
-                <a asp-action="Edit" asp-route-id="@id" class="btn btn-link ms-sm-auto">Reload</a>
-            </div>
-        </form>
+<form asp-action="Edit" asp-route-id="@id" method="post" enctype="multipart/form-data" class="admin-form-layout">
+    <input type="hidden" asp-for="ConcurrencyToken" />
+    <div class="admin-card admin-form-main">
+        <partial name="_ProductForm" model="Model" />
     </div>
-    <div class="col-12 col-lg-4 col-xl-3">
-        <div class="admin-card mb-4">
+    <div class="admin-form-side">
+        <partial name="_ProductImageField" model="Model" />
+        <div class="admin-card">
             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                 <span class="admin-card-title mb-0">Visibility</span>
                 @if (Model.IsActive)
@@ -34,10 +28,8 @@
             <p class="admin-card-text mb-3">
                 @(Model.IsActive ? "Customers can see and find this product." : "Customers cannot see this product.")
             </p>
-            <form method="post" asp-action="@(Model.IsActive ? "Deactivate" : "Activate")" asp-route-id="@id">
-                <input type="hidden" name="returnUrl" value="@Url.Action("Edit", new { id })" />
-                <button type="submit" class="btn btn-outline-secondary w-100">@(Model.IsActive ? "Hide from shop" : "Show in shop")</button>
-            </form>
+            @* Submits the form below: forms cannot be nested, and this one is not the product form's default button. *@
+            <button type="submit" form="visibility-form" class="btn btn-outline-secondary w-100">@(Model.IsActive ? "Hide from shop" : "Show in shop")</button>
         </div>
         @if (Model.Audit is not null)
         {
@@ -46,7 +38,16 @@
             </div>
         }
     </div>
-</div>
+    <div class="admin-form-actions">
+        <button type="submit" class="btn btn-primary px-4">Save</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+        <a asp-action="Edit" asp-route-id="@id" class="btn btn-link ms-sm-auto">Reload</a>
+    </div>
+</form>
+
+<form id="visibility-form" method="post" asp-action="@(Model.IsActive ? "Deactivate" : "Activate")" asp-route-id="@id">
+    <input type="hidden" name="returnUrl" value="@Url.Action("Edit", new { id })" />
+</form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

@@ -5,29 +5,40 @@
 
 <partial name="_BackLink" model="@("All products")" />
 
-<div class="row">
-    <div class="col-12 col-lg-8 col-xl-7">
-        @if (Model.Categories.Count == 0)
-        {
+@if (Model.Categories.Count == 0)
+{
+    <div class="row">
+        <div class="col-12 col-lg-8 col-xl-7">
             <div class="admin-card admin-empty">
                 <div class="admin-empty-title">Create a category first</div>
                 <p class="mb-3">Every product belongs to a category.</p>
                 <a asp-controller="Categories" asp-action="Create" class="btn btn-primary">+ New category</a>
             </div>
-        }
-        else
-        {
-            <form asp-action="Create" method="post" enctype="multipart/form-data" class="admin-card">
-                <partial name="_ProductForm" model="Model" />
-                <p class="form-text mt-3 mb-0">New products are visible in the shop right away. You can hide them later.</p>
-                <div class="admin-form-actions">
-                    <button type="submit" class="btn btn-primary px-4">Create product</button>
-                    <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
-                </div>
-            </form>
-        }
+        </div>
     </div>
-</div>
+}
+else
+{
+    <form asp-action="Create" method="post" enctype="multipart/form-data" class="admin-form-layout">
+        <div class="admin-card admin-form-main">
+            <partial name="_ProductForm" model="Model" />
+        </div>
+        <div class="admin-form-side">
+            <partial name="_ProductImageField" model="Model" />
+            <div class="admin-card">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <span class="admin-card-title mb-0">Visibility</span>
+                    <span class="admin-badge admin-badge-success">Visible</span>
+                </div>
+                <p class="admin-card-text">New products are visible in the shop right away. You can hide them later.</p>
+            </div>
+        </div>
+        <div class="admin-form-actions">
+            <button type="submit" class="btn btn-primary px-4">Create product</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+    </form>
+}
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

@@ -520,6 +520,43 @@ body.admin .btn-primary {
   margin-top: 1.5rem;
 }
 
+/* A form with a side column (product): the details, then the side cards, then the buttons; on a wide screen the side
+   column sits next to the details and the buttons under them. The form wraps it all, because the image is a field. */
+.admin-form-layout {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-areas: "main" "side" "actions";
+}
+
+.admin-form-main {
+  grid-area: main;
+}
+
+.admin-form-layout > .admin-form-side {
+  grid-area: side;
+}
+
+.admin-form-layout > .admin-form-actions {
+  grid-area: actions;
+  margin-top: 0;
+}
+
+@media (min-width: 992px) {
+  .admin-form-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    /* The last row takes the rest: a tall side column does not push the buttons away from the details. */
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "main side" "actions side";
+    align-items: start;
+  }
+}
+
+.admin-form-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
 .admin-meta {
   font-size: 0.85rem;
   color: var(--admin-text-muted);
@@ -612,10 +649,6 @@ body.admin .btn-primary {
   background: var(--admin-bg);
   color: var(--admin-text-muted);
   font-size: 0.9rem;
-}
-
-.admin-image-field .admin-image-preview {
-  max-width: 16rem;
 }
 
 /* ---------- Stars: see stars.css (shared by the shop and the admin area) ---------- */
