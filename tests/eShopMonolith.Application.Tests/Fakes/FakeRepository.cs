@@ -51,6 +51,19 @@ internal class FakeRepository<T> : IRepository<T> where T : Entity
     public Task<int> CountAsync(Expression<Func<T, bool>>? filter = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(filter is null ? Items.Count : Items.AsQueryable().Count(filter));
 
+    public Task<IReadOnlyDictionary<TKey, int>> CountByAsync<TKey>(
+        Expression<Func<T, TKey>> key,
+        Expression<Func<T, bool>>? filter = null,
+        CancellationToken cancellationToken = default)
+        where TKey : notnull
+    {
+        var query = Items.AsQueryable();
+        if (filter is not null)
+            query = query.Where(filter);
+
+        return Task.FromResult<IReadOnlyDictionary<TKey, int>>(query.GroupBy(key).ToDictionary(g => g.Key, g => g.Count()));
+    }
+
     public void Add(T entity) => Items.Add(entity);
 
     public void Remove(T entity) => Items.Remove(entity);

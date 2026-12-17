@@ -86,6 +86,24 @@ public sealed class AdminTests(ShopInBrowser shop)
         await Expect(page.GetByText($"Discount \"{discountName}\" was created.")).ToBeVisibleAsync();
     });
 
+    [Fact]
+    public Task The_dashboard_chart_shows_a_tooltip_on_hover() => shop.RunAsync(async page =>
+    {
+        await shop.App.CreateProductAsync(await shop.App.CreateCategoryAsync(CatalogTestData.Unique("Lamps")));
+        await SignInWithCodeAsync(page);
+
+        // dashboard-charts.js: the text comes from the arc's data-tip. The first arc starts at 12 o'clock, so a point
+        // just right of the top of the ring is on it (the ring's centre is a hole).
+        var arc = page.Locator("section", new() { Has = page.GetByRole(AriaRole.Heading, new() { Name = "Stock of visible products" }) })
+            .Locator(".admin-donut-arc").First;
+        var box = (await arc.BoundingBoxAsync())!;
+        await arc.HoverAsync(new() { Position = new() { X = box.Width / 2 + 4, Y = 2 }, Force = true });
+
+        var tooltip = page.Locator(".admin-chart-tooltip");
+        await Expect(tooltip).ToBeVisibleAsync();
+        await Expect(tooltip).ToHaveTextAsync(new Regex(@"^[\w ()1–5-]+: \d+ \(\d+%\)$"));
+    });
+
     private async Task SignInWithCodeAsync(IPage page)
     {
         var (email, password, key) = await shop.App.CreateAdminAsync();

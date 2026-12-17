@@ -45,6 +45,13 @@ public interface IRepository<T> where T : Entity
 
     Task<int> CountAsync(Expression<Func<T, bool>>? filter = null, CancellationToken cancellationToken = default);
 
+    /// <summary>One <c>GROUP BY</c>: the number of rows per key. A key no row has is missing, not 0.</summary>
+    Task<IReadOnlyDictionary<TKey, int>> CountByAsync<TKey>(
+        Expression<Func<T, TKey>> key,
+        Expression<Func<T, bool>>? filter = null,
+        CancellationToken cancellationToken = default)
+        where TKey : notnull;
+
     void Add(T entity);
 
     void Remove(T entity);

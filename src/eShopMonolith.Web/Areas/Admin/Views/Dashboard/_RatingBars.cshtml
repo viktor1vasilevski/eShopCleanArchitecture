@@ -1,0 +1,30 @@
+@using eShopMonolith.Application.Responses.Statistics
+@using eShopMonolith.Web.Areas.Admin.Models.Dashboard
+@model IReadOnlyList<RatingCountResponse>
+@{
+    // The longest bar is the most common rating; the others are measured against it.
+    var max = Math.Max(1, Model.Max(r => r.Count));
+}
+@if (Model.Sum(r => r.Count) == 0)
+{
+    <p class="admin-chart-empty">No approved reviews yet.</p>
+}
+else
+{
+    <ul class="admin-chart admin-meter-list">
+        @foreach (var rating in Model)
+        {
+            <li data-tip="@rating.Stars @(rating.Stars == 1 ? "star" : "stars"): @rating.Count @(rating.Count == 1 ? "review" : "reviews")">
+                <span class="admin-meter-name">@rating.Stars <span aria-hidden="true">★</span><span class="visually-hidden">@(rating.Stars == 1 ? "star" : "stars")</span></span>
+                <svg class="admin-meter-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+                    <rect class="admin-meter-track" width="100" height="10" />
+                    @if (rating.Count > 0)
+                    {
+                        <rect class="admin-chart-fill-1" width="@Svg.Number(rating.Count * 100.0 / max)" height="10" />
+                    }
+                </svg>
+                <span class="admin-meter-value">@rating.Count</span>
+            </li>
+        }
+    </ul>
+}

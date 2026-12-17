@@ -1,7 +1,33 @@
+@using eShopMonolith.Application.Responses.Statistics
+@using eShopMonolith.Domain.Enums
+@using eShopMonolith.Web.Areas.Admin.Models.Dashboard
 @model eShopMonolith.Web.Areas.Admin.Models.DashboardViewModel
 @{
     ViewData["Title"] = "Dashboard";
     var catalog = Model.Catalog;
+    var statistics = Model.Statistics;
+
+    // Categorical colours in a fixed order (admin.css), checked for colour blindness as a set.
+    var statusColors = new Dictionary<OrderStatus, string>
+    {
+        [OrderStatus.Placed] = "admin-chart-fill-1",
+        [OrderStatus.Shipped] = "admin-chart-fill-2",
+        [OrderStatus.Delivered] = "admin-chart-fill-3",
+        [OrderStatus.Cancelled] = "admin-chart-fill-4",
+    };
+    var orders = new DonutChartViewModel("Orders by status", "orders", "No orders yet.",
+        statistics.OrdersByStatus
+            .Select(s => new DonutSegment(s.Status.ToString(), s.Count, statusColors[s.Status],
+                Url.Action("Index", "Orders", new { status = s.Status })))
+            .ToList());
+
+    var stock = statistics.Stock;
+    var stockChart = new DonutChartViewModel("Stock of visible products", "products", "No products in the shop yet.",
+    [
+        new("In stock", stock.InStock, "admin-chart-good", Icon: "✓"),
+        new($"Low (1–{StockLevelsResponse.LowStockLimit})", stock.Low, "admin-chart-warning", Icon: "!"),
+        new("Out of stock", stock.OutOfStock, "admin-chart-critical", Icon: "✕"),
+    ]);
 }
 
 <div class="admin-card admin-hero mb-4">
@@ -10,6 +36,13 @@
 </div>
 
 <div class="row g-3 g-lg-4 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <a class="admin-card admin-card-link" asp-controller="Orders" asp-action="Index">
+            <div class="admin-card-text">Sales, last @ShopStatisticsResponse.SalesDays days</div>
+            <div class="admin-stat-value">@statistics.SalesRevenue.ToString("N2")</div>
+            <div class="admin-stat-note">@statistics.SalesOrderCount @(statistics.SalesOrderCount == 1 ? "order" : "orders")</div>
+        </a>
+    </div>
     <div class="col-12 col-sm-6 col-xl-3">
         <a class="admin-card admin-card-link" asp-controller="Orders" asp-action="Index" asp-route-status="Placed">
             <div class="admin-card-text">Orders to ship</div>
@@ -31,29 +64,54 @@
 </div>
 
 <div class="row g-3 g-lg-4 mb-4">
-    <div class="col-12 col-sm-6 col-xl-3">
-        <a class="admin-card admin-card-link" asp-controller="Categories" asp-action="Index">
-            <div class="admin-card-text">Categories</div>
-            <div class="admin-stat-value">@catalog.CategoryCount</div>
-        </a>
+    <div class="col-12 col-xl-8">
+        <section class="admin-card h-100" aria-labelledby="sales-title">
+            <h2 id="sales-title" class="admin-card-title">Sales, last @ShopStatisticsResponse.SalesDays days</h2>
+            <p class="admin-card-text mb-3">Revenue per day (UTC); cancelled orders are left out.</p>
+            <partial name="_SalesChart" model="SalesChartViewModel.From(statistics.Sales)" />
+        </section>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Index">
-            <div class="admin-card-text">Products</div>
-            <div class="admin-stat-value">@catalog.ProductCount</div>
-        </a>
+    <div class="col-12 col-md-6 col-xl-4">
+        <section class="admin-card h-100" aria-labelledby="orders-title">
+            <h2 id="orders-title" class="admin-card-title mb-3">@orders.Title</h2>
+            <partial name="_DonutChart" model="orders" />
+        </section>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Index" asp-route-status="@ProductsController.StatusActive">
-            <div class="admin-card-text">Visible in shop</div>
-            <div class="admin-stat-value">@catalog.ActiveProductCount</div>
-        </a>
+    <div class="col-12 col-md-6 col-xl-4">
+        <section class="admin-card h-100" aria-labelledby="stock-title">
+            <h2 id="stock-title" class="admin-card-title mb-3">@stockChart.Title</h2>
+            <partial name="_DonutChart" model="stockChart" />
+        </section>
     </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-        <a class="admin-card admin-card-link" asp-controller="Products" asp-action="Index" asp-route-status="@ProductsController.StatusInactive">
-            <div class="admin-card-text">Hidden</div>
-            <div class="admin-stat-value">@catalog.HiddenProductCount</div>
-        </a>
+    <div class="col-12 col-md-6 col-xl-4">
+        <section class="admin-card h-100" aria-labelledby="ratings-title">
+            <h2 id="ratings-title" class="admin-card-title">Ratings</h2>
+            <p class="admin-card-text mb-3">@statistics.ReviewCount approved @(statistics.ReviewCount == 1 ? "review" : "reviews")</p>
+            <partial name="_RatingBars" model="statistics.Ratings" />
+        </section>
+    </div>
+    <div class="col-12 col-md-6 col-xl-4">
+        <section class="admin-card h-100" aria-labelledby="catalog-title">
+            <h2 id="catalog-title" class="admin-card-title mb-3">Catalog</h2>
+            <div class="admin-stat-grid">
+                <a asp-controller="Categories" asp-action="Index">
+                    <span class="admin-card-text">Categories</span>
+                    <span class="admin-stat-value">@catalog.CategoryCount</span>
+                </a>
+                <a asp-controller="Products" asp-action="Index">
+                    <span class="admin-card-text">Products</span>
+                    <span class="admin-stat-value">@catalog.ProductCount</span>
+                </a>
+                <a asp-controller="Products" asp-action="Index" asp-route-status="@ProductsController.StatusActive">
+                    <span class="admin-card-text">Visible in shop</span>
+                    <span class="admin-stat-value">@catalog.ActiveProductCount</span>
+                </a>
+                <a asp-controller="Products" asp-action="Index" asp-route-status="@ProductsController.StatusInactive">
+                    <span class="admin-card-text">Hidden</span>
+                    <span class="admin-stat-value">@catalog.HiddenProductCount</span>
+                </a>
+            </div>
+        </section>
     </div>
 </div>
 
@@ -92,3 +150,7 @@
         </a>
     </div>
 </div>
+
+@section Scripts {
+    <script src="~/js/admin/dashboard-charts.js" asp-append-version="true"></script>
+}

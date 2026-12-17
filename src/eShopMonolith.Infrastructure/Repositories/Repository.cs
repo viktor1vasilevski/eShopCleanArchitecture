@@ -59,6 +59,22 @@ internal class Repository<T>(AppDbContext db) : IRepository<T> where T : Entity
     public Task<int> CountAsync(Expression<Func<T, bool>>? filter = null, CancellationToken cancellationToken = default) =>
         filter is null ? Set.CountAsync(cancellationToken) : Set.CountAsync(filter, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<TKey, int>> CountByAsync<TKey>(
+        Expression<Func<T, TKey>> key,
+        Expression<Func<T, bool>>? filter = null,
+        CancellationToken cancellationToken = default)
+        where TKey : notnull
+    {
+        IQueryable<T> query = Set.AsNoTracking();
+        if (filter is not null)
+            query = query.Where(filter);
+
+        return await query
+            .GroupBy(key)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
+    }
+
     public void Add(T entity) => Set.Add(entity);
 
     public void Remove(T entity) => Set.Remove(entity);

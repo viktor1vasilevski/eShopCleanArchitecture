@@ -651,6 +651,290 @@ body.admin .btn-primary {
   font-size: 0.9rem;
 }
 
+/* ---------- Dashboard charts ---------- */
+
+/* Categorical slots in a fixed order and the status colours, checked for colour blindness as sets (docs/prompts/37).
+   Three of them are below 3:1 against white, so every chart also shows its names and numbers as text. */
+.admin-chart-fill-1 { --admin-chart-color: #257de0; }
+.admin-chart-fill-2 { --admin-chart-color: #f47230; }
+.admin-chart-fill-3 { --admin-chart-color: #00b894; }
+.admin-chart-fill-4 { --admin-chart-color: #f2a600; }
+.admin-chart-good { --admin-chart-color: #0aac23; }
+.admin-chart-warning { --admin-chart-color: #fbb315; }
+.admin-chart-critical { --admin-chart-color: #dc3c3d; }
+
+.admin-stat-note {
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+}
+
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.admin-stat-grid a {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--admin-bg);
+  color: inherit;
+  text-decoration: none;
+}
+
+.admin-stat-grid a:hover,
+.admin-stat-grid a:focus-visible {
+  background: var(--admin-accent-soft);
+}
+
+.admin-stat-grid .admin-stat-value {
+  font-size: 1.35rem;
+}
+
+.admin-chart-empty {
+  margin: 0;
+  color: var(--admin-text-muted);
+}
+
+/* Sales: the axis labels are HTML next to a stretched SVG, so they keep their size on every screen. */
+.admin-sales-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 12rem auto;
+  column-gap: 0.5rem;
+}
+
+.admin-sales-axis {
+  position: relative;
+  min-width: 2.5rem;
+  font-size: 0.75rem;
+  color: var(--admin-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-sales-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.admin-sales-axis-top { top: 0; }
+.admin-sales-axis-middle { top: 50%; }
+.admin-sales-axis-bottom { top: 100%; }
+
+.admin-sales-plot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.admin-sales-dates {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--admin-text-muted);
+}
+
+.admin-chart-grid {
+  stroke: var(--admin-border);
+  stroke-width: 1;
+}
+
+.admin-chart-baseline {
+  stroke: #c2c2c2;
+  stroke-width: 1;
+}
+
+/* The whole day is the hover target; a light band marks it. */
+.admin-chart-hit {
+  fill: transparent;
+}
+
+.admin-sales-day:hover .admin-chart-hit {
+  fill: var(--admin-accent-soft);
+}
+
+.admin-sales-day rect:not(.admin-chart-hit),
+.admin-meter-bar rect:not(.admin-meter-track) {
+  fill: var(--admin-chart-color);
+}
+
+.admin-chart-table summary {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--admin-text-muted);
+  cursor: pointer;
+}
+
+/* Donuts */
+.admin-donut-chart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.admin-donut {
+  position: relative;
+  flex: none;
+  width: 9.5rem;
+}
+
+.admin-donut svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.admin-donut-track,
+.admin-donut-arc {
+  fill: none;
+  stroke-width: 16;
+}
+
+.admin-donut-track {
+  stroke: var(--admin-bg);
+}
+
+.admin-donut-arc {
+  stroke: var(--admin-chart-color);
+}
+
+.admin-donut-arc:hover {
+  stroke-width: 19;
+}
+
+.admin-donut-total {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.admin-donut-total-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.admin-donut-total-label {
+  font-size: 0.75rem;
+  color: var(--admin-text-muted);
+}
+
+.admin-chart-legend {
+  flex: 1;
+  min-width: 11rem;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.admin-chart-legend li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-legend-swatch {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 0.25rem;
+  background: var(--admin-chart-color);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.admin-legend-swatch.admin-chart-warning {
+  color: #0b0b0b;
+}
+
+a.admin-legend-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.admin-legend-name:hover,
+a.admin-legend-name:focus-visible {
+  color: var(--admin-accent);
+  text-decoration: underline;
+}
+
+.admin-legend-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-legend-share {
+  color: var(--admin-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Ratings: a name, a bar and a figure per row. */
+.admin-meter-list {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-meter-list li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.admin-meter-bar {
+  display: block;
+  width: 100%;
+  height: 0.625rem;
+  border-radius: 0.25rem;
+}
+
+.admin-meter-track {
+  fill: var(--admin-bg);
+}
+
+.admin-meter-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.admin-chart-tooltip {
+  position: fixed;
+  z-index: 1080;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.375rem;
+  background: var(--admin-sidebar-bg);
+  color: #fff;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--admin-shadow);
+}
+
 /* ---------- Stars: see stars.css (shared by the shop and the admin area) ---------- */
 
 /* ---------- Reviews ---------- */
