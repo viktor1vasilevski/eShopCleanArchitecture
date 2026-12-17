@@ -11,8 +11,8 @@ public static class SecurityHeaders
         "default-src 'self'; " +
         "script-src 'self'; " +
         "style-src 'self'; " +
-        // data: Bootstrap's built-in SVG icons (in its CSS); blob: the product image preview before upload.
-        "img-src 'self' data: blob:; " +
+        // data: Bootstrap's built-in SVG icons (in its CSS).
+        "img-src 'self' data:; " +
         "font-src 'self'; " +
         "connect-src 'self'; " +
         // An injected form cannot post elsewhere. One exception, for one response: the consent page (AllowFormTarget).

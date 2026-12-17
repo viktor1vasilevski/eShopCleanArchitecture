@@ -17,7 +17,7 @@
         }
         else
         {
-            <form asp-action="Create" method="post" class="admin-card">
+            <form asp-action="Create" method="post" enctype="multipart/form-data" class="admin-card">
                 <partial name="_ProductForm" model="Model" />
                 <p class="form-text mt-3 mb-0">New products are visible in the shop right away. You can hide them later.</p>
                 <div class="admin-form-actions">
@@ -31,4 +31,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/admin/product-image.js" asp-append-version="true"></script>
 }

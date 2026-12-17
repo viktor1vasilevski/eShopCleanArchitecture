@@ -77,6 +77,7 @@ factory and one database and run **one after another**. Consequences:
 | `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
 | `client.LoginAsync(email, password)` | posts the login form |
 | `client.UploadFileAsync(page, postPath, field, fileName, bytes, contentType)` | multipart upload with the anti-forgery token |
+| `client.SubmitMultipartFormAsync(page, postPath, fields, file?)` | a form with a file input, sent the way a browser without JavaScript sends it (`UploadedFile`) |
 
 **E-mails**: the factory replaces `IEmailSender` with `factory.Emails` (`CapturingEmailSender`). A commit with an outbox
 message signals the background work, as in production; the factory only shortens its intervals

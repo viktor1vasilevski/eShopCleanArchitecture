@@ -1,5 +1,6 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Requests.Product;
+using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
 using eShopMonolith.Domain.Entities;
@@ -12,11 +13,18 @@ public sealed class ProductServiceTests
     private readonly FakeProductRepository _products = new();
     private readonly FakeRepository<Category> _categories = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeImageStorage _storage = new();
     private readonly Category _lamps = Category.Create("Lamps", null);
 
     public ProductServiceTests() => _categories.Items.Add(_lamps);
 
-    private ProductService CreateService() => new(_products, _categories, _unitOfWork);
+    private ProductService CreateService() => new(_products, _categories, new ProductImageFiles(_storage), _unitOfWork);
+
+    /// <summary>What the form's script does as soon as a file is chosen.</summary>
+    private async Task<Guid> StageAsync(byte[]? content = null) =>
+        (await new ProductImageFiles(_storage).StageAsync(new MemoryStream(content ?? TestImages.Png()), CancellationToken.None)).Value;
+
+    private IEnumerable<string> ProductFiles => _storage.Files.Keys.Where(name => name.StartsWith("products/", StringComparison.Ordinal));
 
     private Product AddProduct()
     {
@@ -91,6 +99,112 @@ public sealed class ProductServiceTests
         Assert.True(result.IsSuccess);
         Assert.Same(desks, product.Category);
         Assert.Equal(12m, product.Price.Value);
+    }
+
+    // ---------------------------------------------------------------- the image, in the same save
+
+    [Fact]
+    public async Task Create_with_a_staged_image_saves_both_at_once_and_deletes_the_staged_file()
+    {
+        var staged = await StageAsync();
+
+        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 10m, 1, _lamps.Id, staged));
+
+        Assert.True(result.IsSuccess);
+        var product = Assert.Single(_products.Items);
+        Assert.Equal(1, _unitOfWork.SaveCount);
+        Assert.Equal([product.Image!.BlobName], _storage.Files.Keys);
+        Assert.StartsWith($"products/{product.Id}/", product.Image.BlobName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Create_with_a_staged_image_that_is_gone_saves_nothing()
+    {
+        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 10m, 1, _lamps.Id, Guid.NewGuid()));
+
+        Assert.Equal(CatalogErrors.StagedImageNotFound, result.Error);
+        Assert.Empty(_products.Items);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Create_with_invalid_data_writes_no_file_and_keeps_the_staged_one()
+    {
+        var staged = await StageAsync();
+
+        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 9.999m, 1, _lamps.Id, staged));
+
+        Assert.Equal(DomainErrorCodes.PriceTooManyDecimals, result.Error.Code);
+        Assert.Equal([ProductImageFiles.StagedName(staged)], _storage.Files.Keys);
+    }
+
+    [Fact]
+    public async Task A_failed_save_deletes_the_new_file_and_keeps_the_staged_one_for_another_try()
+    {
+        var staged = await StageAsync();
+        _unitOfWork.NextResult = Result.Failure(CommonErrors.InUse);
+
+        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 10m, 1, _lamps.Id, staged));
+
+        Assert.Equal(CommonErrors.InUse, result.Error);
+        Assert.Equal([ProductImageFiles.StagedName(staged)], _storage.Files.Keys);
+    }
+
+    [Fact]
+    public async Task A_staged_file_is_checked_again_on_save()
+    {
+        // Planted under a staged name without going through the checks.
+        var planted = Guid.NewGuid();
+        _storage.Files[ProductImageFiles.StagedName(planted)] = "<html>"u8.ToArray();
+
+        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 10m, 1, _lamps.Id, planted));
+
+        Assert.Equal(DomainErrorCodes.ProductImageFormatNotSupported, result.Error.Code);
+        Assert.Empty(ProductFiles);
+        Assert.Empty(_products.Items);
+    }
+
+    [Fact]
+    public async Task Update_with_a_staged_image_replaces_the_old_file()
+    {
+        var product = AddProduct();
+        var service = CreateService();
+        await service.UpdateAsync(product.Id, Update(_lamps.Id) with { StagedImageId = await StageAsync() });
+        var first = product.Image!.BlobName;
+
+        var result = await service.UpdateAsync(product.Id, Update(_lamps.Id) with { StagedImageId = await StageAsync() });
+
+        Assert.True(result.IsSuccess);
+        Assert.NotEqual(first, product.Image!.BlobName);
+        Assert.Equal([product.Image.BlobName], _storage.Files.Keys);
+    }
+
+    [Fact]
+    public async Task Update_with_remove_image_clears_it_and_deletes_the_file()
+    {
+        var product = AddProduct();
+        var service = CreateService();
+        await service.UpdateAsync(product.Id, Update(_lamps.Id) with { StagedImageId = await StageAsync() });
+
+        var result = await service.UpdateAsync(product.Id, Update(_lamps.Id) with { RemoveImage = true });
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(product.Image);
+        Assert.Empty(_storage.Files);
+    }
+
+    [Fact]
+    public async Task Update_with_an_unreadable_token_writes_no_file()
+    {
+        var product = AddProduct();
+        var staged = await StageAsync();
+
+        var result = await CreateService().UpdateAsync(
+            product.Id, Update(_lamps.Id, token: ConcurrencyTokens.Invalid) with { StagedImageId = staged });
+
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+        Assert.Null(product.Image);
+        Assert.Equal([ProductImageFiles.StagedName(staged)], _storage.Files.Keys);
     }
 
     [Fact]

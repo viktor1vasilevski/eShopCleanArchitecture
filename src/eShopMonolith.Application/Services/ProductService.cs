@@ -5,12 +5,15 @@ using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Application.Services;
 
+/// <summary>The data and the image of a product are saved together: one Save, one transaction for the database.</summary>
 internal sealed class ProductService(
     IProductRepository products,
     IRepository<Category> categories,
+    ProductImageFiles files,
     IUnitOfWork unitOfWork) : IProductService
 {
     public Task<PagedResult<ProductListItemResponse>> GetPagedAsync(ProductListRequest request, CancellationToken cancellationToken = default)
@@ -57,9 +60,23 @@ internal sealed class ProductService(
         if (created.IsFailure)
             return Result.Failure<Guid>(created.Error);
 
-        products.Add(created.Value);
+        // The id is the domain's, so the image file can be written before the product is saved.
+        var product = created.Value;
+        ProductImage? image = null;
+        if (request.StagedImageId is { } stagedImageId)
+        {
+            var stored = await files.StoreStagedAsync(product.Id, stagedImageId, cancellationToken);
+            if (stored.IsFailure)
+                return Result.Failure<Guid>(stored.Error);
+
+            image = stored.Value;
+            product.SetImage(image);
+        }
+
+        products.Add(product);
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
-        return saved.IsSuccess ? Result.Success(created.Value.Id) : Result.Failure<Guid>(saved.Error);
+        await files.CleanUpAsync(saved, added: image, replaced: null, request.StagedImageId);
+        return saved.IsSuccess ? Result.Success(product.Id) : Result.Failure<Guid>(saved.Error);
     }
 
     public async Task<Result> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken = default)
@@ -90,7 +107,26 @@ internal sealed class ProductService(
         if (changed.IsFailure)
             return changed;
 
-        return await unitOfWork.SaveChangesAsync(cancellationToken);
+        // Only once the data is valid: no file is written for a form that comes back with an error.
+        ProductImage? added = null;
+        ProductImage? replaced = null;
+        if (request.StagedImageId is { } stagedImageId)
+        {
+            var stored = await files.StoreStagedAsync(product.Id, stagedImageId, cancellationToken);
+            if (stored.IsFailure)
+                return stored;
+
+            added = stored.Value;
+            replaced = product.SetImage(added);
+        }
+        else if (request.RemoveImage)
+        {
+            replaced = product.RemoveImage();
+        }
+
+        var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
+        await files.CleanUpAsync(saved, added, replaced, request.StagedImageId);
+        return saved;
     }
 
     public async Task<Result> SetActiveAsync(Guid id, bool isActive, CancellationToken cancellationToken = default)

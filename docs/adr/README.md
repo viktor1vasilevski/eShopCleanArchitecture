@@ -21,6 +21,7 @@ topic.
 | [0013](0013-short-row-locks-for-stock-changes.md) | A short row lock for every stock change (checkout, cancel) | 29 |
 | [0014](0014-browser-tests-at-the-top.md) | A few browser tests (Playwright) at the top of the test pyramid | 30 |
 | [0015](0015-downloads-only-from-allowed-hosts.md) | The server downloads pictures only from allowed hosts, checking every redirect | 33 |
+| [0016](0016-staged-image-uploads.md) | Staged image uploads: the file first, the product with one Save | 35 |
 
 ## Writing a new ADR
 - Next number, file `NNNN-short-title.md`, sections: *Status*, *Context*, *Decision*, *Consequences*, *Alternatives*,

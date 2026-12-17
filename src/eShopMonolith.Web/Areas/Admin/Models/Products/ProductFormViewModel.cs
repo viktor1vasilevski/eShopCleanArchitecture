@@ -31,6 +31,15 @@ public sealed class ProductFormViewModel
     /// <summary>Edit only: the version the form was opened with.</summary>
     public string? ConcurrencyToken { get; set; }
 
+    /// <summary>Only without JavaScript: the script stages the file as soon as it is chosen and clears this field.</summary>
+    public IFormFile? Image { get; set; }
+
+    /// <summary>An image already sent to the server and waiting for Save, so a form error does not lose it.</summary>
+    public Guid? StagedImageId { get; set; }
+
+    [Display(Name = "Remove the image")]
+    public bool RemoveImage { get; set; }
+
     /// <summary>Options for the category drop-down; not posted back.</summary>
     public IReadOnlyList<CategoryOptionResponse> Categories { get; set; } = [];
 

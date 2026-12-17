@@ -362,6 +362,35 @@ resource imagesContainer 'Microsoft.Storage/storageAccounts/blobServices/contain
   }
 }
 
+// An image chosen on the product form waits under temp/ until the product is saved (ProductImageFiles.StagingPrefix).
+// The ones never saved are deleted by the storage itself: no code, no job, no charge. The rule runs once a day.
+resource imagesLifecycle 'Microsoft.Storage/storageAccounts/managementPolicies@2023-05-01' = {
+  parent: storage
+  name: 'default'
+  properties: {
+    policy: {
+      rules: [
+        {
+          name: 'delete-unsaved-product-images'
+          enabled: true
+          type: 'Lifecycle'
+          definition: {
+            filters: {
+              blobTypes: [ 'blockBlob' ]
+              prefixMatch: [ '${names.imagesContainer}/temp/' ]
+            }
+            actions: {
+              baseBlob: {
+                delete: { daysAfterModificationGreaterThan: 1 }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+
 // The app may read, write and delete blobs in the images container only.
 resource blobContributorForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: imagesContainer

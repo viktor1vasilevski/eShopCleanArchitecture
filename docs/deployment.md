@@ -51,7 +51,8 @@ One environment, `dev`, in resource group `rg-eshopmonolith`. No staging slot (F
 Browser / Claude ──HTTPS──► App Service F1 (Linux, app-eshopmonolith-dev-…)
                               │ user-assigned managed identity id-eshopmonolith-dev (no keys anywhere)
                               ├──► Azure SQL serverless, free offer (sql-…, Germany West Central) – Entra-only
-                              ├──► Storage account, container product-images – shared keys off
+                              ├──► Storage account, container product-images – shared keys off; a lifecycle rule
+                              │    deletes unsaved form images (temp/) after a day
                               ├──► Key Vault (RBAC) – the seed admin's e-mail and password
                               ├──► Communication Services + Email (Azure-managed domain) – order and account e-mails
                               └──► Application Insights → Log Analytics (daily cap 0.1 GB)
