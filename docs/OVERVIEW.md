@@ -123,6 +123,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 34. Fewer, better comments – a written rule (why, not what; no history in code; long explanations in `docs/` with a
     pointer) and the code cut to it: about a third of the comment lines in `src` went, no code changed
     ([`34-comment-diet.md`](prompts/34-comment-diet.md), [rule](ways-of-working.md#comments-in-code)).
+35. One Save for a product and its image – the image field is on the product form; a chosen file is staged at once
+    (`temp/`), so a form error does not lose it, and Save stores the data and the image together under the row version;
+    a storage lifecycle rule deletes unsaved files ([`35-product-form-single-save.md`](prompts/35-product-form-single-save.md),
+    [ADR 0016](adr/0016-staged-image-uploads.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

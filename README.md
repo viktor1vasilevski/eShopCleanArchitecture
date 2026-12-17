@@ -89,6 +89,11 @@ Images are stored in Blob Storage. Locally the app uses **Azurite** (`UseDevelop
 The app also starts without Azurite; only images fail and `/health/ready` reports `Unhealthy`.
 Images are served by the app at `/images/products/{productId}/{imageId}` (the container itself stays private).
 
+An image chosen on the product form waits under `temp/` in the container until the product is saved. In Azure a
+lifecycle rule deletes the ones never saved; Azurite has no such rule, so locally they stay. They are harmless; to
+remove them, open the container `product-images` in Azure Storage Explorer (*Emulator & Attached*) and delete the
+`temp` folder.
+
 ### E-mails
 
 Placing, shipping and cancelling an order writes an e-mail to the outbox (`OutboxMessages`) in the same transaction as

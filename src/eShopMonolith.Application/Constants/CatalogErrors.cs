@@ -10,6 +10,9 @@ public static class CatalogErrors
     public static readonly Error ProductNotFound = new("Product.NotFound", "The product was not found.");
     public static readonly Error ImageNotFound = new("ProductImage.NotFound", "The image was not found.");
 
+    public static readonly Error StagedImageNotFound = new(
+        "ProductImage.StagedNotFound", "The chosen image is no longer available. Please choose it again.");
+
     public static readonly Error ImageStorageUnavailable = new(
         "ProductImage.StorageUnavailable", "The image could not be stored right now. Please try again later.");
 

@@ -75,22 +75,34 @@ public static partial class HttpClientExtensions
     /// GETs <paramref name="pagePath"/> for the anti-forgery token, then POSTs a multipart form with one file
     /// (field <paramref name="fieldName"/>) to <paramref name="postPath"/>, like a browser file upload.
     /// </summary>
-    public static async Task<HttpResponseMessage> UploadFileAsync(
-        this HttpClient client, string pagePath, string postPath, string fieldName, string fileName, byte[] content, string contentType)
+    public static Task<HttpResponseMessage> UploadFileAsync(
+        this HttpClient client, string pagePath, string postPath, string fieldName, string fileName, byte[] content, string contentType) =>
+        client.SubmitMultipartFormAsync(
+            pagePath, postPath, new Dictionary<string, string>(), new UploadedFile(fieldName, fileName, content, contentType));
+
+    /// <summary>
+    /// GETs <paramref name="pagePath"/> for the anti-forgery token, then POSTs <paramref name="fields"/> and an optional
+    /// <paramref name="file"/> as a multipart form to <paramref name="postPath"/>: a form with a file input, sent the way a
+    /// browser without JavaScript sends it.
+    /// </summary>
+    public static async Task<HttpResponseMessage> SubmitMultipartFormAsync(
+        this HttpClient client, string pagePath, string postPath, IReadOnlyDictionary<string, string> fields, UploadedFile? file = null)
     {
         var page = await client.GetStringAsync(pagePath);
         var token = AntiForgeryTokenRegex().Match(page).Groups[1].Value;
         if (string.IsNullOrEmpty(token))
             throw new InvalidOperationException($"Anti-forgery token not found on {pagePath}.");
 
-        var file = new ByteArrayContent(content);
-        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        using var form = new MultipartFormDataContent { { new StringContent(token), "__RequestVerificationToken" } };
+        foreach (var (name, value) in fields)
+            form.Add(new StringContent(value), name);
 
-        using var form = new MultipartFormDataContent
+        if (file is not null)
         {
-            { new StringContent(token), "__RequestVerificationToken" },
-            { file, fieldName, fileName },
-        };
+            var content = new ByteArrayContent(file.Content);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(file.ContentType);
+            form.Add(content, file.FieldName, file.FileName);
+        }
 
         return await client.PostAsync(postPath, form);
     }

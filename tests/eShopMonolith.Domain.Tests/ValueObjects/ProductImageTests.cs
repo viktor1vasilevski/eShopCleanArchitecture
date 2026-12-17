@@ -40,6 +40,17 @@ public sealed class ProductImageTests
         Assert.Equal(expectedCode, exception.Code);
     }
 
+    [Theory]
+    [InlineData("image/gif", 10, DomainErrorCodes.ProductImageFormatNotSupported)]
+    [InlineData(ProductImage.Png, 0, DomainErrorCodes.ProductImageEmpty)]
+    [InlineData(ProductImage.Png, ProductImage.MaxSizeInBytes + 1, DomainErrorCodes.ProductImageTooLarge)]
+    public void A_file_without_a_product_is_held_to_the_same_rules(string contentType, long size, string expectedCode)
+    {
+        var exception = Assert.Throws<DomainException>(() => ProductImage.EnsureAllowed(contentType, size));
+
+        Assert.Equal(expectedCode, exception.Code);
+    }
+
     [Fact]
     public void Exactly_the_maximum_size_is_allowed()
     {

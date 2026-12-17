@@ -253,7 +253,11 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   the domain). `IProductImageStorage` (Application) hides the Azure SDK; `BlobProductImageStorage` implements it.
 - **No transaction spans SQL and Blob Storage** – one place where "one transaction" does not help even in a plain
   monolith. Order: upload new blob → save → delete old blob; a failed save deletes the new blob; a failed delete only
-  logs (an orphan file is harmless).
+  logs (an orphan file is harmless). `ProductImageFiles` (Application) holds these steps for both callers.
+- **One Save for the data and the image** ([ADR 0016](adr/0016-staged-image-uploads.md)): a file chosen on the product
+  form is staged at once (`StageImage` → `temp/{stagedImageId}`); Save sends only the id, and `IProductService` checks
+  the file again, writes it under `products/` and saves the product in one transaction with its row version. Unused
+  staged files are deleted by a storage lifecycle rule (`infra/main.bicep`) after a day.
 - The type is detected from the first bytes (`ImageFormatDetector`); the browser's file name and content type are ignored.
 - Served by the app (`ImagesController`, `/images/products/{productId}/{imageId}`): one year `immutable` cache for
   customers, `private` for the admin, 404 for a hidden product's image.
@@ -344,7 +348,7 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
 - Global anti-forgery filter on every unsafe method; local-only redirects.
 - **Security headers** (Phase 10, `Security/SecurityHeaders`, first middleware, set in `OnStarting` so error pages and
   static files get them too): a strict CSP (`'self'` only, no `'unsafe-inline'`; `img-src` also `data:` for
-  Bootstrap's icons and `blob:` for the image preview; Development adds local WebSockets for hot reload),
+  Bootstrap's icons; Development adds local WebSockets for hot reload),
   `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`;
   no `Server` header. Views therefore have no inline code: `wwwroot/js/site.js` (`data-confirm`), `js/admin/*.js`,
   CSS classes (`stars-0 … stars-100` in `css/stars.css`, `shop-narrow`).

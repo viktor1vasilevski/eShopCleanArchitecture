@@ -44,15 +44,21 @@ public sealed class ProductImage : ValueObject
     {
         if (productId == Guid.Empty)
             throw new DomainException(DomainErrorCodes.ProductImageProductRequired, "Product is required.");
-        if (!ExtensionsByContentType.TryGetValue(contentType, out var extension))
+        EnsureAllowed(contentType, sizeInBytes);
+
+        var imageId = Guid.CreateVersion7();
+        return new ProductImage(imageId, $"products/{productId}/{imageId}{ExtensionsByContentType[contentType]}", contentType, sizeInBytes);
+    }
+
+    /// <summary>The file rules on their own, for a file checked before its product exists.</summary>
+    public static void EnsureAllowed(string contentType, long sizeInBytes)
+    {
+        if (!ExtensionsByContentType.ContainsKey(contentType))
             throw new DomainException(DomainErrorCodes.ProductImageFormatNotSupported, "Only JPEG, PNG and WebP images are supported.");
         if (sizeInBytes <= 0)
             throw new DomainException(DomainErrorCodes.ProductImageEmpty, "The image file is empty.");
         if (sizeInBytes > MaxSizeInBytes)
             throw new DomainException(DomainErrorCodes.ProductImageTooLarge, $"The image cannot be larger than {MaxSizeInBytes / 1024 / 1024} MB.");
-
-        var imageId = Guid.CreateVersion7();
-        return new ProductImage(imageId, $"products/{productId}/{imageId}{extension}", contentType, sizeInBytes);
     }
 
     protected override IEnumerable<object?> GetEqualityComponents()

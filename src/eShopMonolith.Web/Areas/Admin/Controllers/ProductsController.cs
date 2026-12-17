@@ -2,11 +2,13 @@ using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Product;
+using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Web.Areas.Admin.Models;
 using eShopMonolith.Web.Areas.Admin.Models.Products;
 using eShopMonolith.Web.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
@@ -34,6 +36,7 @@ public sealed class ProductsController(
         ["Category.NotFound"] = nameof(ProductFormViewModel.CategoryId),
         ["Price."] = nameof(ProductFormViewModel.Price),
         ["Stock."] = nameof(ProductFormViewModel.Stock),
+        ["ProductImage."] = nameof(ProductFormViewModel.Image),
     };
 
     [HttpGet]
@@ -66,10 +69,14 @@ public sealed class ProductsController(
         FormViewAsync(new ProductFormViewModel { CategoryId = categoryId, Stock = 0 }, cancellationToken);
 
     [HttpPost]
+    [RequestSizeLimit(MaxImageRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxImageRequestBytes)]
     public async Task<IActionResult> Create(ProductFormViewModel model, CancellationToken cancellationToken)
     {
+        await StageFormImageAsync(model, cancellationToken);
         var request = new CreateProductRequest(
-            model.Name ?? string.Empty, model.Description, model.Price ?? 0, model.Stock ?? 0, model.CategoryId ?? Guid.Empty);
+            model.Name ?? string.Empty, model.Description, model.Price ?? 0, model.Stock ?? 0, model.CategoryId ?? Guid.Empty,
+            model.StagedImageId);
 
         ModelState.AddValidationErrors(await createValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
@@ -78,13 +85,12 @@ public sealed class ProductsController(
         var result = await productService.CreateAsync(request, cancellationToken);
         if (result.IsFailure)
         {
-            ModelState.AddResultError(result.Error, FieldsByErrorCode);
+            AddResultError(model, result.Error);
             return await FormViewAsync(model, cancellationToken);
         }
 
-        // To the edit page, where the image can be added (an image needs an existing product).
-        SetStatusMessage($"Product \"{request.Name.Trim()}\" was created. You can add an image now.");
-        return RedirectToAction(nameof(Edit), new { id = result.Value });
+        SetStatusMessage($"Product \"{request.Name.Trim()}\" was created.");
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
@@ -108,11 +114,14 @@ public sealed class ProductsController(
     }
 
     [HttpPost]
+    [RequestSizeLimit(MaxImageRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxImageRequestBytes)]
     public async Task<IActionResult> Edit(Guid id, ProductFormViewModel model, CancellationToken cancellationToken)
     {
+        await StageFormImageAsync(model, cancellationToken);
         var request = new UpdateProductRequest(
             model.Name ?? string.Empty, model.Description, model.Price ?? 0, model.Stock ?? 0,
-            model.CategoryId ?? Guid.Empty, model.ConcurrencyToken ?? string.Empty);
+            model.CategoryId ?? Guid.Empty, model.ConcurrencyToken ?? string.Empty, model.StagedImageId, model.RemoveImage);
 
         ModelState.AddValidationErrors(await updateValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
@@ -126,7 +135,7 @@ public sealed class ProductsController(
 
             // On a conflict the user's input is kept, but the old token too: saving again keeps failing
             // until they reload and see the other person's change.
-            ModelState.AddResultError(result.Error, FieldsByErrorCode);
+            AddResultError(model, result.Error);
             return await EditViewAsync(id, model, cancellationToken);
         }
 
@@ -162,44 +171,73 @@ public sealed class ProductsController(
         return RedirectToLocalOrIndex(returnUrl);
     }
 
+    /// <summary>
+    /// Called by product-image.js as soon as a file is chosen. The answer is JSON: the id the form sends with Save and
+    /// the address of the preview.
+    /// </summary>
     [HttpPost]
     [RequestSizeLimit(MaxImageRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxImageRequestBytes)]
-    public async Task<IActionResult> UploadImage(Guid id, IFormFile? image, CancellationToken cancellationToken)
+    public async Task<IActionResult> StageImage(IFormFile? image, CancellationToken cancellationToken)
     {
         if (image is null || image.Length == 0)
-        {
-            SetErrorMessage("Choose an image file to upload.");
-            return RedirectToAction(nameof(Edit), new { id });
-        }
+            return BadRequest(new StageImageError("Choose an image file."));
 
         await using var content = image.OpenReadStream();
-        var result = await imageService.UploadAsync(id, content, concurrencyToken: null, cancellationToken);
-        if (result.Error == CatalogErrors.ProductNotFound)
-            return NotFound();
-
+        var result = await imageService.StageAsync(content, cancellationToken);
         if (result.IsFailure)
-            SetErrorMessage(result.Error.Message);
-        else
-            SetStatusMessage("The image was saved.");
+            return BadRequest(new StageImageError(result.Error.Message));
 
-        return RedirectToAction(nameof(Edit), new { id });
+        return Ok(new StageImageResult(result.Value, Url.Action(nameof(StagedImage), new { id = result.Value })!));
     }
 
-    [HttpPost]
-    public async Task<IActionResult> RemoveImage(Guid id, CancellationToken cancellationToken)
+    [HttpGet]
+    public async Task<IActionResult> StagedImage(Guid id, CancellationToken cancellationToken)
     {
-        var result = await imageService.RemoveAsync(id, concurrencyToken: null, cancellationToken);
-        if (result.Error == CatalogErrors.ProductNotFound)
+        var result = await imageService.GetStagedAsync(id, cancellationToken);
+        if (result.IsFailure)
             return NotFound();
 
-        if (result.IsFailure)
-            SetErrorMessage(result.Error.Message);
-        else
-            SetStatusMessage("The image was removed.");
-
-        return RedirectToAction(nameof(Edit), new { id });
+        // Not yet part of any product: nothing may keep a copy.
+        Response.Headers[HeaderNames.CacheControl] = "no-store";
+        Response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
+        return File(result.Value.Content, result.Value.ContentType);
     }
+
+    /// <summary>
+    /// Without JavaScript the file arrives with Save: it is staged first, so from here on both ways are the same and a
+    /// form error keeps the image.
+    /// </summary>
+    private async Task StageFormImageAsync(ProductFormViewModel model, CancellationToken cancellationToken)
+    {
+        if (model.Image is not { Length: > 0 } file)
+            return;
+
+        await using var content = file.OpenReadStream();
+        var result = await imageService.StageAsync(content, cancellationToken);
+        if (result.IsSuccess)
+            SetStagedImage(model, result.Value);
+        else
+            ModelState.AddModelError(nameof(ProductFormViewModel.Image), result.Error.Message);
+    }
+
+    private void AddResultError(ProductFormViewModel model, Error error)
+    {
+        ModelState.AddResultError(error, FieldsByErrorCode);
+        if (error == CatalogErrors.StagedImageNotFound)
+            SetStagedImage(model, null);
+    }
+
+    /// <summary>The hidden field shows the posted value unless it is removed from the model state.</summary>
+    private void SetStagedImage(ProductFormViewModel model, Guid? stagedImageId)
+    {
+        model.StagedImageId = stagedImageId;
+        ModelState.Remove(nameof(ProductFormViewModel.StagedImageId));
+    }
+
+    private sealed record StageImageResult(Guid StagedImageId, string PreviewUrl);
+
+    private sealed record StageImageError(string Error);
 
     private async Task<IActionResult> EditViewAsync(Guid id, ProductFormViewModel model, CancellationToken cancellationToken)
     {

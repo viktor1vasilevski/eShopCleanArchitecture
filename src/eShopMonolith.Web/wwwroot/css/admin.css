@@ -614,6 +614,10 @@ body.admin .btn-primary {
   font-size: 0.9rem;
 }
 
+.admin-image-field .admin-image-preview {
+  max-width: 16rem;
+}
+
 /* ---------- Stars: see stars.css (shared by the shop and the admin area) ---------- */
 
 /* ---------- Reviews ---------- */

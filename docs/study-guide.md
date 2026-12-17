@@ -154,10 +154,17 @@ children. Explained in [`architecture.md` §3](architecture.md#3-data-access-dec
    `main` ([`deployment.md`](deployment.md#4-migrations-in-azure)).
 6. [`AuditInterceptor`](../src/eShopMonolith.Infrastructure/Interceptors/AuditInterceptor.cs) – timestamps set by the
    persistence layer, not by the domain.
+7. [`ProductImageFiles`](../src/eShopMonolith.Application/Services/ProductImageFiles.cs) – the one place with two
+   stores and no shared transaction: write the new file, save, then delete the old one. A file chosen on the form waits
+   under `temp/` until Save ([ADR 0016](adr/0016-staged-image-uploads.md)).
 
 **Proof.** [`RepositoryTests`](../tests/eShopMonolith.IntegrationTests/RepositoryTests.cs),
 [`UnitOfWorkTransactionTests`](../tests/eShopMonolith.IntegrationTests/UnitOfWorkTransactionTests.cs),
-[`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs) (no EF Core in Application).
+[`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs) (no EF Core in Application),
+[`ProductServiceTests`](../tests/eShopMonolith.Application.Tests/Services/ProductServiceTests.cs)
+(`A_failed_save_deletes_the_new_file_and_keeps_the_staged_one_for_another_try`),
+[`ProductImageTests`](../tests/eShopMonolith.IntegrationTests/ProductImageTests.cs)
+(`A_chosen_image_survives_a_form_error_and_is_saved_with_the_corrected_form`).
 
 **Try it.** In `OrderRepository`, delete `.ThenInclude(l => l.Product)`. Run
 `OrderingTests.Cancelling_gives_the_stock_back` – it fails: the lines are loaded without their products, so

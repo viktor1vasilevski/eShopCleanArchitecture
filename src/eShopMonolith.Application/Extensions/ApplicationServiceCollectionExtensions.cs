@@ -19,6 +19,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IProductImageService, ProductImageService>();
+        services.AddScoped<ProductImageFiles>();
         services.AddScoped<IProductPricing, ProductPricing>();
         services.AddScoped<IDiscountAdminService, DiscountAdminService>();
 

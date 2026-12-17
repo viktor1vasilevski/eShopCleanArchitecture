@@ -1,0 +1,31 @@
+@using eShopMonolith.Domain.ValueObjects
+@model eShopMonolith.Web.Areas.Admin.Models.Products.ProductFormViewModel
+@{
+    // A staged image (chosen, not saved yet) comes before the saved one.
+    var savedUrl = Model.ProductId is { } productId ? Url.ProductImage(productId, Model.ImageId) : null;
+    var stagedUrl = Model.StagedImageId is { } stagedId ? Url.Action("StagedImage", new { id = stagedId }) : null;
+    var previewUrl = stagedUrl ?? (Model.RemoveImage ? null : savedUrl);
+}
+<div class="admin-image-field mt-3" id="product-image-field"
+     data-stage-url="@Url.Action("StageImage")" data-saved-src="@savedUrl">
+    <label asp-for="Image" class="form-label">Image</label>
+    <div id="image-preview" class="admin-image-preview @(previewUrl is null ? "admin-image-empty" : null) mb-2">
+        @* A fixed alt: on Create the name is typed after the page is rendered. *@
+        <img src="@previewUrl" alt="Product image preview" hidden="@(previewUrl is null)" />
+        <span hidden="@(previewUrl is not null)">No image</span>
+    </div>
+    <div id="image-status" class="form-text mb-2" hidden="@(stagedUrl is null)">New image – it is kept when you save.</div>
+    <input asp-for="Image" type="file" class="form-control"
+           accept=".jpg,.jpeg,.jfif,.png,.webp,image/jpeg,image/png,image/webp"
+           data-max-bytes="@ProductImage.MaxSizeInBytes" aria-describedby="image-help" />
+    <div id="image-help" class="form-text">JPEG, PNG or WebP, up to @(ProductImage.MaxSizeInBytes / 1024 / 1024) MB.</div>
+    <span asp-validation-for="Image" id="image-error" class="text-danger small" role="alert"></span>
+    <input type="hidden" asp-for="StagedImageId" />
+    @if (savedUrl is not null)
+    {
+        <div class="form-check mt-2">
+            <input asp-for="RemoveImage" class="form-check-input" />
+            <label asp-for="RemoveImage" class="form-check-label"></label>
+        </div>
+    }
+</div>

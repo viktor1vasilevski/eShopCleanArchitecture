@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using static Microsoft.Playwright.Assertions;
 
 namespace eShopMonolith.E2ETests;
@@ -30,26 +31,37 @@ public sealed class AdminTests(ShopInBrowser shop)
     });
 
     [Fact]
-    public Task The_admin_uploads_a_product_image_and_creates_a_discount_with_the_forms_scripts() => shop.RunAsync(async page =>
+    public Task The_admin_creates_a_product_with_an_image_and_a_discount_with_the_forms_scripts() => shop.RunAsync(async page =>
     {
         var categoryName = CatalogTestData.Unique("Lamps");
-        var categoryId = await shop.App.CreateCategoryAsync(categoryName);
+        await shop.App.CreateCategoryAsync(categoryName);
         var productName = CatalogTestData.Unique("Floor lamp");
-        var productId = await shop.App.CreateProductAsync(categoryId, productName);
         await SignInWithCodeAsync(page);
 
-        // product-image.js: the chosen file is shown at once from a blob: URL (the CSP allows img-src blob:), then saved.
-        await page.GotoAsync($"/Admin/Products/Edit/{productId}");
-        await page.GetByLabel("Upload an image").SetInputFilesAsync(
+        // product-image.js: the chosen file is sent at once and shown from the server, before Save.
+        await page.GotoAsync("/Admin/Products/Create");
+        await page.GetByLabel("Name").FillAsync(productName);
+        await page.GetByLabel("Category").SelectOptionAsync(new SelectOptionValue { Label = categoryName });
+        await page.GetByLabel("Price").FillAsync("9.999"); // only the server says no: the page comes back
+        await page.GetByLabel("Image", new() { Exact = true }).SetInputFilesAsync(
             new FilePayload { Name = "lamp.png", MimeType = "image/png", Buffer = OnePixelPng });
-        await Expect(page.GetByText("Preview – click Upload to save it.")).ToBeVisibleAsync();
-        await Expect(page.GetByRole(AriaRole.Img, new() { Name = productName })).ToHaveAttributeAsync("src", new System.Text.RegularExpressions.Regex("^blob:"));
-        await page.GetByRole(AriaRole.Button, new() { Name = "Upload", Exact = true }).ClickAsync();
-        await Expect(page.GetByLabel("Replace the image")).ToBeVisibleAsync();
-        var saved = page.GetByRole(AriaRole.Img, new() { Name = productName });
-        await Expect(saved).Not.ToHaveAttributeAsync("src", new System.Text.RegularExpressions.Regex("^blob:"));
+        await Expect(page.GetByText("New image – it is kept when you save.")).ToBeVisibleAsync();
+        var preview = page.GetByRole(AriaRole.Img, new() { Name = "Product image preview" });
+        await Expect(preview).ToHaveAttributeAsync("src", new Regex("^/Admin/Products/StagedImage/"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create product" }).ClickAsync();
+
+        // The form error does not lose the image.
+        await Expect(page.GetByText("Price cannot have more than 2 decimal places.")).ToBeVisibleAsync();
+        await Expect(preview).ToHaveAttributeAsync("src", new Regex("^/Admin/Products/StagedImage/"));
+        await page.GetByLabel("Price").FillAsync("49.90");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Create product" }).ClickAsync();
+
+        await Expect(page.GetByText($"Product \"{productName}\" was created.")).ToBeVisibleAsync();
+        await page.GotoAsync($"/Admin/Products?search={Uri.EscapeDataString(productName)}");
+        var saved = page.Locator("tr", new() { HasText = productName }).Locator("img.admin-thumb");
+        await Expect(saved).ToHaveAttributeAsync("src", new Regex("^/images/products/"));
         // The browser really loaded it from blob storage (naturalWidth is 0 for a broken image).
-        Assert.Equal(1, await saved.EvaluateAsync<int>("img => img.naturalWidth"));
+        await Expect(saved).ToHaveJSPropertyAsync("naturalWidth", 1);
 
         // discount-form.js: only the picker of the chosen scope is shown, and the help text of the chosen type.
         var discountName = CatalogTestData.Unique("Winter sale");
