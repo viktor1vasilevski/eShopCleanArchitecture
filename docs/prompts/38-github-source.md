@@ -18,7 +18,7 @@ from there: same stages, same tests, same deployment to `rg-eshopmonolith`.
 | D1 | Keep Azure Pipelines, no GitHub Actions. | The pipeline works and is documented; only the source changes. |
 | D2 | Change the source of the existing pipeline instead of creating a new one. | Run history and the permissions on the environment and the service connection stay. |
 | D3 | `pr: none`. | The push of a branch is built already; without the line every PR would be built twice, with one free parallel job. |
-| D4 | `main` without technical protection. | "Only through a PR" is a rule; a direct push would still have to pass the tests before it deploys. |
+| D4 | `main` without technical protection. *Changed on 2026-12-20, when the repository became public: `main` is protected – only through a PR, also for the owner; no force push, no deletion (`azure-setup.md`, step 9).* | "Only through a PR" was only a rule; a direct push would still have had to pass the tests before it deployed. *Protection is free for a public repository. No approvals (one developer) and no required status checks (a docs-only PR starts no run).* |
 | D5 | Merge commits only, the source branch deleted by GitHub. | The same history as before the move. |
 | D6 | A revert is made on a `fix/` branch, not with GitHub's *Revert* button. | The button's branch is called `revert-…`, which is not in `trigger.branches.include`, so nothing would build it. |
 | D7 | The pipeline reads GitHub through an OAuth service connection, not through the Azure Pipelines GitHub App. | Created in one step in *Get sources*. Microsoft recommends the app, which has its own identity and can be limited to chosen repositories; OAuth acts as the owner. Enough for a project with one person. |
@@ -43,6 +43,7 @@ repository once the first deployment from GitHub is green.
 - [x] Merge settings on GitHub
 - [x] GitHub connected with OAuth and the pipeline's source changed (by the owner)
 - [x] YAML, PR template and docs changed
+- [x] `main` protected on GitHub (2026-12-20, by the owner, after the repository became public)
 - [ ] The push of `ci/github-source` starts Build only
 - [ ] Its PR starts no second run
 - [ ] The merge to `main` builds and deploys; the smoke test is green

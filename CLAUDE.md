@@ -19,8 +19,8 @@ Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `doc
   `git switch -c <type>/<what>`. The type must be a prefix from `trigger.branches.include` in `azure-pipelines.yml`
   (`feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/`, `test/`) – any other name runs no pipeline.
 - **Never commit or push** unless the owner asks. The owner commits, pushes, and merges the PR on GitHub
-  (merge commit; GitHub **deletes the source branch**). `main` changes only through a PR – a rule, GitHub does not
-  enforce it.
+  (merge commit; GitHub **deletes the source branch**). `main` changes only through a PR – GitHub
+  enforces it (branch protection).
 - **No secrets, passwords or personal data** in the repo, logs or test fixtures. No default/fallback passwords.
 - **Plan first**: each phase starts with a plan in `docs/prompts/NN-name.md`; code only after the owner approves it.
 - **No EF Core or Dapper in Application** – data access through `IRepository<T>` / specific repositories and
