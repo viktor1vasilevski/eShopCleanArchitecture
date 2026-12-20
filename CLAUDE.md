@@ -87,7 +87,7 @@ Full ways of working (branches, commits, PRs): [`docs/ways-of-working.md`](docs/
 - `jq` and Python are not installed; use PowerShell or `az --query`.
 - Docker Desktop must be started manually before integration tests.
 - The owner runs Azurite from Visual Studio's bundled copy, not Docker.
-- Code and PRs: GitHub, `viktor1vasilevski/eShopCleanArchitecture` (private), remote `origin`. Pipeline: Azure DevOps,
+- Code and PRs: GitHub, `viktor1vasilevski/eShopCleanArchitecture`, remote `origin`. Pipeline: Azure DevOps,
   org `viktorvasilevski2`, project `E`; it reads the GitHub repository.
 - Permission changes in Azure are run by the owner in a separate PowerShell window (the `!` prefix does not work in
   the owner's client).

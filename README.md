@@ -26,6 +26,8 @@ It is also a learning project, built to compare this style with eShopAzure, the 
 
 ![Shop](docs/images/shop.png)
 
+![Admin dashboard](docs/images/admin.png)
+
 ## Documentation
 | Read | For |
 |---|---|

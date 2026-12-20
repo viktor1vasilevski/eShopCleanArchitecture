@@ -55,9 +55,9 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
 3. Azure DevOps → project `E` → *Project settings* → *Service connections* → *New* → *Azure Resource Manager* →
    *Workload identity federation (automatic)* → scope *Resource group* `rg-eshopmonolith`, name **`sc-eshopmonolith-dev`**.
    This gives its service principal *Contributor* on the resource group.
-4. The service principal (object id `00d663ad-…`) needs two more things:
+4. The service principal (object id `<sp-object-id>`) needs two more things:
    ```powershell
-   $sp = "00d663ad-4379-4243-b975-caac54e9ef24"
+   $sp = "<sp-object-id>"
    # (a) SQL admin: runs the migrations and creates the app's database user.
    az ad group member add --group sg-eshopmonolith-sql-admins --member-id $sp
    ```
@@ -65,7 +65,7 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    Bicep assigns. `az role assignment create --condition` fails in Windows PowerShell 5.1 (quoting), so the
    assignment is created with `az rest` and a JSON body file:
    ```powershell
-   $sub = "a8990ab2-16a8-4016-a646-453a78defa60"
+   $sub = "<subscription-id>"
    $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
    $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb}"
    $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles))"
@@ -85,9 +85,9 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    name replaces the condition; nothing else changes). Without this, the deployment fails with *AuthorizationFailed*
    on `telemetryPublisherForApp`.
    ```powershell
-   $sub = "a8990ab2-16a8-4016-a646-453a78defa60"
+   $sub = "<subscription-id>"
    $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
-   $sp = "00d663ad-4379-4243-b975-caac54e9ef24"
+   $sp = "<sp-object-id>"
    # The existing "Role Based Access Control Administrator" assignment of the pipeline's service principal:
    $name = az role assignment list --assignee $sp --scope $scope --role f58310d9-a9f6-439a-9e8d-f62e7b41a168 --query "[0].name" -o tsv
    $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb}"
@@ -125,7 +125,7 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    gh api -X PATCH repos/viktor1vasilevski/eShopCleanArchitecture -F allow_merge_commit=true `
      -F allow_squash_merge=false -F allow_rebase_merge=false -F delete_branch_on_merge=true
    ```
-   `main` itself is not protected: for a private repository GitHub offers branch protection only on a paid plan. That a
+   `main` itself is not protected: no branch protection is set. That a
    change goes through a PR is a rule here ([`ways-of-working.md`](ways-of-working.md#4-git-and-ci)).
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
