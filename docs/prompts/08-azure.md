@@ -63,9 +63,9 @@ secrets; images upload; an order sends a real e-mail; no keys or passwords anywh
 - 2026-11-09: plan written and **approved**; the owner asked to go step by step.
 - Step 1 done: resource group `rg-eshopmonolith` (West Europe) created by the assistant (agreed with the owner;
   the only resource not created by Bicep, because the pipeline's permissions are scoped to it).
-- Step 2 done (owner): Entra group `sg-eshopmonolith-sql-admins` (`4b2ae1f9-5260-40f5-ae69-11b4eba4fb4f`), owner is a member.
+- Step 2 done (owner): Entra group `sg-eshopmonolith-sql-admins` (`<sql-admin-group-id>`), owner is a member.
 - Step 3 done (owner): service connection `sc-eshopmonolith-dev` (workload identity federation); service principal
-  `00d663ad-4379-4243-b975-caac54e9ef24` (app id `f1442780-…`) with Contributor on `rg-eshopmonolith`.
+  `<sp-object-id>` (app id `<sp-app-id>`) with Contributor on `rg-eshopmonolith`.
 - Step 4 done (owner): the service principal is a member of the SQL admin group; *Role Based Access Control
   Administrator* on `rg-eshopmonolith` with an ABAC condition limited to Key Vault Secrets User, Key Vault Secrets
   Officer, Storage Blob Data Contributor and Communication and Email Service Owner (created with `az rest`, because
@@ -77,7 +77,7 @@ secrets; images upload; an order sends a real e-mail; no keys or passwords anywh
 - 2026-11-09: pushed. Run #274 failed validation: the environment `eshopmonolith-dev` did not exist (it is not
   created automatically) → the owner created it in Azure DevOps and permitted the environment + service connection.
   Run #275 **green**: 20 resources created, migrations applied, app deployed; `/health` and `/health/ready` healthy.
-- 2026-11-09: owner set `Seed--Admin--Email` / `Seed--Admin--Password` in `kv-eshopmono-dev-jwrl7r` (an earlier
+- 2026-11-09: owner set `Seed--Admin--Email` / `Seed--Admin--Password` in `<key-vault-name>` (an earlier
   soft-deleted secret had to be recovered first), app restarted → **admin login works** in Azure.
 - 2026-11-09: owner checked in Azure: image upload works (Blob Storage, managed identity) and the order e-mails
   arrive (Azure Communication Services). **Phase done.**

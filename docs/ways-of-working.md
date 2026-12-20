@@ -30,11 +30,11 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 Step 0 is always a new branch (section 4, Branches).
 
 ## 4. Git and CI
-The code is on GitHub: `viktor1vasilevski/eShopCleanArchitecture` (private; the solution is still called
+The code is on GitHub: `viktor1vasilevski/eShopCleanArchitecture` (the solution is still called
 eShopMonolith). The pipeline runs in Azure DevOps (org `viktorvasilevski2`, project `E`) and reads the GitHub repository.
 
-Default branch: `main`. It changes **only through a pull request**. This is a rule, not a lock: GitHub protects a
-branch of a private repository only on a paid plan, so a direct push would go through, build and deploy.
+Default branch: `main`. It changes **only through a pull request**. This is a rule, not a lock: no branch
+protection is set on GitHub, so a direct push would go through, build and deploy.
 
 ### Branches
 - **Every change starts on a new branch** from an up-to-date `main` – never on `main` itself, also for one line of docs.
