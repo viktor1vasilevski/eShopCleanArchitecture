@@ -1,9 +1,30 @@
-# eShopMonolith
+# eShopCleanArchitecture
 
-A learning project: an ASP.NET Core MVC web shop (.NET 10) built as a **plain monolith** – one database context,
-navigations between entities, one transaction per use case – to compare with its modular sibling eShopAzure. Customers
-browse, review and buy (pay on delivery); the admin manages the shop in the `Admin` area or by talking to Claude through
-a remote MCP server. Runs locally on SQL Server + Azurite, and in Azure on the free tier.
+[![Build status](https://dev.azure.com/viktorvasilevski2/E/_apis/build/status/28?branchName=main)](azure-pipelines.yml)
+
+A Clean Architecture monolith – one application, deployed as a whole, with its code split into Domain, Application,
+Infrastructure and Web layers; in the code, the solution and its projects are named **eShopMonolith**, because the
+project started out as a plain (non-modular) monolith.
+
+The application is a web shop built with ASP.NET Core MVC (.NET 10), with one database and one transaction per use case.
+Customers browse, review and buy products (pay on delivery); the admin manages the shop in a separate admin area or by
+talking to Claude through a remote MCP server. It runs locally on SQL Server and Azurite, and in Azure on free-tier
+resources.
+
+**What it shows**
+
+- **Clean Architecture** – four layers with dependencies pointing inwards, enforced by architecture tests
+- **Rich domain model** – entities with private setters, factories and intent-named methods that protect their own rules
+- **Transactional outbox** – an order and its e-mail are saved in one transaction; a background service sends the e-mail
+- **Audit trail** – who changed what, when and how (browser, Claude, background), in the same transaction
+- **MCP server with OAuth 2.1** – the admin use cases as tools for Claude; access needs an admin with two-factor sign-in
+- **Azure without secrets in the code** – a managed identity for SQL, Blob Storage, Key Vault, e-mail and telemetry
+- **CI/CD** – Azure Pipelines builds and tests code changes, then deploys `main` with Bicep and an EF Core migration bundle
+- **Four kinds of tests** – architecture, unit, integration (real SQL Server in Testcontainers) and browser (Playwright)
+
+It is also a learning project, built to compare this style with eShopAzure, the same shop as a modular monolith.
+
+![Shop](docs/images/shop.png)
 
 ## Documentation
 | Read | For |
