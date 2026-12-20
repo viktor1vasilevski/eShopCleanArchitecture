@@ -109,34 +109,24 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
 6. Environment `eshopmonolith-dev` → *Approvals and checks* → *+* → **Exclusive lock** → *Create*. Only one run
    deploys at a time; a second quick push waits instead of running migrations and a deployment in parallel. Cost: 0.
 
-7. Branch policies on `main` (Phase 12). Azure Repos Git ignores the YAML `pr:` block, so PR builds need a
-   build-validation policy. Run in a separate PowerShell window; take the two ids from the first two commands:
-   ```powershell
-   az repos show --repository eShopMonolith --org https://dev.azure.com/viktorvasilevski2 --project E --query id -o tsv
-   az pipelines show --name eShopMonolith --org https://dev.azure.com/viktorvasilevski2 --project E --query id -o tsv
-   az repos policy build create --org https://dev.azure.com/viktorvasilevski2 --project E `
-     --repository-id <repoId> --branch main --build-definition-id <pipelineId> `
-     --blocking true --enabled true --queue-on-source-update-only false --manual-queue-only false `
-     --display-name "Build" --valid-duration 0
-   az repos policy approver-count create --org https://dev.azure.com/viktorvasilevski2 --project E `
-     --repository-id <repoId> --branch main --blocking true --enabled true `
-     --minimum-approver-count 1 --creator-vote-counts true --allow-downvotes false --reset-on-source-push false
-   # Check: two policies.
-   az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E --query "[].type.displayName" -o tsv
-   ```
-   "Require a pull request" (1 approver, own vote counts) makes every change go through a PR without needing a second
-   person. Direct pushes to `main` are refused. Cost: 0.
+7. GitHub as the source of the pipeline (Phase 38). The code is in `viktor1vasilevski/eShopCleanArchitecture`; the
+   pipeline `eShopMonolith` stays in Azure DevOps, so its history and its permissions on the environment and on
+   `sc-eshopmonolith-dev` stay too. Cost: 0.
+   - Pipeline `eShopMonolith` → *Edit* → its triggers and source settings (*Get sources*) → GitHub → *Authorize using
+     OAuth*, signed in to GitHub as the owner. This creates the service connection **`github-viktor1vasilevski`**.
+   - There: the repository above, default branch `main`, YAML file `azure-pipelines.yml`.
+   - With OAuth the pipeline acts on GitHub as the owner: run statuses appear under the owner's name, and the pipeline
+     can no longer read the code if the authorization is revoked on GitHub (then authorize the connection again).
+   - The override of the YAML triggers stays **off**: the triggers live in `azure-pipelines.yml`, `pr: none` included.
+   - *Save*, not *Save & queue*: a run on `main` deploys.
 
-   **Since 2026-11-13 the "Build" policy is switched off** (owner's decision): a push to a branch with a known prefix
-   builds and tests the branch already (`azure-pipelines.yml`), and a second build for every PR only made the owner
-   wait. The way of working is now: branch → push (Build) → **green** → PR → approve → complete. The PR no longer
-   blocks a red build – check the branch's run before completing. The push to `main` still builds before it deploys.
+8. Merge settings of the GitHub repository: merge commits only, the source branch is deleted after the merge.
    ```powershell
-   # The policy's id, then switch it off (its settings stay; --enabled true switches it on again).
-   az repos policy list --org https://dev.azure.com/viktorvasilevski2 --project E `
-     --query "[?type.displayName=='Build'].{id:id, enabled:isEnabled}" -o table
-   az repos policy build update --id <id> --enabled false --org https://dev.azure.com/viktorvasilevski2 --project E
+   gh api -X PATCH repos/viktor1vasilevski/eShopCleanArchitecture -F allow_merge_commit=true `
+     -F allow_squash_merge=false -F allow_rebase_merge=false -F delete_branch_on_merge=true
    ```
+   `main` itself is not protected: for a private repository GitHub offers branch protection only on a paid plan. That a
+   change goes through a PR is a rule here ([`ways-of-working.md`](ways-of-working.md#4-git-and-ci)).
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.

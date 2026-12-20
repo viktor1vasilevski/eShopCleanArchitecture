@@ -13,4 +13,4 @@
 - [ ] No secrets, passwords or personal data (code, tests, logs, docs)
 - [ ] No applied migration edited; a schema change is expand/contract (`docs/deployment.md`)
 - [ ] New Azure resource: its cost is stated, and it is in Bicep
-- [ ] On *Complete*: Merge (no fast-forward), **"Delete source branch after merging" ticked**
+- [ ] After the merge: the run on `main` is green (Build and Deploy_Dev), the local branch is deleted

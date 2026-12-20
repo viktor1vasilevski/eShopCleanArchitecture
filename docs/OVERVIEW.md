@@ -35,7 +35,7 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 | 2 | Application layer | Plain **services** per area (`CheckoutService`, `ProductService`…). No CQRS/MediatR, no vertical slices. | Directly comparable with eShopAzure; the only difference is the monolith style. |
 | 3 | Features | Same as eShopAzure. Order e-mails: **outbox + `BackgroundService` in the web app** that sends the e-mail directly (no Service Bus, no Functions). Images: **Blob Storage** (Azurite locally). | The outbox keeps "order saved but e-mail lost" impossible without a distributed system. Blob Storage keeps the app cloud-ready. |
 | 4 | Azure | **Local first** (local SQL Server, Azurite, User Secrets, Testcontainers); Azure later as its own phase. Code is cloud-ready from the start (options classes, `DefaultAzureCredential`, no files on disk). | Focus on code and architecture; Azure was already learned in eShopAzure. |
-| 5 | Where | `D:\repos\eShopMonolith` (sibling: `D:\repos\eShopAzure`), new repo in Azure DevOps org `viktorvasilevski2`, project `E`. | Same place and way of working as eShopAzure. |
+| 5 | Where | `D:\repos\eShopMonolith` (sibling: `D:\repos\eShopAzure`), new repo in Azure DevOps org `viktorvasilevski2`, project `E`. *Since Phase 38 the code is on GitHub; the pipeline stayed in Azure DevOps.* | Same place and way of working as eShopAzure. |
 | 6 | Reuse | **Domain, Application, Infrastructure from scratch.** Views, CSS, layout and the admin menu copied from eShopAzure and adapted. Small helpers (`Result`/`Error`, `DomainException`, rate limiting, health checks, test factory) taken over as ideas. | The logic is the point of the project; the look is not. |
 
 ## Plain vs modular – what will differ from eShopAzure
@@ -127,6 +127,12 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     (`temp/`), so a form error does not lose it, and Save stores the data and the image together under the row version;
     a storage lifecycle rule deletes unsaved files ([`35-product-form-single-save.md`](prompts/35-product-form-single-save.md),
     [ADR 0016](adr/0016-staged-image-uploads.md)).
+36. Product and category forms that use the width – details on the left, image and visibility on the right; one column
+    on a phone ([`36-admin-form-layout.md`](prompts/36-admin-form-layout.md)).
+37. Charts on the admin dashboard – sales of the last 30 days, orders by status, stock and ratings, as SVG drawn on the
+    server, without a chart library ([`37-dashboard-charts.md`](prompts/37-dashboard-charts.md)).
+38. The code on GitHub – the repository moved from Azure Repos with its whole history; the same pipeline stays in Azure
+    DevOps and reads GitHub ([`38-github-source.md`](prompts/38-github-source.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

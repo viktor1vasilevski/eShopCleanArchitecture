@@ -196,6 +196,8 @@ Then `/mcp` → `eshop` → **Authenticate**. The tool list, the Claude app step
 
 ## CI/CD and Azure
 
+The code and the pull requests are on GitHub; the pipeline runs in Azure DevOps and reads the GitHub repository.
+
 Work on a branch named `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or `test/` …; a push builds and tests
 it (stage **Build**). Merge through a pull request when the branch's last run is green; the push to `main` builds again
 and deploys to `rg-eshopmonolith` (stage **Deploy_Dev**: Bicep → migration bundle → app → smoke test). A push that

@@ -30,8 +30,11 @@ How the owner and the AI assistant work on eShopMonolith. The project is for **l
 Step 0 is always a new branch (section 4, Branches).
 
 ## 4. Git and CI
-Repository in Azure DevOps (org `viktorvasilevski2`, project `E`, repo `eShopMonolith`). Default branch: `main`, which
-only a pull request can change (branch policy: one approval, the author's own vote counts).
+The code is on GitHub: `viktor1vasilevski/eShopCleanArchitecture` (private; the solution is still called
+eShopMonolith). The pipeline runs in Azure DevOps (org `viktorvasilevski2`, project `E`) and reads the GitHub repository.
+
+Default branch: `main`. It changes **only through a pull request**. This is a rule, not a lock: GitHub protects a
+branch of a private repository only on a paid plan, so a direct push would go through, build and deploy.
 
 ### Branches
 - **Every change starts on a new branch** from an up-to-date `main` – never on `main` itself, also for one line of docs.
@@ -48,12 +51,13 @@ Made by the owner. English, imperative, one line that says what changes ("Add ca
 body only when the *why* is not obvious. The type is already in the branch name, so no `feat:` prefixes.
 
 ### Pull requests
-1. Push the branch → its run (stage Build) must be **green**. A PR starts no run of its own (switched off 2026-11-13),
-   so the branch's last run is the check.
-2. Create the PR to `main`; the template ([`.azuredevops/pull_request_template.md`](../.azuredevops/pull_request_template.md))
-   holds the checklist.
-3. Approve, then **Complete** with merge type **Merge (no fast-forward)** and **"Delete source branch after merging"
-   ticked** – a merged branch is never kept.
+1. Push the branch → its run (stage Build) must be **green**. A PR starts no run of its own (`pr: none`), so the
+   branch's last run is the check.
+2. Create the PR to `main` on GitHub; the template
+   ([`.github/pull_request_template.md`](../.github/pull_request_template.md)) holds the checklist.
+3. **Merge pull request** – always a merge commit (squash and rebase are switched off). GitHub deletes the source branch;
+   delete the local one with `git branch -d <name>`. There is no approval step: an author cannot approve their own PR
+   on GitHub.
 4. The push to `main` builds again and deploys (`Deploy_Dev`).
 
 Pipeline, deployment and rollback: [`deployment.md`](deployment.md). The organisation has **1** free Microsoft-hosted
