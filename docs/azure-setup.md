@@ -125,8 +125,19 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    gh api -X PATCH repos/viktor1vasilevski/eShopCleanArchitecture -F allow_merge_commit=true `
      -F allow_squash_merge=false -F allow_rebase_merge=false -F delete_branch_on_merge=true
    ```
-   `main` itself is not protected: no branch protection is set. That a
-   change goes through a PR is a rule here ([`ways-of-working.md`](ways-of-working.md#4-git-and-ci)).
+
+9. Protection of `main` (done 2026-12-20, when the repository became public; free for a public repository). GitHub →
+   *Settings* → *Branches* → classic branch protection rule for `main`:
+   - *Require a pull request before merging*: **on**, *Require approvals* **off** – there is one developer, and an author
+     cannot approve their own PR.
+   - *Do not allow bypassing the above settings*: **on** – without it the owner, as an administrator, could still push
+     directly.
+   - *Allow force pushes* and *Allow deletions*: **off**.
+   - *Require status checks to pass before merging*: **off** – a PR that changes only documentation starts no run
+     (`trigger.paths.exclude`), so a required check would never report and the PR could never be merged.
+
+   Check: `gh api repos/viktor1vasilevski/eShopCleanArchitecture/branches/main/protection`. What it means for daily work:
+   [`ways-of-working.md`](ways-of-working.md#4-git-and-ci).
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.

@@ -33,8 +33,13 @@ Step 0 is always a new branch (section 4, Branches).
 The code is on GitHub: `viktor1vasilevski/eShopCleanArchitecture` (the solution is still called
 eShopMonolith). The pipeline runs in Azure DevOps (org `viktorvasilevski2`, project `E`) and reads the GitHub repository.
 
-Default branch: `main`. It changes **only through a pull request**. This is a rule, not a lock: no branch
-protection is set on GitHub, so a direct push would go through, build and deploy.
+Default branch: `main`. It changes **only through a pull request**, and GitHub enforces it (branch protection, set up in
+[`azure-setup.md`](azure-setup.md#one-time-bootstrap-done-2026-11-09), step 9):
+- A direct push to `main` is refused, for the owner too (*Do not allow bypassing the above settings*).
+- A force push to `main` and deleting it are refused.
+- No approval is required: there is one developer, and an author cannot approve their own PR.
+- No status check is required: a PR that changes only documentation starts no run, so a required check would block it
+  forever. GitHub therefore lets a PR with a red run through – looking at the run before the merge stays a rule.
 
 ### Branches
 - **Every change starts on a new branch** from an up-to-date `main` – never on `main` itself, also for one line of docs.
