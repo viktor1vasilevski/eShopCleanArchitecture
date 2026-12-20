@@ -12,11 +12,11 @@ one-time bootstrap, the resources and their costs are in [`azure-setup.md`](azur
 | `main` | Build, then Deploy_Dev |
 | a branch starting with `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or `test/` | Build only |
 | any other branch | nothing |
-| only `docs/`, `README.md`, `CLAUDE.md` or `.azuredevops/` changed | nothing (a deployment would wake the serverless database for nothing) |
+| only `docs/`, `README.md`, `CLAUDE.md` or `.github/` changed | nothing (a deployment would wake the serverless database for nothing) |
 
-A pull request starts no run of its own (Azure Repos ignores a YAML `pr:` block, and the build-validation policy is
-switched off – `azure-setup.md`, step 7). So **complete a PR only when its branch's last run is green**; the push to
-`main` builds and tests again before it deploys.
+The code is on GitHub; the pipeline runs in Azure DevOps and reads it from there (`azure-setup.md`, step 7). A pull
+request starts no run of its own (`pr: none`), because the push of its branch was already built. So **merge a PR only
+when its branch's last run is green**; the push to `main` builds and tests again before it deploys.
 
 The organisation has **one** free Microsoft-hosted parallel job (1,800 min/month). Agents: `ubuntu-latest`, which
 ship with Docker (for Testcontainers) and the Azure CLI.
@@ -86,9 +86,16 @@ deployed, so for a few minutes the **old** app runs on the **new** schema. There
 There is no "undo" button, on purpose: the migration bundle only goes forward, and re-running an old deployment would
 put old code on a new schema and old settings into Bicep's resources.
 
-1. **Code or configuration is wrong** → revert the PR in Azure DevOps (*Revert* on the completed PR creates a branch and
-   a PR), let the branch build go green, complete it. The push to `main` deploys the previous behaviour through the
-   normal pipeline. Thanks to expand/contract the schema stays compatible.
+1. **Code or configuration is wrong** → revert the PR's merge commit on a `fix/` branch, let the branch build go green,
+   merge its PR. The push to `main` deploys the previous behaviour through the normal pipeline. Thanks to
+   expand/contract the schema stays compatible.
+   ```powershell
+   git switch main; git pull
+   git switch -c fix/revert-<what>
+   git revert -m 1 <merge commit>   # -m 1: keep main's side, undo what the PR brought in
+   git push -u origin HEAD
+   ```
+   Not with GitHub's *Revert* button: its branch is called `revert-…`, a name the pipeline does not build.
 2. **A migration itself is wrong** → fix it with a **new** migration in the same way (roll forward).
 3. **Data is lost or broken** (disaster only) → point-in-time restore of the database to a **new** database, check it,
    then point the app to it (or copy the data back). Azure SQL keeps 7 days of point-in-time backups by default:

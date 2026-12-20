@@ -30,12 +30,12 @@ trigger:
       - docs
       - README.md
       - CLAUDE.md
-      - .azuredevops
+      - .github
 
-# No `pr:` block: Azure Repos Git ignores it (it works only for GitHub and Bitbucket). The build-validation branch
-# policy on main that ran a second build for every PR is switched off at the owner's request (docs/azure-setup.md,
-# step 7): a PR is approved and completed at once. The push to main still builds and tests before Deploy_Dev, so a
-# broken merge never reaches Azure.
+# A PR starts no run of its own: the push of its branch has already built and tested it. Without this line a GitHub
+# repository gets a second build for every PR (the default when there is no `pr:`). The push to main still builds and
+# tests before Deploy_Dev, so a broken merge never reaches Azure.
+pr: none
 
 pool:
   vmImage: ubuntu-latest

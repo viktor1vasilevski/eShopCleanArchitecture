@@ -18,8 +18,9 @@ Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `doc
 - **A new branch before the first file changes** – never work on `main`. From an up-to-date `main`:
   `git switch -c <type>/<what>`. The type must be a prefix from `trigger.branches.include` in `azure-pipelines.yml`
   (`feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/`, `test/`) – any other name runs no pipeline.
-- **Never commit or push** unless the owner asks. The owner commits, pushes, and completes the PR (Merge, no
-  fast-forward, **source branch deleted**).
+- **Never commit or push** unless the owner asks. The owner commits, pushes, and merges the PR on GitHub
+  (merge commit; GitHub **deletes the source branch**). `main` changes only through a PR – a rule, GitHub does not
+  enforce it.
 - **No secrets, passwords or personal data** in the repo, logs or test fixtures. No default/fallback passwords.
 - **Plan first**: each phase starts with a plan in `docs/prompts/NN-name.md`; code only after the owner approves it.
 - **No EF Core or Dapper in Application** – data access through `IRepository<T>` / specific repositories and
@@ -38,7 +39,7 @@ Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `doc
   remove them afterwards. Ask before a long preview run.
 - Azure: say what a resource costs before it is created; resources only via Bicep + pipeline; app settings only in
   `infra/main.bicep`. Every push to `main` deploys to `rg-eshopmonolith`.
-- A new file outside `docs/`, `README.md`, `CLAUDE.md`, `.azuredevops/` triggers Build (and on `main` a deployment,
+- A new file outside `docs/`, `README.md`, `CLAUDE.md`, `.github/` triggers Build (and on `main` a deployment,
   which wakes the serverless database) – keep documentation in those places.
 
 ## Commands
@@ -86,5 +87,7 @@ Full ways of working (branches, commits, PRs): [`docs/ways-of-working.md`](docs/
 - `jq` and Python are not installed; use PowerShell or `az --query`.
 - Docker Desktop must be started manually before integration tests.
 - The owner runs Azurite from Visual Studio's bundled copy, not Docker.
-- Azure DevOps: org `viktorvasilevski2`, project `E`. Permission changes in Azure are run by the owner in a
-  separate PowerShell window (the `!` prefix does not work in the owner's client).
+- Code and PRs: GitHub, `viktor1vasilevski/eShopCleanArchitecture` (private), remote `origin`. Pipeline: Azure DevOps,
+  org `viktorvasilevski2`, project `E`; it reads the GitHub repository.
+- Permission changes in Azure are run by the owner in a separate PowerShell window (the `!` prefix does not work in
+  the owner's client).
