@@ -104,9 +104,16 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     /// <summary>Every e-mail the outbox processor sent during the test run.</summary>
     public CapturingEmailSender Emails { get; } = new();
 
+    /// <summary>
+    /// Set by the browser tests: their app listens on Kestrel, with a certificate made for the run that the factory's own
+    /// clients do not trust. Without it, clients talk to the in-memory test server.
+    /// </summary>
+    public Func<HttpClient>? NetworkClient { get; set; }
+
     /// <summary>A client that does not follow redirects, so tests can assert on them.</summary>
     public HttpClient CreateClientWithoutRedirects() =>
-        CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = BaseAddress });
+        NetworkClient?.Invoke()
+        ?? CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = BaseAddress });
 
     /// <summary>
     /// The authenticator key of the seeded admin: two-factor sign-in is on for them, as the admin area

@@ -14,10 +14,7 @@ public sealed partial class McpConsentTests(ShopInBrowser shop)
         // waits for the browser's request to Claude's callback – a blocked redirect never sends it. claude.ai does not
         // resolve in the test browser (ShopInBrowser), so the request goes nowhere.
         var (email, password, key) = await shop.App.CreateAdminAsync();
-        await page.GotoAsync("/Account/Login");
-        await page.GetByLabel("Email").FillAsync(email);
-        await page.GetByLabel("Password").FillAsync(password);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Log in" }).ClickAsync();
+        await page.SignInAsync(email, password);
         await page.GetByLabel("Code", new() { Exact = true }).FillAsync(Totp.Code(key!));
         await page.GetByRole(AriaRole.Button, new() { Name = "Log in" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Log out" })).ToBeVisibleAsync();

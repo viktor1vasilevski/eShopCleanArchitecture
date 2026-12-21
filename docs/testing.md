@@ -8,7 +8,7 @@ Five test projects, from fast and narrow to slow and wide. All use **xUnit**.
 | `tests/eShopMonolith.Domain.Tests` | Entities, value objects, domain rules | milliseconds | nothing |
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
 | `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~90 s (first run pulls the images) | **Docker** |
-| `tests/eShopMonolith.E2ETests` | A few paths in a **real browser** (Chromium, Playwright): JavaScript, the CSP, cookies and redirects together | ~15 s + start-up | **Docker**, Chromium (downloaded by the first run) |
+| `tests/eShopMonolith.E2ETests` | A few paths in a **real browser** (Chromium, Playwright): JavaScript, the CSP, cookies and redirects together | ~20 s + start-up | **Docker**, Chromium (downloaded by the first run) |
 
 `tests/eShopMonolith.TestSupport` holds no tests: it is the test host and the helpers that the integration and the
 browser tests share (below).
@@ -125,12 +125,31 @@ for this run (the browser is told to accept it). HTTPS as in production: `Secure
 they do for real users. One headless Chromium serves the whole run; every test gets a fresh browser context (no cookies
 from other tests).
 
+The helpers that arrange data over HTTP (`RegisterCustomerAsync`, `CheckoutAsync`, …) reach the same port through
+`App.NetworkClient`: an `HttpClient` that trusts only this run's certificate.
+
 `claude.ai` does not resolve in the test browser (`--host-resolver-rules`), so no test can reach the real Claude.
 `Page.RouteAsync` was not enough: it does not see a navigation that follows a redirect.
 
 ### What every browser test checks on top
 `shop.RunAsync(page => …)` fails a test on **any console error or uncaught script error** on any page it opened. A CSP
 violation is a console error in Chromium – that is how Phase 24's blocked "Allow" would have been caught.
+
+### What they cover
+Each one is there because a browser is the only place where it can break unseen. An HTTP test posts the form straight
+to the server, so a missing script changes nothing for it.
+
+| Test | Proves |
+|---|---|
+| `CustomerTests.A_new_customer_confirms_the_address_and_buys` | the main path: register, the link in the e-mail, basket, checkout |
+| `CustomerTests.A_customer_is_asked_before_cancelling_an_order` | `site.js` asks before a destructive form is sent (`data-confirm`, 8 forms): "Cancel" sends nothing, "OK" sends it |
+| `CustomerTests.The_browser_checks_a_form_before_it_is_sent` | client-side validation (jQuery Validation) shows the messages and sends **no request**; the corrected form goes through |
+| `LayoutTests.The_menus_open_on_a_phone` | on a phone, the shop's menu (Bootstrap collapse) and the admin sidebar (offcanvas) open and their links work |
+| `AdminTests` (3) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip |
+| `McpConsentTests` | "Allow" on the consent page reaches Claude: the CSP's `form-action` and the redirect |
+
+Each of the three scripts was switched off once, and its test failed. For the form check that needs the request
+count: the server answers an invalid form with the same messages, so "the messages are shown" alone would pass.
 
 ### Writing one
 - **Select by role and label**: `page.GetByRole(AriaRole.Button, new() { Name = "Place order" })`,
@@ -140,7 +159,16 @@ violation is a console error in Chromium – that is how Phase 24's blocked "All
   10 s, set in `ShopInBrowser`).
 - Data comes from the shared helpers (`shop.App.CreateProductAsync`, `shop.App.CreateAdminAsync`, `Totp.Code`,
   `shop.App.Emails`), with unique names, as in the integration tests.
+- **Arrange over HTTP, act in the browser.** A customer with an order comes from the helpers (fast); only the step
+  under test goes through the page.
 - A link in an e-mail names `Shop:PublicBaseUrl` (`https://localhost`), not this run's port: follow its path and query.
+- **A dialog** (`confirm`): handle `page.Dialog`, then `AcceptAsync` or `DismissAsync`. Without a handler Playwright
+  dismisses it.
+- **"Nothing was sent"**: count the requests with `page.Request`. A page that only looks the same is not proof.
+- **A phone**: `shop.RunAsync(test, new ViewportSize { Width = 390, Height = 844 })`.
+- **Leaving a field can move the button.** With client-side validation, a field shows its message when it loses focus,
+  and the layout below it moves. A click right after can miss the button, so a test that expects messages sends the
+  form with Enter.
 - Keep them few: a browser test is for a path where browser, JavaScript, CSP and server meet.
 
 ### Watching one
