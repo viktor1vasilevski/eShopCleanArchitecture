@@ -19,22 +19,38 @@ public sealed class SearchQualityTests(ITestOutputHelper output)
 
     public static TheoryData<string, string> Questions => new()
     {
-        { "something warm for winter", "Wool winter jacket" },
-        { "something warm for winter", "Knitted scarf" },
-        { "топла јакна", "Wool winter jacket" },
-        { "a gift for someone who loves cooking", "Chef's knife" },
-        { "coffee", "Espresso machine" },
-        { "кафе", "Espresso machine" },
-        { "music without the noise of the train", "Wireless headphones" },
-        { "shoes for rainy weather", "Rain boots" },
-        { "jogging", "Running shoes" },
-        { "grow my own vegetables", "Tomato seeds" },
-        { "water the plants", "Garden hose" },
-        { "sleeping outdoors", "Camping tent" },
-        { "bedtime reading for kids", "Children's picture book" },
-        { "light for reading at the desk", "Desk lamp" },
-        { "Macedonian recipes", "Balkan cookbook" },
-        { "chager for my phone", "Phone charger" },
+        { "something related to Ohrid", "History of Ohrid" },
+        { "a souvenir from Lake Ohrid", "St. John at Kaneo Magnet" },
+        { "jewellery", "Ohrid Pearl Necklace" },
+        { "a saint fighting a dragon", "St. George Icon" },
+        { "Mother of God", "Virgin Hodegetria Icon" },
+        { "an icon of Jesus", "Christ Pantocrator Icon" },
+        { "the saint who brings presents to children", "St. Nicholas Icon" },
+        { "how to paint an icon", "Iconography Handbook" },
+        { "learn gilding with gold leaf", "Iconography Handbook" },
+        { "a book about old church paintings", "Macedonian Frescoes" },
+        { "Plato and Aristotle", "Introduction to Philosophy" },
+        { "a lamp for the living room", "Tiffany-Style Lamp" },
+        { "a candle for church", "Beeswax Candle" },
+        { "coloured glass for my window", "Stained Glass Window Panel" },
+        { "something that sparkles in the sun", "Stained Glass Pendant" },
+        { "a plate to hang on the wall", "Ceramic Plate" },
+        { "a box to keep jewellery in", "Carved Wooden Box" },
+        { "a book about mosaics", "Byzantine Art" },
+    };
+
+    /// <summary>A broad question: every product listed must be within the limit, wherever it ranks.</summary>
+    public static TheoryData<string, string> BroadQuestions => new()
+    {
+        { "give me something realted to Ohrid", "History of Ohrid" },
+        { "give me something realted to Ohrid", "Ohrid Pearl Necklace" },
+        { "give me something realted to Ohrid", "St. John at Kaneo Magnet" },
+        { "give me something realted to Ohrid", "Carved Wooden Box" },
+        { "give me something realted to Ohrid", "St. Clement of Ohrid Icon" },
+        { "подарок од Охрид", "Ohrid Pearl Necklace" },
+        { "an orthodox icon", "St. Nicholas Icon" },
+        { "an orthodox icon", "Virgin Hodegetria Icon" },
+        { "stained glass", "Tiffany-Style Lamp" },
     };
 
     [RealModelTheory]
@@ -50,8 +66,21 @@ public sealed class SearchQualityTests(ITestOutputHelper output)
     }
 
     [RealModelTheory]
+    [MemberData(nameof(BroadQuestions))]
+    public async Task A_broad_question_finds_every_related_product(string question, string expected)
+    {
+        var ranked = await RankAsync(question);
+
+        var distance = ranked.Single(r => r.Name == expected).Distance;
+        Assert.True(distance <= RealModel.Options.MaxDistance,
+            $"\"{expected}\" is at {distance:0.000}, above the limit {RealModel.Options.MaxDistance:0.000}.");
+    }
+
+    [RealModelTheory]
     [InlineData("car tyres")]
     [InlineData("a flight to Paris")]
+    [InlineData("running shoes")]
+    [InlineData("a phone charger")]
     public async Task A_question_the_shop_cannot_answer_finds_nothing(string question)
     {
         var ranked = await RankAsync(question);

@@ -18,7 +18,7 @@ internal static class RealModel
     public static bool IsConfigured => Options.IsConfigured;
 
     public static ITextEmbedder CreateEmbedder() =>
-        new AzureOpenAiTextEmbedder(AzureOpenAiClients.CreateEmbeddingGenerator(Options, new DefaultAzureCredential()));
+        new AzureOpenAiTextEmbedder(AzureOpenAiClients.CreateEmbeddingGenerator(Options, new AzureCliCredential()));
 
     private static SemanticSearchOptions Read()
     {

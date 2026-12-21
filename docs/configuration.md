@@ -31,7 +31,7 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `ProductImages:Timeout` / `MaxRedirects` | 15 s / 5 | default | default | no |
 | `SemanticSearch:Endpoint` | – (not set = search by name only) | not set; to try the model: User Secrets + `az login` | Bicep (Azure OpenAI, managed identity) | no |
 | `SemanticSearch:Deployment` | `text-embedding-3-small` | default | Bicep | no |
-| `SemanticSearch:MaxDistance` | 0.65 (cosine distance) | default | default | no |
+| `SemanticSearch:MaxDistance` | 0.70 (cosine distance, measured – `docs/testing.md`) | default | default | no |
 | `Health:ReadyKey` | – (not set = `/health/ready` open) | not set | Bicep, new per deployment | short-lived |
 | `RateLimiting:AuthPermitLimit` | 10 / min per IP | default | default | no |
 | `RateLimiting:ReviewPermitLimit` | 10 / min per customer | default | default | no |
