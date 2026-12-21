@@ -5,15 +5,12 @@ using eShopMonolith.Application.Responses.Category;
 using eShopMonolith.Web.Areas.Admin.Models;
 using eShopMonolith.Web.Areas.Admin.Models.Categories;
 using eShopMonolith.Web.Extensions;
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 public sealed class CategoriesController(
-    ICategoryService categoryService,
-    IValidator<CreateCategoryRequest> createValidator,
-    IValidator<UpdateCategoryRequest> updateValidator) : AdminControllerBase
+    ICategoryService categoryService) : AdminControllerBase
 {
     // Which form field shows an error, by error-code prefix (domain and application codes).
     private static readonly Dictionary<string, string> FieldsByErrorCode = new()
@@ -38,7 +35,6 @@ public sealed class CategoriesController(
     public async Task<IActionResult> Create(CategoryFormViewModel model, CancellationToken cancellationToken)
     {
         var request = new CreateCategoryRequest(model.Name ?? string.Empty, model.Description);
-        ModelState.AddValidationErrors(await createValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(model);
 
@@ -64,7 +60,6 @@ public sealed class CategoriesController(
     public async Task<IActionResult> Edit(Guid id, CategoryFormViewModel model, CancellationToken cancellationToken)
     {
         var request = new UpdateCategoryRequest(model.Name ?? string.Empty, model.Description, model.ConcurrencyToken ?? string.Empty);
-        ModelState.AddValidationErrors(await updateValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return await EditViewAsync(id, model, cancellationToken);
 

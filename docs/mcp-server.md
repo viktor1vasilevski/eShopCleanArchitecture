@@ -1,7 +1,7 @@
 # MCP server – manage the shop from Claude
 
 The web app is also a **remote MCP server** at `/mcp` (Streamable HTTP, stateless). Its 19 tools call the same use
-cases and validators as the admin pages. Examples: *"rename category Beard Oild to Beard Oils"*, *"put 10% discount
+cases as the admin pages, and the use cases check their own requests. Examples: *"rename category Beard Oild to Beard Oils"*, *"put 10% discount
 on all soaps"*, *"how many orders this week"*, *"give every product without a picture one"*.
 
 Code: `src/eShopMonolith.Web/Mcp/`. History and decisions: Phases 11, 22, 24, 25 and 33 in [`prompts/`](prompts/),
@@ -9,7 +9,7 @@ Code: `src/eShopMonolith.Web/Mcp/`. History and decisions: Phases 11, 22, 24, 25
 
 ## 1. What it is
 A **second user interface, not a second application.** A tool does what an admin controller action does: build the
-request, validate it with the same FluentValidation validator, call **one** Application service, map the `Result`.
+request, call **one** Application service (which validates the request first), map the `Result`.
 Rules, transactions, outbox e-mails, the audit trail and the metrics are untouched – `CancelOrder` from Claude and from
 the admin page are the same `IOrderAdminService.CancelAsync`.
 
@@ -18,9 +18,9 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
    Authorization: Bearer <token>      │ McpOAuthAuthenticationHandler → OpenIddict validation → still an active admin? (IAdminLookup)
                                       │ policy McpAdmin (scheme McpOAuth + role Admin) → rate limit "mcp" → scope filter
                                       ▼
-                         Web/Mcp/Tools/*Tools ──► IValidator<TRequest> ──► Application service ──► Result
-                                      ▲                                                              │
-                                      └────────── ToolResults: JSON | tool error (code: message) ◄───┘
+                         Web/Mcp/Tools/*Tools ──► Application service (validator first) ──► Result
+                                      ▲                                                             │
+                                      └────────── ToolResults: JSON | tool error (code: message) ◄──┘
 ```
 
 - **Off unless switched on**: `Mcp:Enabled` (`appsettings.Development.json` locally, `Mcp__Enabled` in
@@ -125,13 +125,14 @@ Admin area → *Two-factor sign-in* → *Connected apps*: what is connected, sin
 approving again with the same rights reuses it, other rights replace it.
 
 ## 6. Add a new tool
-1. **Application**: the use case exists (a service method returning `Result`) and its request has a validator. A tool
-   never has rules of its own.
+1. **Application**: the use case exists (a service method returning `Result`), its request has a validator and the
+   service calls it first. A tool never has rules of its own and never validates.
 2. **Web**: a method in the matching `Mcp/Tools/*Tools.cs` (or a new `sealed` class registered with `.WithTools<T>()`
    in `McpExtensions.AddShopMcp`):
    - `[McpServerTool(Name = "...", Title = "...", ReadOnly = true | Destructive = ..., OpenWorld = false)]`;
    - `[Description]` on the method **and** on every parameter (ids say where they come from);
-   - validate → call one service → return `ToolResults.Ok/From/Invalid/Failed`;
+   - call one service → return `ToolResults.Ok/From/Failed` (a `ValidationError` becomes "Validation failed" with one
+     line per field);
    - a write that overwrites what was read takes a `concurrencyToken`;
    - a tool that reaches outside the shop says `OpenWorld = true` and follows [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md);
    - only Application interfaces in the constructor (no repositories, `IUnitOfWork`, EF Core, Infrastructure).

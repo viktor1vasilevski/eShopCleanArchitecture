@@ -52,6 +52,30 @@ public sealed class DiscountTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task The_use_case_s_errors_go_to_the_form_s_own_fields()
+    {
+        using var admin = await factory.CreateAdminClientAsync();
+        var startsAt = DateTime.UtcNow.AddDays(2);
+
+        // The request names them TargetId and EndsAtUtc; the form ProductId and EndsAt.
+        var response = await admin.SubmitFormAsync("/Admin/Discounts/Create", new Dictionary<string, string>
+        {
+            ["Name"] = CatalogTestData.Unique("Backwards"),
+            ["Type"] = DiscountType.Percentage.ToString(),
+            ["Value"] = "10",
+            ["Scope"] = DiscountScope.Product.ToString(),
+            ["StartsAt"] = startsAt.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture),
+            ["EndsAt"] = startsAt.AddDays(-1).ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture),
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.NotEmpty(FormErrors.Of(html, "ProductId"));
+        Assert.NotEmpty(FormErrors.Of(html, "EndsAt"));
+        Assert.Empty(FormErrors.AtTheTop(html));
+    }
+
+    [Fact]
     public async Task A_category_discount_also_applies_to_a_product_added_later()
     {
         var categoryId = await factory.CreateCategoryAsync();

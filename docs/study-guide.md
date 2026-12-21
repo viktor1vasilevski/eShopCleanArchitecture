@@ -46,11 +46,12 @@ Explained in [`architecture.md` §1–2](architecture.md#1-layers-projects) and 
 
 **Stops.**
 1. [`CheckoutController`](../src/eShopMonolith.Web/Controllers/CheckoutController.cs) – thin: form → `CheckoutRequest`,
-   validate, call **one** service, map the `Result` to a redirect or the form again. No repository, no `DbContext`.
+   call **one** service, map the `Result` to a redirect or the form again. No validator, no repository, no `DbContext`.
 2. [`CheckoutRequestValidator`](../src/eShopMonolith.Application/Validations/Order/CheckoutRequestValidator.cs) – the
-   *shape* of the input (friendly messages). The real rules come later, in the domain.
+   *shape* of the input (friendly messages), run by the service as its first step. The real rules come later, in the
+   domain.
 3. [`CheckoutService`](../src/eShopMonolith.Application/Services/CheckoutService.cs) – the use case. Read the class
-   comment, then follow `PlaceAsync` top to bottom: cheap checks first, load, `Order.Place`, `basket.Clear()`, the
+   comment, then follow `PlaceAsync` top to bottom: the validator, cheap checks, load, `Order.Place`, `basket.Clear()`, the
    outbox message, **one** `SaveChangesAsync`.
 4. [`Order.Place`](../src/eShopMonolith.Domain/Entities/Order.cs) – checks every line before it changes anything; takes
    the stock; freezes name and price.
@@ -118,11 +119,15 @@ real bugs stay exceptions. Explained in [ADR 0006](adr/0006-result-validation-do
    [`DomainErrorCodes`](../src/eShopMonolith.Domain/Exceptions/DomainErrorCodes.cs) – how the domain says "no".
 4. [`DomainResult.Try`](../src/eShopMonolith.Application/Helpers/DomainResult.cs) – the boundary: catches *only*
    `DomainException`.
-5. [`ModelStateExtensions`](../src/eShopMonolith.Web/Extensions/ModelStateExtensions.cs) – a `Result` error on the form.
-6. [`GlobalExceptionHandler`](../src/eShopMonolith.Web/ErrorHandling/GlobalExceptionHandler.cs) – the safety net: an
+5. [`ValidationError`](../src/eShopMonolith.Application/Responses/Shared/ValidationError.cs) and
+   [`ValidatorExtensions.CheckAsync`](../src/eShopMonolith.Application/Validations/ValidatorExtensions.cs) – the use
+   case checks its own request first; the answer is an `Error` with one message per field.
+6. [`ModelStateExtensions`](../src/eShopMonolith.Web/Extensions/ModelStateExtensions.cs) – a `Result` error on the form,
+   a `ValidationError` next to its fields.
+7. [`GlobalExceptionHandler`](../src/eShopMonolith.Web/ErrorHandling/GlobalExceptionHandler.cs) – the safety net: an
    escaped `DomainException` is a 400, anything else a 500 with a trace id and no internals.
 
-**Proof.** [`BasketServiceTests`](../tests/eShopMonolith.Application.Tests/Services/BasketServiceTests.cs),
+(../tests/eShopMonolith.ArchitectureTests/RequestValidationTests.cs),
 [`ExceptionHandlingTests`](../tests/eShopMonolith.IntegrationTests/ExceptionHandlingTests.cs).
 
 **Try it.** In `BasketService.AddAsync`, replace the three lines `var added = DomainResult.Try(…); if
@@ -293,7 +298,7 @@ and audit trail. The shop is its own OAuth server, so Claude never sees a passwo
 
 **Stops.**
 1. [`CategoryTools`](../src/eShopMonolith.Web/Mcp/Tools/CategoryTools.cs) – a tool is a thin adapter: describe,
-   validate, call one service, map the `Result` ([`ToolResults`](../src/eShopMonolith.Web/Mcp/ToolResults.cs)).
+   call one service, map the `Result` ([`ToolResults`](../src/eShopMonolith.Web/Mcp/ToolResults.cs)).
 2. [`McpExtensions`](../src/eShopMonolith.Web/Mcp/McpExtensions.cs) – off unless `Mcp:Enabled`; an authorization
    policy that names the OAuth scheme, so a token means nothing outside `/mcp`.
 3. [`McpOAuthExtensions`](../src/eShopMonolith.Web/Mcp/OAuth/McpOAuthExtensions.cs) and

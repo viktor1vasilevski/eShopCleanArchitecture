@@ -305,6 +305,10 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
 - Services return **`Result` / `Result<T>`** with `Error(Code, Message)` for expected failures.
 - Errors are static members of `*Errors` classes (`AccountErrors`, `CommonErrors`, …).
 - Input is checked twice on purpose: **FluentValidation** (shape, friendly messages) and the **domain** (the real rules).
+  The use case runs its validator first (`validator.CheckAsync`) and returns a `ValidationError` (one `FieldError` per
+  problem); controllers and MCP tools never validate, they only show the result. A controller that already has
+  `ModelState` errors (input it could not read) shows them without calling the use case.
+  [ADR 0006](adr/0006-result-validation-domain-exceptions.md).
 - `PagedRequest` clamps page and page size instead of rejecting them.
 
 ## 6. Infrastructure

@@ -2,14 +2,12 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Account;
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 public sealed class AccountController(
-    ICredentialService credentials,
-    IValidator<ChangePasswordRequest> changePasswordValidator) : AdminControllerBase
+    ICredentialService credentials) : AdminControllerBase
 {
     [HttpGet]
     public IActionResult ChangePassword() => View(new ChangePasswordViewModel());
@@ -22,7 +20,6 @@ public sealed class AccountController(
             model.NewPassword ?? string.Empty,
             model.ConfirmNewPassword ?? string.Empty);
 
-        ModelState.AddValidationErrors(await changePasswordValidator.ValidateAsync(request, cancellationToken));
         // Passwords are never sent back to the browser.
         if (!ModelState.IsValid)
             return View(new ChangePasswordViewModel());

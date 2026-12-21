@@ -3,6 +3,7 @@ using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Product;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Exceptions;
 
@@ -18,7 +19,8 @@ public sealed class ProductServiceTests
 
     public ProductServiceTests() => _categories.Items.Add(_lamps);
 
-    private ProductService CreateService() => new(_products, _categories, new ProductImageFiles(_storage), _unitOfWork);
+    private ProductService CreateService(bool validate = true) => new(_products, _categories, new ProductImageFiles(_storage), _unitOfWork,
+        TestValidation.Use(new CreateProductRequestValidator(), validate), TestValidation.Use(new UpdateProductRequestValidator(), validate));
 
     /// <summary>What the form's script does as soon as a file is chosen.</summary>
     private async Task<Guid> StageAsync(byte[]? content = null) =>
@@ -59,9 +61,32 @@ public sealed class ProductServiceTests
     [Fact]
     public async Task Create_with_an_invalid_price_returns_the_domain_error()
     {
-        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 9.999m, 1, _lamps.Id));
+        var result = await CreateService(validate: false).CreateAsync(new CreateProductRequest("Desk lamp", null, 9.999m, 1, _lamps.Id));
 
         Assert.Equal(DomainErrorCodes.PriceTooManyDecimals, result.Error.Code);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Create_checks_the_request_before_it_loads_anything()
+    {
+        var result = await CreateService().CreateAsync(new CreateProductRequest(" ", null, 9.999m, 1, Guid.NewGuid()));
+
+        TestValidation.AssertInvalid(result, nameof(CreateProductRequest.Name));
+        TestValidation.AssertInvalid(result, nameof(CreateProductRequest.Price));
+        Assert.Empty(_products.Items);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Update_checks_the_request_and_changes_nothing()
+    {
+        var product = AddProduct();
+
+        var result = await CreateService().UpdateAsync(product.Id, Update(_lamps.Id, price: 0m));
+
+        TestValidation.AssertInvalid(result, nameof(UpdateProductRequest.Price));
+        Assert.Equal(10m, product.Price.Value);
         Assert.Equal(0, _unitOfWork.SaveCount);
     }
 
@@ -132,7 +157,7 @@ public sealed class ProductServiceTests
     {
         var staged = await StageAsync();
 
-        var result = await CreateService().CreateAsync(new CreateProductRequest("Desk lamp", null, 9.999m, 1, _lamps.Id, staged));
+        var result = await CreateService(validate: false).CreateAsync(new CreateProductRequest("Desk lamp", null, 9.999m, 1, _lamps.Id, staged));
 
         Assert.Equal(DomainErrorCodes.PriceTooManyDecimals, result.Error.Code);
         Assert.Equal([ProductImageFiles.StagedName(staged)], _storage.Files.Keys);

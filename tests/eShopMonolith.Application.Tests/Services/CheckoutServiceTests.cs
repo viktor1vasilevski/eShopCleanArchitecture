@@ -7,6 +7,7 @@ using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Order;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Services;
@@ -41,9 +42,10 @@ public sealed class CheckoutServiceTests : IDisposable
 
     public void Dispose() => _meters.Dispose();
 
-    private CheckoutService CreateService() =>
+    private CheckoutService CreateService(bool validate = true) =>
         new(_baskets, _orders, _customers, new ProductPricing(_discounts, TimeProvider.System),
-            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _directory, _unitOfWork, _meters.Metrics);
+            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _directory, _unitOfWork, _meters.Metrics,
+            TestValidation.Use(new CheckoutRequestValidator(), validate));
 
     [Fact]
     public async Task A_placed_order_is_counted()
@@ -236,6 +238,17 @@ public sealed class CheckoutServiceTests : IDisposable
         BasketWith(1);
 
         var result = await CreateService().PlaceOrderAsync(UserId, Address with { Street = " " });
+
+        TestValidation.AssertInvalid(result, nameof(CheckoutRequest.Street));
+        Assert.Equal(5, _lamp.Stock.Value);
+    }
+
+    [Fact]
+    public async Task Behind_the_validator_the_address_itself_refuses_a_blank_street()
+    {
+        BasketWith(1);
+
+        var result = await CreateService(validate: false).PlaceOrderAsync(UserId, Address with { Street = " " });
 
         Assert.Equal("Address.FieldRequired", result.Error.Code);
         Assert.Equal(5, _lamp.Stock.Value);

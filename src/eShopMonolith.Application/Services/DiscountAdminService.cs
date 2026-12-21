@@ -4,8 +4,10 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Responses.Discount;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
@@ -14,7 +16,9 @@ internal sealed class DiscountAdminService(
     IRepository<Product> products,
     IRepository<Category> categories,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : IDiscountAdminService
+    TimeProvider timeProvider,
+    IValidator<CreateDiscountRequest> createValidator,
+    IValidator<UpdateDiscountRequest> updateValidator) : IDiscountAdminService
 {
     public Task<PagedResult<DiscountListItemResponse>> GetPagedAsync(DiscountListRequest request, CancellationToken cancellationToken = default)
     {
@@ -57,6 +61,9 @@ internal sealed class DiscountAdminService(
 
     public async Task<Result<Guid>> CreateAsync(CreateDiscountRequest request, CancellationToken cancellationToken = default)
     {
+        if (await createValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<Guid>(invalid);
+
         var target = await LoadTargetAsync(request.Scope, request.TargetId, cancellationToken);
         if (target.IsFailure)
             return Result.Failure<Guid>(target.Error);
@@ -74,6 +81,9 @@ internal sealed class DiscountAdminService(
 
     public async Task<Result> UpdateAsync(Guid id, UpdateDiscountRequest request, CancellationToken cancellationToken = default)
     {
+        if (await updateValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var discount = await discounts.GetByIdAsync(id, cancellationToken);
         if (discount is null)
             return Result.Failure(DiscountErrors.NotFound);

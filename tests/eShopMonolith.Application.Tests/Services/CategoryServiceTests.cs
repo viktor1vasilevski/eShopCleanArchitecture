@@ -3,6 +3,7 @@ using eShopMonolith.Application.Requests.Category;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Category;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Exceptions;
 
@@ -19,7 +20,8 @@ public sealed class CategoryServiceTests
     private static UpdateCategoryRequest Update(string name, string? description = null, string token = FakeCategoryRepository.ValidToken) =>
         new(name, description, token);
 
-    private CategoryService CreateService() => new(_categories, _products, _unitOfWork);
+    private CategoryService CreateService(bool validate = true) => new(_categories, _products, _unitOfWork,
+        TestValidation.Use(new CreateCategoryRequestValidator(), validate), TestValidation.Use(new UpdateCategoryRequestValidator(), validate));
 
     [Fact]
     public async Task Create_adds_the_category_and_saves_once()
@@ -45,10 +47,29 @@ public sealed class CategoryServiceTests
     [Fact]
     public async Task Create_with_an_invalid_name_returns_the_domain_error()
     {
-        var result = await CreateService().CreateAsync(new CreateCategoryRequest("   ", null));
+        var result = await CreateService(validate: false).CreateAsync(new CreateCategoryRequest("   ", null));
 
         Assert.Equal(DomainErrorCodes.CategoryNameRequired, result.Error.Code);
         Assert.Empty(_categories.Items);
+    }
+
+    [Fact]
+    public async Task Create_checks_the_request_first()
+    {
+        var result = await CreateService().CreateAsync(new CreateCategoryRequest("   ", null));
+
+        TestValidation.AssertInvalid(result, nameof(CreateCategoryRequest.Name));
+        Assert.Empty(_categories.Items);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Update_checks_the_request_before_it_loads_the_category()
+    {
+        var result = await CreateService().UpdateAsync(Guid.NewGuid(), Update(" "));
+
+        TestValidation.AssertInvalid(result, nameof(UpdateCategoryRequest.Name));
+        Assert.Equal(0, _unitOfWork.SaveCount);
     }
 
     [Fact]

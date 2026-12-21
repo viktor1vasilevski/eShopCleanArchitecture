@@ -28,10 +28,10 @@ public interface IAccountService
     Task<Result> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Only for an existing, not blocked customer, at most once per <c>AccountEmailMessage.MinInterval</c>. Returns
-    /// nothing on purpose: the answer must be the same for every address (no user enumeration).
+    /// Only for an existing, not blocked customer, at most once per <c>AccountEmailMessage.MinInterval</c>. Fails only
+    /// for a malformed address: otherwise the answer is the same for every address (no user enumeration).
     /// </summary>
-    Task RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
+    Task<Result> RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Ends every other session; the token works once. Also confirms the address (the link proved the mailbox).

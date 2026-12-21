@@ -4,8 +4,10 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.ValueObjects;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
@@ -14,7 +16,9 @@ internal sealed class ProductService(
     IProductRepository products,
     IRepository<Category> categories,
     ProductImageFiles files,
-    IUnitOfWork unitOfWork) : IProductService
+    IUnitOfWork unitOfWork,
+    IValidator<CreateProductRequest> createValidator,
+    IValidator<UpdateProductRequest> updateValidator) : IProductService
 {
     public Task<PagedResult<ProductListItemResponse>> GetPagedAsync(ProductListRequest request, CancellationToken cancellationToken = default)
     {
@@ -51,6 +55,9 @@ internal sealed class ProductService(
 
     public async Task<Result<Guid>> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken = default)
     {
+        if (await createValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<Guid>(invalid);
+
         var category = await categories.GetByIdAsync(request.CategoryId, cancellationToken);
         if (category is null)
             return Result.Failure<Guid>(CatalogErrors.CategoryNotFound);
@@ -81,6 +88,9 @@ internal sealed class ProductService(
 
     public async Task<Result> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken = default)
     {
+        if (await updateValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var product = await products.GetByIdAsync(id, cancellationToken);
         if (product is null)
             return Result.Failure(CatalogErrors.ProductNotFound);

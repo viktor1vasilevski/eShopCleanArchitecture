@@ -7,9 +7,11 @@ using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.ValueObjects;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
@@ -26,7 +28,8 @@ internal sealed class CheckoutService(
     OrderEventRecorder events,
     ICustomerDirectory customerDirectory,
     IUnitOfWork unitOfWork,
-    ShopMetrics metrics) : ICheckoutService
+    ShopMetrics metrics,
+    IValidator<CheckoutRequest> validator) : ICheckoutService
 {
     public async Task<Result<Guid>> PlaceOrderAsync(string userId, CheckoutRequest request, CancellationToken cancellationToken = default)
     {
@@ -50,6 +53,9 @@ internal sealed class CheckoutService(
     // Passed in, not Activity.Current: with nobody listening it is null, and the tags must not land on the request's span.
     private async Task<Result<Guid>> PlaceAsync(string userId, CheckoutRequest request, Activity? activity, CancellationToken cancellationToken)
     {
+        if (await validator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<Guid>(invalid);
+
         var address = DomainResult.Try(() => DeliveryAddress.Create(
             request.FullName, request.Street, request.City, request.PostalCode, request.Country, request.Phone));
         if (address.IsFailure)

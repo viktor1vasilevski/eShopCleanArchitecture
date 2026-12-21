@@ -5,7 +5,6 @@ using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Account;
 using eShopMonolith.Web.Options;
-using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -14,13 +13,7 @@ namespace eShopMonolith.Web.Controllers;
 
 public sealed class AccountController(
     IAccountService accountService,
-    ICredentialService credentials,
-    IValidator<LoginRequest> loginValidator,
-    IValidator<RegisterRequest> registerValidator,
-    IValidator<ForgotPasswordRequest> forgotPasswordValidator,
-    IValidator<ConfirmEmailRequest> confirmEmailValidator,
-    IValidator<ResetPasswordRequest> resetPasswordValidator,
-    IValidator<TwoFactorSignInRequest> twoFactorValidator) : Controller
+    ICredentialService credentials) : Controller
 {
     /// <summary>The same answer for every address, so the page does not tell who has an account.</summary>
     public const string ResetRequestedMessage =
@@ -52,7 +45,6 @@ public sealed class AccountController(
     {
         var request = new LoginRequest(model.Email?.Trim() ?? string.Empty, model.Password ?? string.Empty, model.RememberMe);
 
-        ModelState.AddValidationErrors(await loginValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(ClearPassword(model));
 
@@ -92,7 +84,6 @@ public sealed class AccountController(
             model.Password ?? string.Empty,
             model.ConfirmPassword ?? string.Empty);
 
-        ModelState.AddValidationErrors(await registerValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(ClearPasswords(model));
 
@@ -137,7 +128,6 @@ public sealed class AccountController(
         var request = new TwoFactorSignInRequest(
             model.Code ?? string.Empty, model.RememberMe, isRecoveryCode, RememberDevice: !isRecoveryCode && model.RememberDevice);
 
-        ModelState.AddValidationErrors(await twoFactorValidator.ValidateAsync(request, cancellationToken));
         if (ModelState.IsValid)
         {
             var result = await credentials.SignInWithTwoFactorAsync(request, cancellationToken);
@@ -179,11 +169,15 @@ public sealed class AccountController(
     {
         var request = new ForgotPasswordRequest(model.Email?.Trim() ?? string.Empty);
 
-        ModelState.AddValidationErrors(await forgotPasswordValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(model);
 
-        await accountService.RequestPasswordResetAsync(request, cancellationToken);
+        var result = await accountService.RequestPasswordResetAsync(request, cancellationToken);
+        if (result.IsFailure)
+        {
+            ModelState.AddResultError(result.Error);
+            return View(model);
+        }
 
         TempData.SetStatusMessage(ResetRequestedMessage);
         return RedirectToAction(nameof(Login));
@@ -205,14 +199,13 @@ public sealed class AccountController(
     {
         var request = new ConfirmEmailRequest(model.UserId ?? string.Empty, model.Token ?? string.Empty);
 
-        AddLinkValidationErrors(await confirmEmailValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(model);
 
         var result = await accountService.ConfirmEmailAsync(request, cancellationToken);
         if (result.IsFailure)
         {
-            ModelState.AddResultError(result.Error);
+            ModelState.AddResultError(result.Error, formField: LinkField);
             return View(model);
         }
 
@@ -245,14 +238,13 @@ public sealed class AccountController(
             model.UserId ?? string.Empty, model.Token ?? string.Empty,
             model.NewPassword ?? string.Empty, model.ConfirmNewPassword ?? string.Empty);
 
-        AddLinkValidationErrors(await resetPasswordValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(ClearPasswords(model));
 
         var result = await accountService.ResetPasswordAsync(request, cancellationToken);
         if (result.IsFailure)
         {
-            ModelState.AddResultError(result.Error, ResetFieldsByErrorCode);
+            ModelState.AddResultError(result.Error, ResetFieldsByErrorCode, LinkField);
             return View(ClearPasswords(model));
         }
 
@@ -265,15 +257,7 @@ public sealed class AccountController(
         ["Account.PasswordRejected"] = nameof(ResetPasswordViewModel.NewPassword),
     };
 
-    /// <summary>Like <see cref="ModelStateExtensions.AddValidationErrors"/>, but errors of hidden link fields go to the top.</summary>
-    private void AddLinkValidationErrors(FluentValidation.Results.ValidationResult validation)
-    {
-        foreach (var error in validation.Errors.Where(e => LinkFields.Contains(e.PropertyName)).DistinctBy(e => e.ErrorMessage))
-            ModelState.AddModelError(string.Empty, error.ErrorMessage);
-
-        validation.Errors.RemoveAll(e => LinkFields.Contains(e.PropertyName));
-        ModelState.AddValidationErrors(validation);
-    }
+    private static string LinkField(string field) => LinkFields.Contains(field) ? string.Empty : field;
 
     private static ResetPasswordViewModel ClearPasswords(ResetPasswordViewModel model)
     {

@@ -81,6 +81,47 @@ public sealed class CustomerAccountTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Passwords_that_differ_are_refused_by_the_use_case_next_to_the_field()
+    {
+        using var client = factory.CreateClientWithoutRedirects();
+        var email = $"differ-{Guid.NewGuid():N}@test.local";
+        var password = $"Aa1!{Guid.NewGuid():N}";
+
+        var response = await client.SubmitFormAsync("/Account/Register", new Dictionary<string, string>
+        {
+            ["DisplayName"] = "Two passwords",
+            ["Email"] = email,
+            ["Password"] = password,
+            ["ConfirmPassword"] = $"{password}x",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("The passwords do not match.", FormErrors.Of(await response.Content.ReadAsStringAsync(), "ConfirmPassword"));
+        Assert.Null(await FindUserAsync(email));
+    }
+
+    [Fact]
+    public async Task A_broken_reset_link_is_reported_once_at_the_top_of_the_form()
+    {
+        using var client = factory.CreateClientWithoutRedirects();
+        var password = $"Aa1!{Guid.NewGuid():N}";
+
+        // The user id and the token are hidden fields: their errors cannot be shown next to them.
+        var response = await client.SubmitFormAsync("/Account/ResetPassword", new Dictionary<string, string>
+        {
+            ["UserId"] = "",
+            ["Token"] = "",
+            ["NewPassword"] = password,
+            ["ConfirmNewPassword"] = password,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(
+            ["This link is incomplete. Open the link from the e-mail again."],
+            FormErrors.AtTheTop(await response.Content.ReadAsStringAsync()));
+    }
+
+    [Fact]
     public async Task Renaming_shows_the_new_name_on_existing_reviews()
     {
         var customer = await factory.RegisterCustomerAsync("Old Name");

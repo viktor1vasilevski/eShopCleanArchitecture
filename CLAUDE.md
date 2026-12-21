@@ -59,7 +59,7 @@ No separate format step: style rules from `.editorconfig` run in the build (`Enf
 | What | Where |
 |---|---|
 | Entity, value object, domain rule | `Domain/Entities`, `Domain/ValueObjects` (+ `Domain.Tests`) |
-| Use case | interface in `Application/Interfaces`, `internal` service in `Application/Services`, request/response in `Requests/<Area>` / `Responses/<Area>`, validator in `Validations/<Area>`, errors in `Constants` (+ `Application.Tests` with fakes) |
+| Use case | interface in `Application/Interfaces`, `internal` service in `Application/Services`, request/response in `Requests/<Area>` / `Responses/<Area>`, validator in `Validations/<Area>` (the service calls it first; controllers and MCP tools never validate), errors in `Constants` (+ `Application.Tests` with fakes) |
 | Persistence | EF mapping in `Infrastructure/Configurations`, a specific repository only when `Include` is needed, then a migration |
 | Page | thin `sealed` controller in `Web/Controllers` or `Web/Areas/Admin/Controllers`; JS/CSS in `wwwroot` (no inline code – CSP) |
 | MCP tool | `Web/Mcp/Tools` + the name in `McpConventionTests` ([`docs/mcp-server.md`](docs/mcp-server.md#6-add-a-new-tool)) |

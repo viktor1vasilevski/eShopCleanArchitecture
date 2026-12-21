@@ -3,7 +3,6 @@ using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Web.Areas.Admin.Models.TwoFactor;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Services;
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
@@ -12,8 +11,7 @@ namespace eShopMonolith.Web.Areas.Admin.Controllers;
 [AllowWithoutSecondFactor]
 public sealed class TwoFactorController(
     ITwoFactorService twoFactor,
-    ICredentialService credentials,
-    IValidator<EnableTwoFactorRequest> enableValidator) : AdminControllerBase
+    ICredentialService credentials) : AdminControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -38,7 +36,6 @@ public sealed class TwoFactorController(
     public async Task<IActionResult> Enable(TwoFactorSetupViewModel model, CancellationToken cancellationToken)
     {
         var request = new EnableTwoFactorRequest(model.Code ?? string.Empty);
-        ModelState.AddValidationErrors(await enableValidator.ValidateAsync(request, cancellationToken));
 
         if (ModelState.IsValid)
         {

@@ -4,7 +4,6 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Responses.Shared;
-using FluentValidation.Results;
 using ModelContextProtocol.Protocol;
 using Result = eShopMonolith.Application.Responses.Shared.Result;
 
@@ -19,8 +18,6 @@ internal static class ToolResults
     /// <summary>In the result's <c>_meta</c>; also read by the tool call log.</summary>
     public const string ErrorCodeMetaKey = "errorCode";
 
-    public const string ValidationErrorCode = "Validation.Failed";
-
     /// <summary>Enums by name: readable for a model and stable if an enum gets a new value.</summary>
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -31,18 +28,11 @@ internal static class ToolResults
 
     public static CallToolResult Done(string message) => Text(message);
 
-    /// <summary>One line per problem, with the field name.</summary>
-    public static CallToolResult Invalid(ValidationResult validation)
-    {
-        var text = new StringBuilder("Validation failed. Nothing was changed.");
-        foreach (var error in validation.Errors)
-            text.Append('\n').Append("- ").Append(error.PropertyName).Append(": ").Append(error.ErrorMessage);
-
-        return Error(ValidationErrorCode, text.ToString());
-    }
-
     public static CallToolResult Failed(Error error)
     {
+        if (error is ValidationError validation)
+            return Invalid(validation);
+
         var message = $"{error.Code}: {error.Message} Nothing was changed.";
         if (error == CommonErrors.ConcurrencyConflict)
             message += " Read the item again to get a fresh concurrencyToken, check what changed, then retry.";
@@ -63,6 +53,16 @@ internal static class ToolResults
 
     public static CallToolResult From<T>(Result<T> result) =>
         result.IsSuccess ? Ok(result.Value) : Failed(result.Error);
+
+    /// <summary>One line per problem, with the field name.</summary>
+    private static CallToolResult Invalid(ValidationError validation)
+    {
+        var text = new StringBuilder("Validation failed. Nothing was changed.");
+        foreach (var error in validation.Fields)
+            text.Append('\n').Append("- ").Append(error.Field).Append(": ").Append(error.Message);
+
+        return Error(validation.Code, text.ToString());
+    }
 
     private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
 

@@ -11,7 +11,7 @@ topic.
 | [0003](0003-repositories-and-unit-of-work.md) | No EF Core in Application: `IRepository<T>`, specific repositories, `IUnitOfWork` | before 1 |
 | [0004](0004-rich-entities-without-aggregates.md) | Rich entities without aggregates; value objects as owned types | 1–5 |
 | [0005](0005-plain-application-services.md) | Plain application services, no CQRS or MediatR | before 1 |
-| [0006](0006-result-validation-domain-exceptions.md) | `Result` for expected failures, FluentValidation for input, `DomainException` for broken rules | 1 |
+| [0006](0006-result-validation-domain-exceptions.md) | `Result` for expected failures, FluentValidation for input, `DomainException` for broken rules | 1, 39 |
 | [0007](0007-transactional-outbox-in-the-web-app.md) | Transactional outbox, sent by the web app itself | 7, 12, 13 |
 | [0008](0008-signal-driven-background-work.md) | Background work driven by signals, so serverless SQL can sleep | 18, 23 |
 | [0009](0009-sequential-guid-ids.md) | `SequentialGuid` ids in SQL Server order | 12 |

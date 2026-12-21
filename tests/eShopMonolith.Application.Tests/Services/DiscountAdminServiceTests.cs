@@ -3,6 +3,7 @@ using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Discount;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Exceptions;
@@ -27,8 +28,9 @@ public sealed class DiscountAdminServiceTests
         _products.Items.Add(_lamp);
     }
 
-    private DiscountAdminService CreateService() =>
-        new(_discounts, _products, _categories, _unitOfWork, new FakeTimeProvider(Now));
+    private DiscountAdminService CreateService(bool validate = true) =>
+        new(_discounts, _products, _categories, _unitOfWork, new FakeTimeProvider(Now),
+            TestValidation.Use(new CreateDiscountRequestValidator(), validate), TestValidation.Use(new UpdateDiscountRequestValidator(), validate));
 
     private static CreateDiscountRequest NewRequest(DiscountScope scope, Guid targetId) =>
         new("Spring", DiscountType.Percentage, 20, scope, targetId, Now, Now.AddDays(7));
@@ -81,9 +83,33 @@ public sealed class DiscountAdminServiceTests
     }
 
     [Fact]
+    public async Task Create_checks_the_request_first()
+    {
+        var request = NewRequest(DiscountScope.Product, _lamp.Id) with { EndsAtUtc = Now.AddDays(-1) };
+
+        var result = await CreateService().CreateAsync(request);
+
+        TestValidation.AssertInvalid(result, nameof(CreateDiscountRequest.EndsAtUtc));
+        Assert.Empty(_discounts.Items);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Update_checks_the_request_and_changes_nothing()
+    {
+        var discount = ExistingDiscount();
+
+        var result = await CreateService().UpdateAsync(discount.Id, UpdateRequest(DiscountScope.Product, _lamp.Id) with { Value = -1 });
+
+        TestValidation.AssertInvalid(result, nameof(UpdateDiscountRequest.Value));
+        Assert.Equal("Spring", discount.Name.Value);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
     public async Task A_scope_that_is_neither_product_nor_category_needs_a_target()
     {
-        var result = await CreateService().CreateAsync(NewRequest((DiscountScope)99, _lamp.Id));
+        var result = await CreateService(validate: false).CreateAsync(NewRequest((DiscountScope)99, _lamp.Id));
 
         Assert.Equal(DomainErrorCodes.DiscountTargetRequired, result.Error.Code);
     }
@@ -93,7 +119,7 @@ public sealed class DiscountAdminServiceTests
     {
         var request = NewRequest(DiscountScope.Product, _lamp.Id) with { EndsAtUtc = Now.AddDays(-1) };
 
-        var result = await CreateService().CreateAsync(request);
+        var result = await CreateService(validate: false).CreateAsync(request);
 
         Assert.Equal(DomainErrorCodes.DiscountDatesInvalid, result.Error.Code);
         Assert.Empty(_discounts.Items);
