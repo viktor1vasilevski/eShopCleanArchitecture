@@ -150,10 +150,13 @@ The database gets the new table through the migration as usual (expand only: a n
     "evaluation" (`OPENAI001`), suppressed at that one line with the reason.
   - **Compatibility level** stays 160: the `vector` type works at every level (Microsoft's documentation); nothing
     needed changing.
-  - **Threshold (S9)**: 0.65 is a starting value; it is measured with `SearchQualityTests` once the Azure resource
-    exists, and the result is written here.
-- [ ] Migration shown to the owner before it is applied locally (the app applies it by itself when it starts in
+  - **Threshold (S9)**: 0.65 was the starting value.
+- [x] Migration shown to the owner before it is applied locally (the app applies it by itself when it starts in
   Development)
-- [ ] Azure resource shown to the owner and approved; before the merge the owner adds the sixth role to the pipeline's
-  ABAC condition (`docs/azure-setup.md`, step 4)
-- [ ] Threshold measured against the real model
+- [x] Azure resource shown to the owner and approved; the owner added the sixth role to the pipeline's ABAC condition
+  before the merge (`docs/azure-setup.md`, step 4); merged in PR #8 and deployed
+- [x] Threshold measured against the real model (branch `test/search-quality-dev-catalog`): `SearchQualityTests` now
+  uses the dev shop's 20 products. Right answers at 0.42–0.67, unrelated questions at 0.82+, so **0.70**; one
+  Macedonian word against English descriptions does not work (0.84–0.87). Details in `docs/testing.md`, "Search
+  quality check". The test signs in with `AzureCliCredential`: `DefaultAzureCredential` on a developer machine stopped
+  at the managed identity probe before it reached `az login`

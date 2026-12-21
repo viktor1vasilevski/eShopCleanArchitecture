@@ -19,7 +19,7 @@ public sealed class SemanticSearchOptions
     /// with the search quality check (<c>docs/testing.md</c>); a nearest product always exists, so without a limit
     /// every search would return the whole shop.
     /// </summary>
-    public double MaxDistance { get; set; } = 0.65;
+    public double MaxDistance { get; set; } = 0.70;
 
     public bool IsConfigured => Endpoint is not null;
 }

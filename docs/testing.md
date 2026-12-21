@@ -233,21 +233,32 @@ nothing. Lines went from 89.5 % to 92.6 % – a side effect, not the aim. Detail
 
 ## Search quality check
 The fake model proves the plumbing (SQL, threshold, ranking, fallback), not whether the real model understands
-"something warm for winter". `tests/eShopMonolith.SearchQualityTests` does: a fixed catalog of 20 products
+"St. John at Kaneo" belongs to Ohrid. `tests/eShopMonolith.SearchQualityTests` does: the dev shop's 20 products
 (`QualityCatalog`), questions with the product each must find among the first three and within
-`SemanticSearch:MaxDistance` (English, Macedonian, synonyms, a misspelling), and questions the shop cannot answer, which
-must find nothing. It prints the five closest products with their distances.
+`SemanticSearch:MaxDistance`, broad questions whose every related product must be within it (the misspelled "give me
+something realted to Ohrid" must find all five Ohrid products), and questions the shop cannot answer, which must find
+nothing. It prints the five closest products with their distances.
 
 Run it by hand after changing the model, the product text (`ProductSearchText`) or the threshold – never in the
 pipeline (it needs Azure and costs a fraction of a cent):
 ```powershell
 az login
 $env:SemanticSearch__Endpoint = "https://<oai-name>.openai.azure.com/"
-$env:SemanticSearch__MaxDistance = "0.65"   # optional: try another threshold
+$env:SemanticSearch__MaxDistance = "0.70"   # optional: try another threshold
 dotnet test tests/eShopMonolith.SearchQualityTests --logger "console;verbosity=detailed"
 ```
 **Reading it**: the distances of the expected products should sit clearly below those of the "nothing" questions;
 put `MaxDistance` in the gap. If the gap is not there, the text or the model is the problem, not the threshold.
+
+**Measured (2026-12-21, `text-embedding-3-small`)**: the expected products were at 0.42–0.67, the closest product to
+a question the shop cannot answer at 0.82 or more. The first limit, 0.65, cut off four right answers just above it
+(St. Clement for the Ohrid question at 0.653, the philosophy book for "Plato and Aristotle" at 0.666), so the limit is
+**0.70**: past every right answer, well short of the unrelated ones. What lands between 0.65 and 0.70 is near the
+subject (for "jewellery": the necklace, then the glass pendant), and it is ranked after the better answers.
+
+**Known limit**: one Macedonian word against English descriptions finds nothing ("свеќа" puts the candle at 0.84,
+"накит" the necklace at 0.87 – as far as "car tyres"). A Macedonian phrase works better ("подарок од Охрид": the
+necklace at 0.66). The fix belongs in the text, not the threshold: a Macedonian word or two in the description.
 
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.
