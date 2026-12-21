@@ -20,6 +20,12 @@ param sqlLocation string = location
 @description('Region for Azure OpenAI. Can differ from `location` when a region does not offer the embedding model as Global Standard.')
 param openAiLocation string = location
 
+@description('Chat model of the shopping assistant. Models retire about yearly: a replacement is a change here and a run of the quality check (docs/testing.md).')
+param assistantModel string = 'gpt-6-luna'
+
+@description('Version of `assistantModel`, as `az cognitiveservices account list-models` lists it.')
+param assistantModelVersion string = '2026-09-22'
+
 @description('App Service plan SKU. F1 = free (60 CPU min/day, no Always On); B1 = ~$13/month.')
 @allowed(['F1', 'B1', 'B2', 'S1', 'P0v3'])
 param appServicePlanSku string = 'F1'
@@ -60,6 +66,7 @@ var names = {
   // Also its DNS name (<name>.openai.azure.com); the region is in the suffix, as for the SQL server.
   openAi: 'oai-eshopmonolith-${environmentName}-${take(uniqueString(resourceGroup().id, environmentName, openAiLocation), 6)}'
   embeddingDeployment: 'text-embedding-3-small' // = SemanticSearchOptions.Deployment default
+  assistantDeployment: 'shopping-assistant' // named for its use, so a model change keeps the name
 }
 var tags = {
   project: 'eShopMonolith'
@@ -554,6 +561,29 @@ resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2
       name: 'text-embedding-3-small'
       version: '1'
     }
+  }
+}
+
+// Shopping assistant (Phase 42): a chat model in the same account, so the same role and no keys. gpt-6-luna costs
+// $0.10 / $0.50 per million input / output tokens.
+resource assistantDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: openAi
+  name: names.assistantDeployment
+  // Azure refuses two deployment changes on one account at the same time.
+  dependsOn: [embeddingDeployment]
+  sku: {
+    name: 'GlobalStandard'
+    // Also the cost ceiling: 10K tokens a minute around the clock would be about $2 a day.
+    capacity: 10
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: assistantModel
+      version: assistantModelVersion
+    }
+    // When this version retires, Azure moves the deployment to the current one instead of switching it off.
+    versionUpgradeOption: 'OnceCurrentVersionExpired'
   }
 }
 

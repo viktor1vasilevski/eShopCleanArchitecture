@@ -94,8 +94,8 @@ One message: about 3,000 tokens in (instructions, history, tool results, often i
 | 1,000 messages | ≈ $0.50 | ≈ $4 |
 | One customer at the daily limit, every day for a month (600 messages) | ≈ $0.30 | ≈ $2.40 |
 
-**Ceiling**: the deployment's capacity is set to **10** (10,000 tokens a minute) – at most ≈ $1.50 a day with
-`gpt-6-luna`, even if every limit failed. The account has no monthly fee. The existing $10 budget alert still applies.
+**Ceiling**: the deployment's capacity is set to **10** (10,000 tokens a minute) – at most ≈ $2 a day with
+`gpt-6-luna` (14.4 million tokens, mostly input), even if every limit failed. The account has no monthly fee. The existing $10 budget alert still applies.
 
 ## Build
 0. **PR 1 – Bicep only**: deployment `shopping-assistant` (model and version from A2, Global Standard, capacity 10)
@@ -145,7 +145,12 @@ migration (a new table, nothing removed).
 - [x] Plan approved (2026-12-21): two pull requests (the deployment first, then the feature); the limits (20 a day,
   6 a minute, 500 characters) and the cost as proposed. The subscription's Global Standard quota in West Europe
   allows `gpt-6-luna` (250K tokens a minute) and `gpt-5.4-mini` (1,000K); the deployment uses 10K.
-- [ ] PR 1 (deployment) shown, approved, merged
+- [ ] PR 1 (deployment) shown, approved, merged. Branch `feature/assistant-model-deployment`: `assistantDeployment`
+  in `main.bicep` (after the embedding deployment – Azure refuses two deployment changes on one account at once;
+  `versionUpgradeOption: OnceCurrentVersionExpired`, so a new default version does not change the assistant's
+  behaviour unannounced). `what-if` on 2026-12-21: **one Create** (`deployments/shopping-assistant`, gpt-6-luna
+  2026-09-22, Global Standard, 10); the rest NoChange or the usual what-if noise (server-side defaults, the identity
+  as an unresolved reference), nothing else changes.
 - [ ] Model chosen by the quality check
 - [ ] Built and tested
 - [ ] Azure changes of PR 2 shown and approved
