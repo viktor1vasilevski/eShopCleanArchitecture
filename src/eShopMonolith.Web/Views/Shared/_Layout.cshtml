@@ -1,3 +1,8 @@
+@inject eShopMonolith.Application.Interfaces.IShoppingAssistant ShoppingAssistant
+@{
+    // Customers only (the e-mail check is the server's); without a model the shop does not offer it.
+    var showAssistant = User.IsCustomer() && ShoppingAssistant.IsAvailable;
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -49,9 +54,18 @@
         </div>
     </footer>
 
+    @if (showAssistant)
+    {
+        <partial name="_Assistant" />
+    }
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (showAssistant)
+    {
+        <script src="~/js/assistant.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

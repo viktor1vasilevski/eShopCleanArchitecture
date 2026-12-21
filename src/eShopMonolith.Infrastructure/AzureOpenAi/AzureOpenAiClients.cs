@@ -1,11 +1,13 @@
 using System.ClientModel.Primitives;
 using Azure.Core;
 using eShopMonolith.Infrastructure.Options;
+using eShopMonolith.Infrastructure.Search;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using OpenAI.Chat;
 using OpenAI.Embeddings;
 
-namespace eShopMonolith.Infrastructure.Search;
+namespace eShopMonolith.Infrastructure.AzureOpenAi;
 
 /// <summary>
 /// The official OpenAI client against Azure OpenAI's v1 endpoint, signed in with an Entra token: the account has its
@@ -32,5 +34,31 @@ internal static class AzureOpenAiClients
 #pragma warning restore OPENAI001
 
         return client.AsIEmbeddingGenerator(ProductSearchEmbedding.Dimensions);
+    }
+
+    /// <summary>Three rounds of tool calls, then the answer: the loop counts every call to the model.</summary>
+    public const int MaxModelCalls = 4;
+
+    /// <summary>
+    /// Chat Completions in the loop that runs the tools the model asks for, at most <see cref="MaxModelCalls"/> calls
+    /// per message. A reasoning model accepts tools here only without reasoning; the Responses API allows both, but is
+    /// "evaluation" as a whole (OPENAI001), and the quality check found no better answers with it.
+    /// </summary>
+    public static IChatClient CreateAssistantChatClient(Uri endpoint, string deployment, TokenCredential credential)
+    {
+        var clientOptions = new OpenAIClientOptions
+        {
+            Endpoint = new Uri(endpoint, "openai/v1/"),
+            NetworkTimeout = TimeSpan.FromSeconds(30),
+        };
+
+#pragma warning disable OPENAI001 // the token-policy constructor, as above
+        var client = new ChatClient(deployment, new BearerTokenPolicy(credential, Scope), clientOptions);
+#pragma warning restore OPENAI001
+
+        return client.AsIChatClient()
+            .AsBuilder()
+            .UseFunctionInvocation(configure: loop => loop.MaximumIterationsPerRequest = MaxModelCalls)
+            .Build();
     }
 }

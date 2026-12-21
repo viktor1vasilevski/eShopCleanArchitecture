@@ -29,7 +29,8 @@ so that last rule matters most.
 ## Consequences
 - A new or changed product is found by name at once and by meaning within one sweep (5 minutes).
 - Tests run on SQL Server 2025 (the first with `vector`); locally too. Compatibility level does not matter.
-- Search quality is measured, not assumed: `SearchQualityTests` against the real model, by hand.
+- Search quality is measured, not assumed: `SearchQualityTests` (in `tests/eShopMonolith.AiQualityTests`) against the
+  real model, by hand.
 - The model sees product texts and customers' search texts (not logged by us); no personal data is sent on purpose.
 
 ## Alternatives

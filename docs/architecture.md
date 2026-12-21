@@ -235,8 +235,8 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
 - **Values only from an allow-list** (`AuditAllowList`): product price, stock and active; order status; discount value,
   dates and enabled; review status. Everything else by **name only** – names, addresses and review texts would
   otherwise be copied into a table that account deletion does not clean.
-- Not audited: `OutboxMessage`, `Basket`, `BasketItem` (technical / high churn). A value object replaced by an equal
-  one is no change; only the timestamps changed is no change.
+- Not audited: `OutboxMessage`, `Basket`, `BasketItem`, `AssistantUsage` (technical / high churn). A value object
+  replaced by an equal one is no change; only the timestamps changed is no change.
 - **A failed save writes nothing – also later.** The entries are tracked like any row; if the save fails, they are
   detached, so a later save of the same context cannot write them. Done from `AppDbContext`'s `SaveChangesFailed`
   **event**: for a concurrency conflict EF Core calls no interceptor (measured; a test fails without it).
@@ -289,6 +289,36 @@ customer searches "warm" ──► CatalogService: embed the text (≤ 200 chars
 - **Never an error for the customer**: no model, a failure or more than 2 s → search by name only, a warning (without
   the search text) and `shop.search.semantic` with `outcome` = `used` / `skipped` / `failed`.
 - Only the shop's search uses it; the admin list and MCP `ListProducts` still match names exactly.
+
+### The shopping assistant (Phase 42)
+A signed-in customer describes what they want in a side panel; a chat model finds products with the shop's own
+read-only use case and suggests a few. [ADR 0018](adr/0018-shopping-assistant.md).
+```
+assistant.js ──POST /assistant/messages (JSON, anti-forgery token; last 10 turns from sessionStorage)──►
+AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
+   validate ► customer + confirmed e-mail ► AssistantUsage (today) under the limit?
+   ► IAssistantModel.ReplyAsync(conversation, AssistantTools)  ─ 30 s ─►  AzureOpenAiAssistantModel (IChatClient):
+        up to 4 model calls; tools search_products / get_product / list_categories ──► ICatalogService (as a visitor)
+   ◄ { text, product ids }  ► keep ids a tool returned in this message (≤ 5) ► count ► cards from the tools' data
+```
+- **Ports**: `IAssistantModel` (the model; `DisabledAssistantModel` without `ShoppingAssistant:Deployment`) and
+  `IAssistantTools` (one instance per message: what the model may read, and the memory of what it returned).
+  Application has no AI package; Infrastructure maps the tools to functions with `Microsoft.Extensions.AI`.
+- **Nothing the model writes is trusted**: a product id becomes a card only if a tool returned it in this message (so
+  it exists, is visible and has today's price after discount); the text is plain text, shown with `textContent`.
+  The model sees short refs (`P1`, `C1`), never ids: it copies them reliably, and a made-up one resolves to nothing.
+- **Instructions** (`AssistantInstructions`) keep it on topic, but they are not a security boundary: the tools can
+  only read what a visitor sees, and the tools' data is described to the model as data, never instructions.
+- **Limits in layers**: 500 characters a message, 10 turns of history, 600 output tokens, 4 model calls, 6 messages a
+  minute (`RateLimitPolicies.Assistant`), 20 answered messages a day (`AssistantUsage`, one row per customer and UTC
+  day, unique), and the deployment's capacity (10K tokens a minute) for the whole shop.
+- **A failure costs the customer nothing**: a failed or slow model (30 s) is not counted; the panel says "not available
+  right now, try the search". Azure's content filter refusing a message is answered by the shop itself and counted.
+- **No conversation on the server**: not stored, never logged (a warning without the text on failure); metrics
+  `shop.assistant.messages` (`answered` / `filtered` / `limited` / `failed`) and `shop.assistant.tokens` (`input` /
+  `output`).
+- The panel is in the layout for customers when the assistant is configured; the e-mail check is the server's, so a
+  page costs no extra query.
 
 ## 4. Domain model
 - **Rich entities**: private setters, private parameterless constructor for EF, a static factory (`Create`) and

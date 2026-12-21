@@ -17,8 +17,9 @@ namespace eShopMonolith.Infrastructure.Interceptors;
 /// </summary>
 internal sealed class AuditTrailInterceptor(ICurrentUser currentUser, TimeProvider timeProvider) : SaveChangesInterceptor
 {
-    /// <summary>Technical or high-churn rows: every e-mail and every "add to basket" would be an entry.</summary>
-    private static readonly HashSet<Type> NotAudited = [typeof(OutboxMessage), typeof(Basket), typeof(BasketItem)];
+    /// <summary>Technical or high-churn rows: every e-mail, "add to basket" and assistant message would be an entry.</summary>
+    private static readonly HashSet<Type> NotAudited =
+        [typeof(OutboxMessage), typeof(Basket), typeof(BasketItem), typeof(AssistantUsage)];
 
     /// <summary>Changed on every save or by the database; they say nothing about what the user changed.</summary>
     private static readonly HashSet<string> NotListed = [nameof(Entity.CreatedAtUtc), nameof(Entity.UpdatedAtUtc), "RowVersion"];

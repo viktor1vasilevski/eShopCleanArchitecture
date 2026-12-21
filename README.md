@@ -61,7 +61,7 @@ It is also a learning project, built to compare this style with eShopAzure, the 
 | `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and services (with in-memory fakes of the repositories). |
 | `tests/eShopMonolith.IntegrationTests` | xUnit + WebApplicationFactory + Testcontainers SQL Server and Azurite: pages, Identity, EF, MCP end to end. |
 | `tests/eShopMonolith.E2ETests` | A few paths in a real browser (Playwright, Chromium) against the app on Kestrel: JavaScript, CSP, cookies, redirects. |
-| `tests/eShopMonolith.SearchQualityTests` | The search by meaning against the real model; skipped unless `SemanticSearch__Endpoint` is set ([`docs/testing.md`](docs/testing.md#search-quality-check)). |
+| `tests/eShopMonolith.AiQualityTests` | The search by meaning and the shopping assistant against the real models; skipped unless `SemanticSearch__Endpoint` is set ([`docs/testing.md`](docs/testing.md#ai-quality-checks)). |
 | `tests/eShopMonolith.TestSupport` | No tests: the test host and helpers shared by the integration and the browser tests. |
 
 ## Prerequisites

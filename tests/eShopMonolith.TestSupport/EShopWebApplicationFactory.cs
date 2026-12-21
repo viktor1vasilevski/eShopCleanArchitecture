@@ -67,6 +67,9 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
         builder.UseSetting("RateLimiting:OrderPermitLimit", "10000");
         builder.UseSetting("RateLimiting:McpPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:AssistantPermitLimit", "10000");
+        // Low, so AssistantTests reaches it quickly; every test uses a customer of its own.
+        builder.UseSetting("ShoppingAssistant:DailyMessageLimit", AssistantDailyMessageLimit.ToString(CultureInfo.InvariantCulture));
         // The MCP endpoint and its OAuth server; a call needs a token from the admin's consent (McpOAuthFlow).
         builder.UseSetting("Mcp:Enabled", "true");
         builder.UseSetting("Shop:PublicBaseUrl", BaseAddress.ToString()); // the links in account e-mails
@@ -97,11 +100,20 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
             // Search by meaning is on in every test, through real SQL, with a model that needs no network.
             services.RemoveAll<ITextEmbedder>();
             services.AddSingleton<ITextEmbedder>(Embedder);
+
+            // The shopping assistant is on in every test, with a model that needs no network.
+            services.RemoveAll<IAssistantModel>();
+            services.AddSingleton<IAssistantModel>(Assistant);
         });
     }
 
     /// <summary>The embedding model of the test run.</summary>
     public FakeTextEmbedder Embedder { get; } = new();
+
+    /// <summary>The chat model of the test run.</summary>
+    public FakeAssistantModel Assistant { get; } = new();
+
+    public const int AssistantDailyMessageLimit = 5;
 
     /// <summary>What the product image downloader finds "on the internet".</summary>
     public FakeImageHost ImageHost { get; } = new();

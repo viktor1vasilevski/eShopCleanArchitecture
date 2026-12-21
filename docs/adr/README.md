@@ -23,6 +23,7 @@ topic.
 | [0015](0015-downloads-only-from-allowed-hosts.md) | The server downloads pictures only from allowed hosts, checking every redirect | 33 |
 | [0016](0016-staged-image-uploads.md) | Staged image uploads: the file first, the product with one Save | 35 |
 | [0017](0017-search-by-meaning-in-the-database.md) | Search by meaning: vectors in the shop's own database, made in the background | 41 |
+| [0018](0018-shopping-assistant.md) | The shopping assistant: tools over the use cases, nothing the model writes trusted | 42 |
 
 ## Writing a new ADR
 - Next number, file `NNNN-short-title.md`, sections: *Status*, *Context*, *Decision*, *Consequences*, *Alternatives*,

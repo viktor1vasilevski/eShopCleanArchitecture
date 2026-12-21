@@ -13,6 +13,8 @@ public sealed class ShopMetrics
     private readonly Counter<long> _orderStatusChanges;
     private readonly Counter<long> _outboxMessages;
     private readonly Counter<long> _semanticSearches;
+    private readonly Counter<long> _assistantMessages;
+    private readonly Histogram<long> _assistantTokens;
 
     public ShopMetrics(IMeterFactory meterFactory)
     {
@@ -26,6 +28,10 @@ public sealed class ShopMetrics
             "shop.outbox.messages", unit: "{message}", description: "Outbox messages handled, by outcome (sent, retry, given_up, skipped).");
         _semanticSearches = meter.CreateCounter<long>(
             "shop.search.semantic", unit: "{search}", description: "Shop searches with a text, by whether their meaning was used (used, skipped, failed).");
+        _assistantMessages = meter.CreateCounter<long>(
+            "shop.assistant.messages", unit: "{message}", description: "Messages to the shopping assistant, by outcome (answered, filtered, limited, failed).");
+        _assistantTokens = meter.CreateHistogram<long>(
+            "shop.assistant.tokens", unit: "{token}", description: "Tokens one answered message used, by direction (input, output): what the assistant costs.");
     }
 
     public void OrderPlaced() => _ordersPlaced.Add(1);
@@ -40,4 +46,13 @@ public sealed class ShopMetrics
 
     public void SemanticSearch(string outcome) =>
         _semanticSearches.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void AssistantMessage(string outcome) =>
+        _assistantMessages.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void AssistantTokens(long input, long output)
+    {
+        _assistantTokens.Record(input, new KeyValuePair<string, object?>("direction", "input"));
+        _assistantTokens.Record(output, new KeyValuePair<string, object?>("direction", "output"));
+    }
 }

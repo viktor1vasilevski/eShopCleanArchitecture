@@ -16,4 +16,7 @@ public sealed class RateLimitingOptions
 
     /// <summary>Calls to the MCP endpoint (<c>/mcp</c>) per IP address. One sentence to Claude can be several tool calls.</summary>
     public int McpPermitLimit { get; set; } = 60;
+
+    /// <summary>Messages to the shopping assistant per signed-in customer; each one is a paid call to a model.</summary>
+    public int AssistantPermitLimit { get; set; } = 6;
 }

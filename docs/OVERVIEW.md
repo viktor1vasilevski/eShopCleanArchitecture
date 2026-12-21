@@ -144,6 +144,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     `vector` column of the same database, made in the background; name matches first; without the model the search is
     by name, as before ([`41-semantic-search.md`](prompts/41-semantic-search.md),
     [ADR 0017](adr/0017-search-by-meaning-in-the-database.md)).
+42. Shopping assistant – a side panel where a signed-in customer describes what they want and a chat model
+    (`gpt-6-luna`) suggests products, found with the shop's own read-only tools and shown as cards from the database;
+    20 messages a day, no stored conversations ([`42-shopping-assistant.md`](prompts/42-shopping-assistant.md),
+    [ADR 0018](adr/0018-shopping-assistant.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
