@@ -85,13 +85,14 @@ public sealed class CustomerAccountTests(EShopWebApplicationFactory factory)
     {
         using var client = factory.CreateClientWithoutRedirects();
         var email = $"differ-{Guid.NewGuid():N}@test.local";
+        var password = $"Aa1!{Guid.NewGuid():N}";
 
         var response = await client.SubmitFormAsync("/Account/Register", new Dictionary<string, string>
         {
             ["DisplayName"] = "Two passwords",
             ["Email"] = email,
-            ["Password"] = "Aa1!aaaaaaaa",
-            ["ConfirmPassword"] = "Aa1!bbbbbbbb",
+            ["Password"] = password,
+            ["ConfirmPassword"] = $"{password}x",
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -103,14 +104,15 @@ public sealed class CustomerAccountTests(EShopWebApplicationFactory factory)
     public async Task A_broken_reset_link_is_reported_once_at_the_top_of_the_form()
     {
         using var client = factory.CreateClientWithoutRedirects();
+        var password = $"Aa1!{Guid.NewGuid():N}";
 
         // The user id and the token are hidden fields: their errors cannot be shown next to them.
         var response = await client.SubmitFormAsync("/Account/ResetPassword", new Dictionary<string, string>
         {
             ["UserId"] = "",
             ["Token"] = "",
-            ["NewPassword"] = "Aa1!aaaaaaaa",
-            ["ConfirmNewPassword"] = "Aa1!aaaaaaaa",
+            ["NewPassword"] = password,
+            ["ConfirmNewPassword"] = password,
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

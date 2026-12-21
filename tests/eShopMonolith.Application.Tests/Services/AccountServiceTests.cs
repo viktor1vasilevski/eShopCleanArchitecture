@@ -82,7 +82,7 @@ public sealed class AccountServiceTests
     [Fact]
     public async Task Registration_checks_the_request_first_for_example_the_repeated_password()
     {
-        var result = await CreateService().RegisterAsync(Register() with { ConfirmPassword = "Other123!" });
+        var result = await CreateService().RegisterAsync(Register() with { ConfirmPassword = $"Aa1!{Guid.NewGuid():N}" });
 
         TestValidation.AssertInvalid(result, nameof(RegisterRequest.ConfirmPassword));
         Assert.Empty(_identity.Users);
@@ -311,7 +311,7 @@ public sealed class AccountServiceTests
     {
         var (user, _) = AddCustomer();
 
-        var result = await CreateService().ResetPasswordAsync(new ResetPasswordRequest(user.Id, user.ResetToken, "NewSecret1!", "Other1!"));
+        var result = await CreateService().ResetPasswordAsync(new ResetPasswordRequest(user.Id, user.ResetToken, "NewSecret1!", $"Aa1!{Guid.NewGuid():N}"));
 
         TestValidation.AssertInvalid(result, nameof(ResetPasswordRequest.ConfirmNewPassword));
         Assert.Equal("Secret123!", user.Password);
