@@ -70,4 +70,7 @@ public static class DomainErrorCodes
     public const string DiscountValueInvalid = "Discount.ValueInvalid";
     public const string DiscountTargetRequired = "Discount.TargetRequired";
     public const string DiscountDatesInvalid = "Discount.DatesInvalid";
+
+    public const string AssistantUsageCustomerRequired = "Assistant.CustomerRequired";
+    public const string AssistantDailyLimitReached = "Assistant.DailyLimitReached";
 }

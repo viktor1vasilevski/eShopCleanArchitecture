@@ -1,24 +1,34 @@
 using System.Globalization;
 using Azure.Identity;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Infrastructure.Assistant;
+using eShopMonolith.Infrastructure.AzureOpenAi;
 using eShopMonolith.Infrastructure.Options;
 using eShopMonolith.Infrastructure.Search;
 
-namespace eShopMonolith.SearchQualityTests;
+namespace eShopMonolith.AiQualityTests;
 
 /// <summary>
-/// The model the app would use, from the same settings as environment variables (<c>SemanticSearch__Endpoint</c>,
-/// optionally <c>SemanticSearch__Deployment</c> and <c>SemanticSearch__MaxDistance</c>). Signs in with your
-/// <c>az login</c>.
+/// The models the app would use, from the same settings as environment variables (<c>SemanticSearch__Endpoint</c>,
+/// optionally <c>SemanticSearch__Deployment</c>, <c>SemanticSearch__MaxDistance</c> and <c>ShoppingAssistant__Deployment</c>).
+/// Signs in with your <c>az login</c>.
 /// </summary>
 internal static class RealModel
 {
+    private static readonly AzureCliCredential Credential = new();
+
     public static SemanticSearchOptions Options { get; } = Read();
 
     public static bool IsConfigured => Options.IsConfigured;
 
-    public static ITextEmbedder CreateEmbedder() =>
-        new AzureOpenAiTextEmbedder(AzureOpenAiClients.CreateEmbeddingGenerator(Options, new AzureCliCredential()));
+    public static Lazy<ITextEmbedder> Embedder { get; } = new(() =>
+        new AzureOpenAiTextEmbedder(AzureOpenAiClients.CreateEmbeddingGenerator(Options, Credential)));
+
+    public static string AssistantDeployment =>
+        Environment.GetEnvironmentVariable("ShoppingAssistant__Deployment") is { Length: > 0 } deployment ? deployment : "shopping-assistant";
+
+    public static Lazy<IAssistantModel> Assistant { get; } = new(() =>
+        new AzureOpenAiAssistantModel(AzureOpenAiClients.CreateAssistantChatClient(Options.Endpoint!, AssistantDeployment, Credential)));
 
     private static SemanticSearchOptions Read()
     {

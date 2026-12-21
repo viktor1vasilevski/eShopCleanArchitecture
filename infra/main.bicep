@@ -218,6 +218,10 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'SemanticSearch__Deployment'
           value: embeddingDeployment.name
         }
+        {
+          name: 'ShoppingAssistant__Deployment' // set => customers get the assistant (same account and endpoint as the search)
+          value: assistantDeployment.name
+        }
       ]
       connectionStrings: [
         {

@@ -32,11 +32,14 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `SemanticSearch:Endpoint` | – (not set = search by name only) | not set; to try the model: User Secrets + `az login` | Bicep (Azure OpenAI, managed identity) | no |
 | `SemanticSearch:Deployment` | `text-embedding-3-small` | default | Bicep | no |
 | `SemanticSearch:MaxDistance` | 0.70 (cosine distance, measured – `docs/testing.md`) | default | default | no |
+| `ShoppingAssistant:Deployment` | – (not set = no assistant; also needs `SemanticSearch:Endpoint`) | not set; to try it: User Secrets + `az login` | Bicep (`shopping-assistant`) | no |
+| `ShoppingAssistant:DailyMessageLimit` | 20 per customer and UTC day | default | default | no |
 | `Health:ReadyKey` | – (not set = `/health/ready` open) | not set | Bicep, new per deployment | short-lived |
 | `RateLimiting:AuthPermitLimit` | 10 / min per IP | default | default | no |
 | `RateLimiting:ReviewPermitLimit` | 10 / min per customer | default | default | no |
 | `RateLimiting:OrderPermitLimit` | 10 / min per customer | default | default | no |
 | `RateLimiting:McpPermitLimit` | 60 / min per IP | default | default | no |
+| `RateLimiting:AssistantPermitLimit` | 6 / min per customer | default | default | no |
 | `BackgroundWork:CheckInterval` | 30 s | default | default | no |
 | `BackgroundWork:SweepInterval` | 5 min | default | default | no |
 | `BackgroundWork:ActivityWindow` | 5 min | default | default | no |
@@ -67,6 +70,16 @@ resource exists:
 dotnet user-secrets set "SemanticSearch:Endpoint" "https://<oai-name>.openai.azure.com/" --project src/eShopMonolith.Web
 az login   # your account has the role "Cognitive Services OpenAI User" on the account (Bicep)
 ```
+
+`ShoppingAssistant` (Phase 42, [ADR 0018](adr/0018-shopping-assistant.md)): a chat model in the same Azure OpenAI
+account, so it uses `SemanticSearch:Endpoint` and the same sign-in. With both set, signed-in customers get the
+assistant's side panel; without, the shop does not offer it. `DailyMessageLimit` is at least 1 (checked at start-up);
+only answered messages count. Locally, after the search works:
+```powershell
+dotnet user-secrets set "ShoppingAssistant:Deployment" "shopping-assistant" --project src/eShopMonolith.Web
+```
+Locally the app signs in as you (Visual Studio, then `az login`); managed identity is skipped on purpose, because the
+probe for it on a developer machine would end the chain before your sign-in is tried.
 
 ## Rules
 - **No secret in a file in the repo**, no default password. A missing seed admin is a warning, never a fallback.

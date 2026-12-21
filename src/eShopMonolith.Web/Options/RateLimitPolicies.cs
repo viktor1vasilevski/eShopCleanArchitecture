@@ -6,4 +6,5 @@ public static class RateLimitPolicies
     public const string Reviews = "reviews";
     public const string Orders = "orders";
     public const string Mcp = "mcp";
+    public const string Assistant = "assistant";
 }

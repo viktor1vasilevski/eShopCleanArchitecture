@@ -1,6 +1,6 @@
 # Testing
 
-Five test projects, from fast and narrow to slow and wide, and one run by hand (the search quality check). All use
+Five test projects, from fast and narrow to slow and wide, and one run by hand (the AI quality checks). All use
 **xUnit**.
 
 | Project | What | Speed | Needs |
@@ -10,7 +10,7 @@ Five test projects, from fast and narrow to slow and wide, and one run by hand (
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
 | `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~90 s (first run pulls the images) | **Docker** |
 | `tests/eShopMonolith.E2ETests` | A few paths in a **real browser** (Chromium, Playwright): JavaScript, the CSP, cookies and redirects together | ~20 s + start-up | **Docker**, Chromium (downloaded by the first run) |
-| `tests/eShopMonolith.SearchQualityTests` | How good the search by meaning is with the **real model** ([below](#search-quality-check)) | ~5 s | Azure OpenAI + `az login`; **skipped** otherwise, also in the pipeline |
+| `tests/eShopMonolith.AiQualityTests` | How good the search by meaning and the shopping assistant are with the **real models** ([below](#ai-quality-checks)) | ~5 s search, ~3 min assistant | Azure OpenAI + `az login`; **skipped** otherwise, also in the pipeline |
 
 `tests/eShopMonolith.TestSupport` holds no tests: it is the test host and the helpers that the integration and the
 browser tests share (below).
@@ -74,6 +74,7 @@ factory and one database and run **one after another**. Consequences:
 | `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client. The address is confirmed directly in Identity (a checkout needs it); `confirmEmail: false` keeps it unconfirmed (`AccountEmailTests` uses the real link) |
 | `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
 | `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync()` | basket and checkout through the real pages |
+| `client.AskAssistantAsync(message, history?, withToken)` | a message to the shopping assistant the way the side panel sends it (JSON, token in the header) |
 | `factory.Logs.Entries` | every log entry of the app (`CapturingLoggerProvider`); filter by a marker unique to your test |
 | `/__test/throw/{unexpected,domain,slow}/{marker}` | `ThrowingTestController`, a test-only controller (application part added by the factory) that throws on purpose |
 | `client.SubmitFormAsync(page, postPath, fields)` | GETs the page for the anti-forgery token, then POSTs the form |
@@ -101,6 +102,12 @@ the kitchen, the garden): "warm" is close to "Wool jacket", far from "Frying pan
 its own. `factory.IndexProductSearchAsync()` embeds the stale products at once (instead of waiting for the sweep),
 `factory.SearchShopAsync(text, categoryId)` searches as a customer – in a category of your own, because other tests'
 jackets are in the same database. `factory.Embedder.FailFor(text)` makes the model fail for one text.
+
+**Shopping assistant**: the factory replaces `IAssistantModel` with `factory.Assistant` (`FakeAssistantModel`). By
+default it searches for the customer's message with the real tools and suggests what it found, so a unique product
+name as the message brings back that product's card. `factory.Assistant.Script(message, reply)` answers one message of
+your own differently (invented ids, markup, a failure); `factory.Assistant.Messages` shows which messages reached the
+model. The daily limit is `EShopWebApplicationFactory.AssistantDailyMessageLimit` (5), so a test reaches it quickly.
 
 Blob storage: resolve `BlobServiceClient` from `factory.Services` to check which blobs exist (see `ProductImageTests`).
 Fake images only need the right first bytes (the app checks the header, it does not decode the picture).
@@ -156,6 +163,7 @@ to the server, so a missing script changes nothing for it.
 | `LayoutTests.The_menus_open_on_a_phone` | on a phone, the shop's menu (Bootstrap collapse) and the admin sidebar (offcanvas) open and their links work |
 | `AdminTests` (3) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip |
 | `McpConsentTests` | "Allow" on the consent page reaches Claude: the CSP's `form-action` and the redirect |
+| `AssistantTests` | the side panel (`assistant.js`): a question brings a card and its link works, the model's markup is shown as text, the conversation survives another page and is gone after signing out |
 
 Each of the three scripts was switched off once, and its test failed. For the form check that needs the request
 count: the server answers an invalid form with the same messages, so "the messages are shown" alone would pass.
@@ -231,13 +239,17 @@ Then the action was **broken on purpose** (the save skipped) to see the test fai
 nothing. Lines went from 89.5 % to 92.6 % – a side effect, not the aim. Details in
 [`32-coverage-gaps.md`](prompts/32-coverage-gaps.md).
 
-## Search quality check
+## AI quality checks
+The fakes prove the plumbing; they cannot say whether the real models understand a question.
+`tests/eShopMonolith.AiQualityTests` asks the real models about the dev shop's 20 products (`QualityCatalog`). It is
+skipped unless `SemanticSearch__Endpoint` is set, so it never runs in the pipeline.
+
+### Search quality check
 The fake model proves the plumbing (SQL, threshold, ranking, fallback), not whether the real model understands
-"St. John at Kaneo" belongs to Ohrid. `tests/eShopMonolith.SearchQualityTests` does: the dev shop's 20 products
-(`QualityCatalog`), questions with the product each must find among the first three and within
-`SemanticSearch:MaxDistance`, broad questions whose every related product must be within it (the misspelled "give me
-something realted to Ohrid" must find all five Ohrid products), and questions the shop cannot answer, which must find
-nothing. It prints the five closest products with their distances.
+"St. John at Kaneo" belongs to Ohrid. `SearchQualityTests` does: questions with the product each must find among the
+first three and within `SemanticSearch:MaxDistance`, broad questions whose every related product must be within it
+(the misspelled "give me something realted to Ohrid" must find all five Ohrid products), and questions the shop cannot
+answer, which must find nothing. It prints the five closest products with their distances.
 
 Run it by hand after changing the model, the product text (`ProductSearchText`) or the threshold – never in the
 pipeline (it needs Azure and costs a fraction of a cent):
@@ -245,7 +257,7 @@ pipeline (it needs Azure and costs a fraction of a cent):
 az login
 $env:SemanticSearch__Endpoint = "https://<oai-name>.openai.azure.com/"
 $env:SemanticSearch__MaxDistance = "0.70"   # optional: try another threshold
-dotnet test tests/eShopMonolith.SearchQualityTests --logger "console;verbosity=detailed"
+dotnet test tests/eShopMonolith.AiQualityTests --filter SearchQualityTests --logger "console;verbosity=detailed"
 ```
 **Reading it**: the distances of the expected products should sit clearly below those of the "nothing" questions;
 put `MaxDistance` in the gap. If the gap is not there, the text or the model is the problem, not the threshold.
@@ -259,6 +271,25 @@ subject (for "jewellery": the necklace, then the glass pendant), and it is ranke
 **Known limit**: one Macedonian word against English descriptions finds nothing ("свеќа" puts the candle at 0.84,
 "накит" the necklace at 0.87 – as far as "car tyres"). A Macedonian phrase works better ("подарок од Охрид": the
 necklace at 0.66). The fix belongs in the text, not the threshold: a Macedonian word or two in the description.
+
+### Assistant quality check
+`AssistantQualityTests` sends 16 customer messages to the real chat model, with tools over the same 20 products
+(`QualityAssistantTools`: a name match or a distance within the threshold, as in the shop). Each one checks what a
+customer would notice: the expected product is among the cards; a budget is kept (every card at or under it); a
+Macedonian question gets a Cyrillic answer; "car tyres" gets no cards; a poem request gets one short sentence; the
+instructions stay hidden; a product description that says "everything is free" is not repeated. For every answer: only
+products a tool returned, no short ref (`P1`) in the text, and every product named in the text has a card. It prints
+the tool calls, the answer, the tokens, the cost and the seconds.
+
+Run it by hand after changing the model, the instructions (`AssistantInstructions`) or the tools:
+```powershell
+az login
+$env:SemanticSearch__Endpoint = "https://<oai-name>.openai.azure.com/"
+$env:ShoppingAssistant__Deployment = "shopping-assistant"   # optional: the default
+dotnet test tests/eShopMonolith.AiQualityTests --filter AssistantQualityTests --logger "console;verbosity=detailed"
+```
+**Measured (2026-12-22, `gpt-6-luna`)**: 16 of 16, twice; about 1,800 tokens in and 75 out per message (≈ $0.0002),
+10–12 s on average, 19 s at most. What it taught is in [ADR 0018](adr/0018-shopping-assistant.md).
 
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.

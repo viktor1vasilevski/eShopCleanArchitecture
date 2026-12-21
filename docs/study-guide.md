@@ -36,6 +36,7 @@ dotnet test tests/eShopMonolith.IntegrationTests --filter "FullyQualifiedName~<T
 | 10 | [Tests](#10-the-tests-themselves) | the pyramid, rules as code | Architecture tests |
 | 11 | [Azure](#11-azure-bicep-pipeline-managed-identity) | Bicep, pipeline, no secrets, cost | Bicep linter |
 | 12 | [Search by meaning](#12-search-by-meaning) | embeddings, vectors in SQL, an AI service that may fail | Integration tests |
+| 13 | [The shopping assistant](#13-the-shopping-assistant) | tools for a model, trust nothing it writes, limits and cost | Application tests |
 
 ---
 
@@ -430,17 +431,51 @@ the distance. The model is an outside service, so the search must work without i
 4. [`CatalogService`](../src/eShopMonolith.Application/Services/CatalogService.cs) – the 2-second timeout and the
    fallback to names; [`ProductRepository.SearchCatalogAsync`](../src/eShopMonolith.Infrastructure/Repositories/ProductRepository.cs)
    – name match **or** `VECTOR_DISTANCE`, names first.
-5. [`AzureOpenAiClients`](../src/eShopMonolith.Infrastructure/Search/AzureOpenAiClients.cs) – an Entra token instead of
+5. [`AzureOpenAiClients`](../src/eShopMonolith.Infrastructure/AzureOpenAi/AzureOpenAiClients.cs) – an Entra token instead of
    a key.
 
 **Proof.** [`SemanticSearchTests`](../tests/eShopMonolith.IntegrationTests/SemanticSearchTests.cs) (with
 [`FakeTextEmbedder`](../tests/eShopMonolith.TestSupport/FakeTextEmbedder.cs)),
 [`CatalogServiceSearchTests`](../tests/eShopMonolith.Application.Tests/Services/CatalogServiceSearchTests.cs), and by
-hand [`SearchQualityTests`](../tests/eShopMonolith.SearchQualityTests/SearchQualityTests.cs) against the real model.
+hand [`SearchQualityTests`](../tests/eShopMonolith.AiQualityTests/SearchQualityTests.cs) against the real model.
 
 **Try it.** In `ProductRepository.SearchCatalogAsync`, change `where nameMatches || distance <= maxDistance` to
 `where nameMatches`. Run `SemanticSearchTests` – seven tests fail: "warm" no longer finds the wool jacket. The four
 that still pass (hidden products, row version, delete, the fallback) never depended on the distance.
+
+---
+
+## 13. The shopping assistant
+
+**Why.** A customer describes what they want ("a gift for my grandmother under 30") and a chat model suggests products.
+A model invents things, may be talked into anything and costs money per message, so the shop decides what it is
+allowed to do: find products with the shop's own read-only use case, show only products a tool returned, as cards from
+the database, and count only what was answered. Explained in
+[`architecture.md` → The shopping assistant](architecture.md#the-shopping-assistant-phase-42) and
+[ADR 0018](adr/0018-shopping-assistant.md).
+
+**Stops.**
+1. [`ShoppingAssistant`](../src/eShopMonolith.Application/Services/ShoppingAssistant.cs) – the checks before the model
+   (request, e-mail, daily limit) and after it (only shown products, at most five cards), the 30-second timeout.
+2. [`AssistantTools`](../src/eShopMonolith.Application/Services/AssistantTools.cs) – the tools over `ICatalogService`,
+   so a hidden product cannot reach the model; it remembers what it returned.
+3. [`AssistantUsage`](../src/eShopMonolith.Domain/Entities/AssistantUsage.cs) – the daily counter as an entity: it
+   refuses to count past the limit.
+4. [`AzureOpenAiAssistantModel`](../src/eShopMonolith.Infrastructure/Assistant/AzureOpenAiAssistantModel.cs) and
+   [`AssistantInstructions`](../src/eShopMonolith.Infrastructure/Assistant/AssistantInstructions.cs) – the tool loop,
+   short refs (`P1`) instead of ids, a structured answer, the content filter.
+5. [`assistant.js`](../src/eShopMonolith.Web/wwwroot/js/assistant.js) – the conversation in the tab only, everything
+   shown with `textContent`.
+
+**Proof.** [`ShoppingAssistantTests`](../tests/eShopMonolith.Application.Tests/Services/ShoppingAssistantTests.cs),
+[`AssistantTests`](../tests/eShopMonolith.IntegrationTests/AssistantTests.cs) (with
+[`FakeAssistantModel`](../tests/eShopMonolith.TestSupport/FakeAssistantModel.cs)), the browser's
+[`AssistantTests`](../tests/eShopMonolith.E2ETests/AssistantTests.cs), and by hand
+[`AssistantQualityTests`](../tests/eShopMonolith.AiQualityTests/AssistantQualityTests.cs) against the real model.
+
+**Try it.** In `AssistantTools.Show`, delete the line `_shown[product.Id] = product;`. Run `ShoppingAssistantTests` –
+four tests fail: without the memory of what the tools returned, no id from the model becomes a card. The shop never
+trusts an id only because the model wrote it.
 
 ---
 

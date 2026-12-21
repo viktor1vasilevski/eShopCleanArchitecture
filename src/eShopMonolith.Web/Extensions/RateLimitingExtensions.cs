@@ -4,7 +4,8 @@ using eShopMonolith.Web.Options;
 namespace eShopMonolith.Web.Extensions;
 
 /// <summary>
-/// Slows down password guessing, mass registration, review spam and MCP abuse; each policy a one-minute fixed window.
+/// Slows down password guessing, mass registration, review spam, MCP abuse and a script talking to the paid assistant;
+/// each policy a one-minute fixed window.
 /// </summary>
 public static class RateLimitingExtensions
 {
@@ -24,6 +25,7 @@ public static class RateLimitingExtensions
             // Per customer: the user id is known (these actions require sign-in).
             options.AddPolicy(RateLimitPolicies.Reviews, context => FixedWindow(ByUserOrIp(context), limits.ReviewPermitLimit));
             options.AddPolicy(RateLimitPolicies.Orders, context => FixedWindow(ByUserOrIp(context), limits.OrderPermitLimit));
+            options.AddPolicy(RateLimitPolicies.Assistant, context => FixedWindow(ByUserOrIp(context), limits.AssistantPermitLimit));
 
             // Per client IP, after authorization: it limits calls that carry a valid token.
             options.AddPolicy(RateLimitPolicies.Mcp, context => FixedWindow(ByIp(context), limits.McpPermitLimit));

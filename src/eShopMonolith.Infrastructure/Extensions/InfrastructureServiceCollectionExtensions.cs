@@ -3,7 +3,10 @@ using Azure.Communication.Email;
 using Azure.Storage.Blobs;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Settings;
+using eShopMonolith.Infrastructure.Assistant;
 using eShopMonolith.Infrastructure.Auditing;
+using eShopMonolith.Infrastructure.AzureOpenAi;
 using eShopMonolith.Infrastructure.Background;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.HealthChecks;
@@ -46,8 +49,36 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddBackgroundWork(configuration);
         services.AddOAuthStores();
         services.AddSemanticSearch(configuration);
+        services.AddShoppingAssistant(configuration);
 
         return services;
+    }
+
+    /// <summary>
+    /// A chat model in the same Azure OpenAI account as the search (<c>SemanticSearch:Endpoint</c>), with the same
+    /// sign-in. Without a deployment, or without the endpoint, the assistant is not offered.
+    /// </summary>
+    private static void AddShoppingAssistant(this IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(ShoppingAssistantOptions.SectionName);
+        services.AddOptions<ShoppingAssistantOptions>()
+            .Bind(section)
+            .Validate(o => o.DailyMessageLimit > 0,
+                $"{ShoppingAssistantOptions.SectionName}:DailyMessageLimit must be at least 1.")
+            .ValidateOnStart();
+
+        var assistant = section.Get<ShoppingAssistantOptions>() ?? new ShoppingAssistantOptions();
+        services.AddSingleton(new ShoppingAssistantLimits(assistant.DailyMessageLimit));
+
+        var endpoint = configuration.GetSection(SemanticSearchOptions.SectionName).Get<SemanticSearchOptions>()?.Endpoint;
+        if (!assistant.IsConfigured || endpoint is null)
+        {
+            services.AddSingleton<IAssistantModel, DisabledAssistantModel>();
+            return;
+        }
+
+        services.AddSingleton<IAssistantModel>(_ => new AzureOpenAiAssistantModel(
+            AzureOpenAiClients.CreateAssistantChatClient(endpoint, assistant.Deployment!, configuration.CreateAzureCredential())));
     }
 
     /// <summary>

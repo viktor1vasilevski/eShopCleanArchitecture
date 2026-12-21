@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- How good the search by meaning is with the REAL model (Azure OpenAI): a fixed catalog, fixed questions, expected
-       products. Skipped unless SemanticSearch__Endpoint is set, so the pipeline and a plain `dotnet test` never call
-       Azure. Run it by hand after changing the model, the product text or SemanticSearch:MaxDistance
-       (docs/testing.md). -->
+  <!-- How good the search by meaning and the shopping assistant are with the REAL models (Azure OpenAI): the dev
+       catalog, fixed questions, expected products. Skipped unless SemanticSearch__Endpoint is set, so the pipeline and
+       a plain `dotnet test` never call Azure. Run it by hand after changing a model, the product text, the threshold or
+       the assistant's instructions (docs/testing.md). -->
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>

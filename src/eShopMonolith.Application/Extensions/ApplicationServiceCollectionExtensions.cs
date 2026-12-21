@@ -19,6 +19,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<IProductSearchIndexer, ProductSearchIndexer>();
+        services.AddScoped<IShoppingAssistant, ShoppingAssistant>();
         services.AddScoped<IShopStatisticsService, ShopStatisticsService>();
         services.AddScoped<IProductImageService, ProductImageService>();
         services.AddScoped<ProductImageFiles>();

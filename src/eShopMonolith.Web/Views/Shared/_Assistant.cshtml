@@ -1,0 +1,33 @@
+@using eShopMonolith.Application.Requests.Assistant
+@* The shopping assistant's side panel; assistant.js sends the messages and keeps the conversation in this tab. *@
+<button type="button" class="btn btn-primary shop-assistant-toggle" data-bs-toggle="offcanvas" data-bs-target="#assistant"
+        aria-controls="assistant">
+    Ask the assistant
+</button>
+
+<aside class="offcanvas offcanvas-end shop-assistant" tabindex="-1" id="assistant" aria-labelledby="assistantTitle"
+       data-endpoint="@Url.Action("Messages", "Assistant", new { area = "" })"
+       data-max-turns="@AskAssistantRequest.MaxHistoryTurns">
+    <div class="offcanvas-header">
+        <h2 class="offcanvas-title h5" id="assistantTitle">Shopping assistant</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+        <p class="shop-assistant-intro">
+            Tell me what you are looking for – a gift, a budget, an occasion – and I will suggest products from this shop.
+            The assistant can make mistakes: check the product page before you buy.
+        </p>
+        <ol class="shop-assistant-messages" aria-live="polite" data-assistant-messages></ol>
+        <p class="shop-assistant-status" role="status" data-assistant-status></p>
+        <form class="shop-assistant-form" data-assistant-form>
+            @Html.AntiForgeryToken()
+            <label for="assistantMessage" class="visually-hidden">Your message</label>
+            <textarea id="assistantMessage" class="form-control" rows="2" required
+                      maxlength="@AskAssistantRequest.MaxMessageLength" placeholder="e.g. a gift for my grandmother under 30"></textarea>
+            <div class="d-flex justify-content-between align-items-center mt-2">
+                <button type="button" class="btn btn-link btn-sm p-0" data-assistant-clear>New conversation</button>
+                <button type="submit" class="btn btn-primary btn-sm">Send</button>
+            </div>
+        </form>
+    </div>
+</aside>

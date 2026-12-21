@@ -1,7 +1,6 @@
-using eShopMonolith.Application.Interfaces;
 using Xunit.Abstractions;
 
-namespace eShopMonolith.SearchQualityTests;
+namespace eShopMonolith.AiQualityTests;
 
 /// <summary>
 /// Each question must find its product among the first three and within <c>SemanticSearch:MaxDistance</c>; a question
@@ -10,12 +9,6 @@ namespace eShopMonolith.SearchQualityTests;
 public sealed class SearchQualityTests(ITestOutputHelper output)
 {
     private const int Top = 3;
-
-    private static readonly Lazy<ITextEmbedder> Embedder = new(RealModel.CreateEmbedder);
-
-    /// <summary>Once per run: 20 texts in one call.</summary>
-    private static readonly Lazy<Task<IReadOnlyList<float[]>>> CatalogVectors =
-        new(() => Embedder.Value.EmbedAsync(QualityCatalog.Products.Select(p => p.Text).ToList()));
 
     public static TheoryData<string, string> Questions => new()
     {
@@ -90,11 +83,11 @@ public sealed class SearchQualityTests(ITestOutputHelper output)
 
     private async Task<List<(string Name, double Distance)>> RankAsync(string question)
     {
-        var products = await CatalogVectors.Value;
-        var query = (await Embedder.Value.EmbedAsync([question]))[0];
+        var products = await QualityVectors.ForAsync(QualityCatalog.Products);
+        var query = (await RealModel.Embedder.Value.EmbedAsync([question]))[0];
 
         var ranked = QualityCatalog.Products
-            .Select((p, i) => (p.Name, Distance: CosineDistance(query, products[i])))
+            .Select((p, i) => (p.Name, Distance: QualityVectors.CosineDistance(query, products[i])))
             .OrderBy(r => r.Distance)
             .ToList();
 
@@ -103,19 +96,5 @@ public sealed class SearchQualityTests(ITestOutputHelper output)
             output.WriteLine($"  {distance:0.000}  {name}");
 
         return ranked;
-    }
-
-    /// <summary>What SQL's <c>VECTOR_DISTANCE('cosine', …)</c> computes: 1 − cosine similarity.</summary>
-    private static double CosineDistance(float[] a, float[] b)
-    {
-        double dot = 0, lengthA = 0, lengthB = 0;
-        for (var i = 0; i < a.Length; i++)
-        {
-            dot += a[i] * b[i];
-            lengthA += a[i] * a[i];
-            lengthB += b[i] * b[i];
-        }
-
-        return 1 - dot / (Math.Sqrt(lengthA) * Math.Sqrt(lengthB));
     }
 }
