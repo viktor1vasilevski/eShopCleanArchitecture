@@ -6,6 +6,7 @@ using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Account;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Exceptions;
 using eShopMonolith.Domain.Services;
@@ -31,8 +32,13 @@ public sealed class AccountServiceTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeTimeProvider _clock = new(Now);
 
-    private AccountService CreateService() =>
-        new(_identity, _customers, _orders, _outbox, _directory, _events, _unitOfWork, _clock);
+    private AccountService CreateService(bool validate = true) =>
+        new(_identity, _customers, _orders, _outbox, _directory, _events, _unitOfWork, _clock,
+            TestValidation.Use(new RegisterRequestValidator(), validate),
+            TestValidation.Use(new DeleteAccountRequestValidator(), validate),
+            TestValidation.Use(new ConfirmEmailRequestValidator(), validate),
+            TestValidation.Use(new ForgotPasswordRequestValidator(), validate),
+            TestValidation.Use(new ResetPasswordRequestValidator(), validate));
 
     private static RegisterRequest Register(string email = "ana@test.local", string displayName = "Ana") =>
         new(displayName, email, "Secret123!", "Secret123!");
@@ -66,9 +72,19 @@ public sealed class AccountServiceTests
     [Fact]
     public async Task A_display_name_that_is_not_allowed_writes_nothing()
     {
-        var result = await CreateService().RegisterAsync(Register(displayName: " "));
+        var result = await CreateService(validate: false).RegisterAsync(Register(displayName: " "));
 
         Assert.Equal(DomainErrorCodes.DisplayNameRequired, result.Error.Code);
+        Assert.Empty(_identity.Users);
+        Assert.Empty(_unitOfWork.Transactions);
+    }
+
+    [Fact]
+    public async Task Registration_checks_the_request_first_for_example_the_repeated_password()
+    {
+        var result = await CreateService().RegisterAsync(Register() with { ConfirmPassword = "Other123!" });
+
+        TestValidation.AssertInvalid(result, nameof(RegisterRequest.ConfirmPassword));
         Assert.Empty(_identity.Users);
         Assert.Empty(_unitOfWork.Transactions);
     }
@@ -195,8 +211,9 @@ public sealed class AccountServiceTests
         blocked.IsBlocked = true;
         _identity.Add("admin@test.local").IsAdmin = true; // no Customer row
 
-        await CreateService().RequestPasswordResetAsync(new ForgotPasswordRequest(email));
+        var result = await CreateService().RequestPasswordResetAsync(new ForgotPasswordRequest(email));
 
+        Assert.True(result.IsSuccess); // the same answer as for a customer: no user enumeration
         Assert.Empty(_outbox.Items);
     }
 
@@ -250,6 +267,55 @@ public sealed class AccountServiceTests
         Assert.Equal("Secret123!", user.Password);
         Assert.Empty(_events.Recorded);
         Assert.False(Assert.Single(_unitOfWork.Transactions).Committed);
+    }
+
+    // ---------------------------------------------------------------- every request is checked first
+
+    [Fact]
+    public async Task Deleting_without_a_password_is_refused_before_anything_is_checked()
+    {
+        var (user, _) = AddCustomer();
+
+        var result = await CreateService().DeleteCustomerAsync(user.Id, new DeleteAccountRequest(""));
+
+        TestValidation.AssertInvalid(result, nameof(DeleteAccountRequest.Password));
+        Assert.Empty(_identity.Deleted);
+        Assert.Empty(_unitOfWork.Transactions);
+    }
+
+    [Fact]
+    public async Task A_link_without_a_token_confirms_nothing()
+    {
+        var (user, _) = AddCustomer();
+        user.EmailConfirmed = false;
+
+        var result = await CreateService().ConfirmEmailAsync(new ConfirmEmailRequest(user.Id, ""));
+
+        TestValidation.AssertInvalid(result, nameof(ConfirmEmailRequest.Token));
+        Assert.False(user.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task A_malformed_address_gets_no_reset_email()
+    {
+        AddCustomer();
+
+        var result = await CreateService().RequestPasswordResetAsync(new ForgotPasswordRequest("not an address"));
+
+        TestValidation.AssertInvalid(result, nameof(ForgotPasswordRequest.Email));
+        Assert.Empty(_outbox.Items);
+    }
+
+    [Fact]
+    public async Task A_reset_with_passwords_that_differ_changes_nothing()
+    {
+        var (user, _) = AddCustomer();
+
+        var result = await CreateService().ResetPasswordAsync(new ResetPasswordRequest(user.Id, user.ResetToken, "NewSecret1!", "Other1!"));
+
+        TestValidation.AssertInvalid(result, nameof(ResetPasswordRequest.ConfirmNewPassword));
+        Assert.Equal("Secret123!", user.Password);
+        Assert.Empty(_unitOfWork.Transactions);
     }
 
     // ---------------------------------------------------------------- profile

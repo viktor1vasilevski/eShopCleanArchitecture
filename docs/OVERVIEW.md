@@ -133,6 +133,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     server, without a chart library ([`37-dashboard-charts.md`](prompts/37-dashboard-charts.md)).
 38. The code on GitHub – the repository moved from Azure Repos with its whole history; the same pipeline stays in Azure
     DevOps and reads GitHub ([`38-github-source.md`](prompts/38-github-source.md)).
+39. Validation inside the use cases – the service checks its own request first and returns a `ValidationError`;
+    controllers and MCP tools no longer validate, so a new entrance cannot forget it; guarded by architecture tests
+    and the compiler ([`39-validation-in-use-cases.md`](prompts/39-validation-in-use-cases.md),
+    [ADR 0006](adr/0006-result-validation-domain-exceptions.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

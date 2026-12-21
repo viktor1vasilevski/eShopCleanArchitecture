@@ -3,6 +3,7 @@ using eShopMonolith.Application.Requests.Review;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Review;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 
@@ -29,7 +30,7 @@ public sealed class ReviewServiceTests
         _customers.Items.AddRange([_ana, _bo]);
     }
 
-    private ReviewService CreateService() => new(_reviews, _products, _customers, _unitOfWork);
+    private ReviewService CreateService() => new(_reviews, _products, _customers, _unitOfWork, new ReviewRequestValidator());
 
     [Fact]
     public async Task A_customer_writes_a_pending_review()
@@ -111,5 +112,28 @@ public sealed class ReviewServiceTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ReviewStatus.Pending, _reviews.Items[0].Status);
+    }
+
+    [Fact]
+    public async Task Writing_checks_the_request_first()
+    {
+        var result = await CreateService().CreateAsync(AnaUserId, _lamp.Id, Good with { Rating = 0 });
+
+        TestValidation.AssertInvalid(result, nameof(ReviewRequest.Rating));
+        Assert.Empty(_reviews.Items);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Editing_checks_the_request_and_changes_nothing()
+    {
+        var service = CreateService();
+        var created = await service.CreateAsync(AnaUserId, _lamp.Id, Good);
+
+        var result = await service.UpdateAsync(AnaUserId, created.Value, Good with { Text = " " });
+
+        TestValidation.AssertInvalid(result, nameof(ReviewRequest.Text));
+        Assert.Equal("Bright and cheap.", _reviews.Items[0].Text);
+        Assert.Equal(1, _unitOfWork.SaveCount);
     }
 }

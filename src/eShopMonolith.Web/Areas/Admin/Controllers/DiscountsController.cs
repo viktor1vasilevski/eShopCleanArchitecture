@@ -7,7 +7,6 @@ using eShopMonolith.Web.Areas.Admin.Models;
 using eShopMonolith.Web.Areas.Admin.Models.Discounts;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Services;
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
@@ -17,9 +16,7 @@ public sealed class DiscountsController(
     IProductService productService,
     ICategoryService categoryService,
     ShopTime shopTime,
-    TimeProvider timeProvider,
-    IValidator<CreateDiscountRequest> createValidator,
-    IValidator<UpdateDiscountRequest> updateValidator) : AdminControllerBase
+    TimeProvider timeProvider) : AdminControllerBase
 {
     // Which form field shows an error, by error-code prefix (domain and application codes).
     private static readonly Dictionary<string, string> FieldsByErrorCode = new()
@@ -64,14 +61,13 @@ public sealed class DiscountsController(
             model.Name ?? string.Empty, model.Type ?? default, model.Value ?? 0, model.Scope ?? default, model.TargetId,
             shopTime.ToUtc(model.StartsAt ?? default), shopTime.ToUtc(model.EndsAt));
 
-        AddValidationErrors(await createValidator.ValidateAsync(request, cancellationToken), model.Scope);
         if (!ModelState.IsValid)
             return await FormViewAsync(model, cancellationToken);
 
         var result = await discountService.CreateAsync(request, cancellationToken);
         if (result.IsFailure)
         {
-            ModelState.AddResultError(result.Error, FieldsByErrorCode);
+            ModelState.AddResultError(result.Error, FieldsByErrorCode, field => FormField(field, model.Scope));
             return await FormViewAsync(model, cancellationToken);
         }
 
@@ -109,7 +105,6 @@ public sealed class DiscountsController(
             model.Name ?? string.Empty, model.Type ?? default, model.Value ?? 0, model.Scope ?? default, model.TargetId,
             shopTime.ToUtc(model.StartsAt ?? default), shopTime.ToUtc(model.EndsAt), model.ConcurrencyToken ?? string.Empty);
 
-        AddValidationErrors(await updateValidator.ValidateAsync(request, cancellationToken), model.Scope);
         if (!ModelState.IsValid)
             return await EditViewAsync(id, model, cancellationToken);
 
@@ -119,7 +114,7 @@ public sealed class DiscountsController(
             if (result.Error == DiscountErrors.NotFound)
                 return NotFound();
 
-            ModelState.AddResultError(result.Error, FieldsByErrorCode);
+            ModelState.AddResultError(result.Error, FieldsByErrorCode, field => FormField(field, model.Scope));
             return await EditViewAsync(id, model, cancellationToken);
         }
 
@@ -172,23 +167,16 @@ public sealed class DiscountsController(
     }
 
     /// <summary>The form's names differ from the request's (TargetId, the "Utc" suffix).</summary>
-    private void AddValidationErrors(FluentValidation.Results.ValidationResult validation, DiscountScope? scope)
-    {
-        foreach (var error in validation.Errors)
+    private static string FormField(string requestField, DiscountScope? scope) =>
+        requestField switch
         {
-            error.PropertyName = error.PropertyName switch
-            {
-                nameof(IDiscountRequest.TargetId) => scope == DiscountScope.Category
-                    ? nameof(DiscountFormViewModel.CategoryId)
-                    : nameof(DiscountFormViewModel.ProductId),
-                nameof(IDiscountRequest.StartsAtUtc) => nameof(DiscountFormViewModel.StartsAt),
-                nameof(IDiscountRequest.EndsAtUtc) => nameof(DiscountFormViewModel.EndsAt),
-                _ => error.PropertyName,
-            };
-        }
-
-        ModelState.AddValidationErrors(validation);
-    }
+            nameof(IDiscountRequest.TargetId) => scope == DiscountScope.Category
+                ? nameof(DiscountFormViewModel.CategoryId)
+                : nameof(DiscountFormViewModel.ProductId),
+            nameof(IDiscountRequest.StartsAtUtc) => nameof(DiscountFormViewModel.StartsAt),
+            nameof(IDiscountRequest.EndsAtUtc) => nameof(DiscountFormViewModel.EndsAt),
+            _ => requestField,
+        };
 
     private async Task<IActionResult> EditViewAsync(Guid id, DiscountFormViewModel model, CancellationToken cancellationToken)
     {

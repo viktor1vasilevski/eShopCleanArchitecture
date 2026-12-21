@@ -5,7 +5,6 @@ using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Account;
 using eShopMonolith.Web.Models.Profile;
-using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,10 +16,7 @@ public sealed class ProfileController(
     IAccountService accountService,
     ICredentialService credentials,
     ICustomerService customerService,
-    IReviewService reviewService,
-    IValidator<ChangeDisplayNameRequest> displayNameValidator,
-    IValidator<ChangePasswordRequest> changePasswordValidator,
-    IValidator<DeleteAccountRequest> deleteValidator) : Controller
+    IReviewService reviewService) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -37,7 +33,6 @@ public sealed class ProfileController(
     {
         var request = new ChangeDisplayNameRequest(model.DisplayName ?? string.Empty);
 
-        ModelState.AddValidationErrors(await displayNameValidator.ValidateAsync(request, cancellationToken));
         if (ModelState.IsValid)
         {
             var result = await customerService.ChangeDisplayNameAsync(UserId, request, cancellationToken);
@@ -66,7 +61,6 @@ public sealed class ProfileController(
         var request = new ChangePasswordRequest(
             model.CurrentPassword ?? string.Empty, model.NewPassword ?? string.Empty, model.ConfirmNewPassword ?? string.Empty);
 
-        ModelState.AddValidationErrors(await changePasswordValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(new ChangePasswordViewModel());
 
@@ -96,7 +90,6 @@ public sealed class ProfileController(
     {
         var request = new DeleteAccountRequest(model.Password ?? string.Empty);
 
-        ModelState.AddValidationErrors(await deleteValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(new DeleteAccountViewModel());
 

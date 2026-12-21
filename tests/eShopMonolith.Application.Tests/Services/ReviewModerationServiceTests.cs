@@ -2,6 +2,7 @@ using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Requests.Review;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
+using eShopMonolith.Application.Validations.Review;
 using eShopMonolith.Application.Tests.Validations;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
@@ -17,7 +18,8 @@ public sealed class ReviewModerationServiceTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly Product _lamp = Product.Create("Lamp", null, 10m, 5, Category.Create("Lamps", null));
 
-    private ReviewModerationService CreateService() => new(_reviews, _unitOfWork);
+    private ReviewModerationService CreateService(bool validate = true) =>
+        new(_reviews, _unitOfWork, TestValidation.Use(new RejectReviewRequestValidator(), validate));
 
     private Review PendingReview(string userId = "user-ana")
     {
@@ -68,6 +70,19 @@ public sealed class ReviewModerationServiceTests
         var review = PendingReview();
 
         var result = await CreateService().RejectAsync(
+            review.Id, new RejectReviewRequest(Text.OfLength(Review.RejectionReasonMaxLength + 1), Token));
+
+        TestValidation.AssertInvalid(result, nameof(RejectReviewRequest.Reason));
+        Assert.Equal(ReviewStatus.Pending, review.Status);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Behind_the_validator_the_review_itself_refuses_a_reason_that_is_too_long()
+    {
+        var review = PendingReview();
+
+        var result = await CreateService(validate: false).RejectAsync(
             review.Id, new RejectReviewRequest(Text.OfLength(Review.RejectionReasonMaxLength + 1), Token));
 
         Assert.Equal(DomainErrorCodes.ReviewRejectionReasonTooLong, result.Error.Code);

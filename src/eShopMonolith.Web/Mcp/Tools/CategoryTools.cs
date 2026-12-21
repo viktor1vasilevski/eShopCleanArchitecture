@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Category;
-using FluentValidation;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -10,9 +9,7 @@ namespace eShopMonolith.Web.Mcp.Tools;
 /// <summary>Like the admin's <c>CategoriesController</c>: validate, call one use case, map the result – no rules of its own.</summary>
 [McpServerToolType]
 public sealed class CategoryTools(
-    ICategoryService categoryService,
-    IValidator<CreateCategoryRequest> createValidator,
-    IValidator<UpdateCategoryRequest> updateValidator)
+    ICategoryService categoryService)
 {
     [McpServerTool(Name = "ListCategories", Title = "List categories", ReadOnly = true, OpenWorld = false)]
     [Description("Lists the shop's product categories with their id, name, description and number of products. "
@@ -43,10 +40,6 @@ public sealed class CategoryTools(
         CancellationToken cancellationToken = default)
     {
         var request = new CreateCategoryRequest(name ?? string.Empty, description);
-        var validation = await createValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return ToolResults.Invalid(validation);
-
         var result = await categoryService.CreateAsync(request, cancellationToken);
         return result.IsFailure
             ? ToolResults.Failed(result.Error)
@@ -67,10 +60,6 @@ public sealed class CategoryTools(
         CancellationToken cancellationToken = default)
     {
         var request = new UpdateCategoryRequest(name ?? string.Empty, description, concurrencyToken ?? string.Empty);
-        var validation = await updateValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return ToolResults.Invalid(validation);
-
         var result = await categoryService.UpdateAsync(categoryId, request, cancellationToken);
         return ToolResults.From(result, "The category was saved.");
     }

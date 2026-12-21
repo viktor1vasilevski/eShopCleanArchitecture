@@ -4,7 +4,6 @@ using eShopMonolith.Domain.Constants;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Orders;
 using eShopMonolith.Web.Options;
-using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,8 +15,7 @@ namespace eShopMonolith.Web.Controllers;
 public sealed class CheckoutController(
     IBasketService basketService,
     ICheckoutService checkoutService,
-    ICustomerDirectory customers,
-    IValidator<CheckoutRequest> validator) : Controller
+    ICustomerDirectory customers) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
@@ -43,7 +41,6 @@ public sealed class CheckoutController(
             model.FullName ?? string.Empty, model.Street ?? string.Empty, model.City ?? string.Empty,
             model.PostalCode ?? string.Empty, model.Country ?? string.Empty, model.Phone ?? string.Empty);
 
-        ModelState.AddValidationErrors(await validator.ValidateAsync(request, cancellationToken));
         if (ModelState.IsValid)
         {
             var result = await checkoutService.PlaceOrderAsync(UserId, request, cancellationToken);

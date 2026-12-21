@@ -7,8 +7,10 @@ using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.ValueObjects;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
@@ -24,10 +26,18 @@ internal sealed class AccountService(
     ICustomerDirectory customerDirectory,
     ISecurityEvents securityEvents,
     IUnitOfWork unitOfWork,
-    TimeProvider timeProvider) : IAccountService
+    TimeProvider timeProvider,
+    IValidator<RegisterRequest> registerValidator,
+    IValidator<DeleteAccountRequest> deleteValidator,
+    IValidator<ConfirmEmailRequest> confirmEmailValidator,
+    IValidator<ForgotPasswordRequest> forgotPasswordValidator,
+    IValidator<ResetPasswordRequest> resetPasswordValidator) : IAccountService
 {
     public async Task<Result> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
+        if (await registerValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var nameCheck = DomainResult.Try(() => DisplayName.Create(request.DisplayName));
         if (nameCheck.IsFailure)
             return nameCheck;
@@ -69,6 +79,9 @@ internal sealed class AccountService(
 
     public async Task<Result> DeleteCustomerAsync(string userId, DeleteAccountRequest request, CancellationToken cancellationToken = default)
     {
+        if (await deleteValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         if (await identity.FindByIdAsync(userId, cancellationToken) is null)
             return Result.Failure(AccountErrors.UserNotFound);
 
@@ -121,6 +134,9 @@ internal sealed class AccountService(
 
     public async Task<Result> ConfirmEmailAsync(ConfirmEmailRequest request, CancellationToken cancellationToken = default)
     {
+        if (await confirmEmailValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var user = await identity.FindByIdAsync(request.UserId, cancellationToken);
         if (user is null)
             return Result.Failure(AccountErrors.InvalidToken);
@@ -133,18 +149,26 @@ internal sealed class AccountService(
             : Result.Failure(AccountErrors.InvalidToken);
     }
 
-    public async Task RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result> RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
     {
-        // Every "no" below ends silently: the page says the same for every address (no user enumeration).
+        // Only the shape of the address: a failure here says nothing about whether it is registered.
+        if (await forgotPasswordValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
+        // Every "no" below ends as a success: the page says the same for every address (no user enumeration).
         var user = await identity.FindByEmailAsync(request.Email.Trim(), cancellationToken);
         if (user is null || user.IsBlocked)
-            return;
+            return Result.Success();
 
         await QueueAccountEmailAsync(user.Id, AccountEmailKind.ResetPassword, cancellationToken);
+        return Result.Success();
     }
 
     public async Task<Result> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)
     {
+        if (await resetPasswordValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var user = await identity.FindByIdAsync(request.UserId, cancellationToken);
         if (user is null)
             return Result.Failure(AccountErrors.InvalidToken);

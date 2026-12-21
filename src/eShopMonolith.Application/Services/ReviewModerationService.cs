@@ -4,14 +4,17 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Review;
 using eShopMonolith.Application.Responses.Review;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
 internal sealed class ReviewModerationService(
     IReviewRepository reviews,
-    IUnitOfWork unitOfWork) : IReviewModerationService
+    IUnitOfWork unitOfWork,
+    IValidator<RejectReviewRequest> rejectValidator) : IReviewModerationService
 {
     public Task<PagedResult<ReviewModerationItemResponse>> GetPagedAsync(
         ReviewModerationListRequest request, CancellationToken cancellationToken = default) =>
@@ -20,8 +23,13 @@ internal sealed class ReviewModerationService(
     public Task<Result> ApproveAsync(Guid reviewId, string concurrencyToken, CancellationToken cancellationToken = default) =>
         ChangeAsync(reviewId, concurrencyToken, review => review.Approve(), cancellationToken);
 
-    public Task<Result> RejectAsync(Guid reviewId, RejectReviewRequest request, CancellationToken cancellationToken = default) =>
-        ChangeAsync(reviewId, request.ConcurrencyToken, review => review.Reject(request.Reason), cancellationToken);
+    public async Task<Result> RejectAsync(Guid reviewId, RejectReviewRequest request, CancellationToken cancellationToken = default)
+    {
+        if (await rejectValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
+        return await ChangeAsync(reviewId, request.ConcurrencyToken, review => review.Reject(request.Reason), cancellationToken);
+    }
 
     public async Task<Result> DeleteAsync(Guid reviewId, CancellationToken cancellationToken = default)
     {

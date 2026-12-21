@@ -2,7 +2,6 @@ using System.ComponentModel;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Review;
 using eShopMonolith.Domain.Enums;
-using FluentValidation;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -14,8 +13,7 @@ namespace eShopMonolith.Web.Mcp.Tools;
 /// </summary>
 [McpServerToolType]
 public sealed class ReviewTools(
-    IReviewModerationService moderationService,
-    IValidator<RejectReviewRequest> rejectValidator)
+    IReviewModerationService moderationService)
 {
     [McpServerTool(Name = "ListPendingReviews", Title = "List pending reviews", ReadOnly = true, OpenWorld = false)]
     [Description("Lists customer reviews that wait for moderation, oldest first, with id, product, author, rating, "
@@ -58,10 +56,6 @@ public sealed class ReviewTools(
         CancellationToken cancellationToken = default)
     {
         var request = new RejectReviewRequest(reason, concurrencyToken ?? string.Empty);
-        var validation = await rejectValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return ToolResults.Invalid(validation);
-
         return ToolResults.From(
             await moderationService.RejectAsync(reviewId, request, cancellationToken),
             "The review was rejected. Its author can see the reason and edit it.");

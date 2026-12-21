@@ -4,7 +4,9 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Review;
 using eShopMonolith.Application.Responses.Review;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
@@ -12,7 +14,8 @@ internal sealed class ReviewService(
     IRepository<Review> reviews,
     IRepository<Product> products,
     IRepository<Customer> customers,
-    IUnitOfWork unitOfWork) : IReviewService
+    IUnitOfWork unitOfWork,
+    IValidator<ReviewRequest> validator) : IReviewService
 {
     public Task<MyReviewResponse?> GetMyReviewAsync(string userId, Guid productId, CancellationToken cancellationToken = default) =>
         reviews.FirstOrDefaultAsync(
@@ -37,6 +40,9 @@ internal sealed class ReviewService(
     public async Task<Result<Guid>> CreateAsync(
         string userId, Guid productId, ReviewRequest request, CancellationToken cancellationToken = default)
     {
+        if (await validator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<Guid>(invalid);
+
         // The admin has no Customer row, so this is also "only customers can review".
         var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
         if (customer is null)
@@ -64,6 +70,9 @@ internal sealed class ReviewService(
 
     public async Task<Result> UpdateAsync(string userId, Guid reviewId, ReviewRequest request, CancellationToken cancellationToken = default)
     {
+        if (await validator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var review = await GetOwnAsync(userId, reviewId, cancellationToken);
         if (review is null)
             return Result.Failure(ReviewErrors.NotFound);

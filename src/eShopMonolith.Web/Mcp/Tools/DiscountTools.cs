@@ -2,7 +2,6 @@ using System.ComponentModel;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Discount;
 using eShopMonolith.Domain.Enums;
-using FluentValidation;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -11,8 +10,7 @@ namespace eShopMonolith.Web.Mcp.Tools;
 /// <summary>Discounts for the MCP client. Only creating: changing and deleting stay in the admin pages.</summary>
 [McpServerToolType]
 public sealed class DiscountTools(
-    IDiscountAdminService discountService,
-    IValidator<CreateDiscountRequest> createValidator)
+    IDiscountAdminService discountService)
 {
     [McpServerTool(Name = "CreateDiscount", Title = "Create discount", Destructive = false, OpenWorld = false)]
     [Description("Creates an enabled discount on ONE product or on ALL products of ONE category and returns its "
@@ -32,10 +30,6 @@ public sealed class DiscountTools(
         // The use case works in UTC only; the offset in the argument says which moment is meant.
         var request = new CreateDiscountRequest(
             name ?? string.Empty, type, value, scope, targetId, startsAt.UtcDateTime, endsAt?.UtcDateTime);
-
-        var validation = await createValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return ToolResults.Invalid(validation);
 
         var result = await discountService.CreateAsync(request, cancellationToken);
         return result.IsFailure

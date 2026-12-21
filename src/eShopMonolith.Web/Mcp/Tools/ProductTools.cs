@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Product;
-using FluentValidation;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -15,9 +14,7 @@ namespace eShopMonolith.Web.Mcp.Tools;
 public sealed class ProductTools(
     IProductService productService,
     IProductImageService imageService,
-    ProductImageLinks imageLinks,
-    IValidator<CreateProductRequest> createValidator,
-    IValidator<UpdateProductRequest> updateValidator)
+    ProductImageLinks imageLinks)
 {
     [McpServerTool(Name = "ListProducts", Title = "List products", ReadOnly = true, OpenWorld = false)]
     [Description("Lists products (also hidden ones) with id, name, category name, list price, stock, whether "
@@ -62,10 +59,6 @@ public sealed class ProductTools(
         CancellationToken cancellationToken = default)
     {
         var request = new CreateProductRequest(name ?? string.Empty, description, price, stock, categoryId);
-        var validation = await createValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return ToolResults.Invalid(validation);
-
         var result = await productService.CreateAsync(request, cancellationToken);
         return result.IsFailure
             ? ToolResults.Failed(result.Error)
@@ -88,10 +81,6 @@ public sealed class ProductTools(
         CancellationToken cancellationToken = default)
     {
         var request = new UpdateProductRequest(name ?? string.Empty, description, price, stock, categoryId, concurrencyToken ?? string.Empty);
-        var validation = await updateValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-            return ToolResults.Invalid(validation);
-
         var result = await productService.UpdateAsync(productId, request, cancellationToken);
         return ToolResults.From(result, "The product was saved.");
     }

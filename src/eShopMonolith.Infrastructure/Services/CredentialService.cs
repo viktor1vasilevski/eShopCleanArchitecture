@@ -5,11 +5,13 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Application.Validations.Account;
 using eShopMonolith.Domain.Constants;
 using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
+using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.Infrastructure.Services;
@@ -20,7 +22,10 @@ internal sealed class CredentialService(
     AppDbContext db,
     OAuthGrants oauthGrants,
     ICurrentUser currentUser,
-    TimeProvider timeProvider) : ICredentialService
+    TimeProvider timeProvider,
+    IValidator<LoginRequest> loginValidator,
+    IValidator<TwoFactorSignInRequest> twoFactorValidator,
+    IValidator<ChangePasswordRequest> changePasswordValidator) : ICredentialService
 {
     private const string PasswordMismatchCode = nameof(IdentityErrorDescriber.PasswordMismatch);
 
@@ -31,6 +36,9 @@ internal sealed class CredentialService(
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (await loginValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<LoginResponse>(invalid);
 
         var user = await userManager.FindByEmailAsync(request.Email);
         if (user is null)
@@ -67,6 +75,9 @@ internal sealed class CredentialService(
     public async Task<Result> SignInWithTwoFactorAsync(TwoFactorSignInRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (await twoFactorValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
 
         // Nobody (the two-factor cookie lives a few minutes): start again.
         var user = await signInManager.GetTwoFactorAuthenticationUserAsync();
@@ -122,6 +133,9 @@ internal sealed class CredentialService(
     public async Task<Result> ChangePasswordAsync(string userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (await changePasswordValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
 
         var user = await userManager.FindByIdAsync(userId);
         if (user is null)

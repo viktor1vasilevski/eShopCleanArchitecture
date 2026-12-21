@@ -4,14 +4,18 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Category;
 using eShopMonolith.Application.Responses.Category;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Domain.Entities;
+using FluentValidation;
 
 namespace eShopMonolith.Application.Services;
 
 internal sealed class CategoryService(
     ICategoryRepository categories,
     IRepository<Product> products,
-    IUnitOfWork unitOfWork) : ICategoryService
+    IUnitOfWork unitOfWork,
+    IValidator<CreateCategoryRequest> createValidator,
+    IValidator<UpdateCategoryRequest> updateValidator) : ICategoryService
 {
     public Task<PagedResult<CategoryListItemResponse>> GetPagedAsync(CategoryListRequest request, CancellationToken cancellationToken = default)
     {
@@ -40,6 +44,9 @@ internal sealed class CategoryService(
 
     public async Task<Result<Guid>> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default)
     {
+        if (await createValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<Guid>(invalid);
+
         var created = DomainResult.Try(() => Category.Create(request.Name, request.Description));
         if (created.IsFailure)
             return Result.Failure<Guid>(created.Error);
@@ -57,6 +64,9 @@ internal sealed class CategoryService(
 
     public async Task<Result> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken = default)
     {
+        if (await updateValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure(invalid);
+
         var category = await categories.GetByIdAsync(id, cancellationToken);
         if (category is null)
             return Result.Failure(CatalogErrors.CategoryNotFound);

@@ -6,7 +6,6 @@ using eShopMonolith.Domain.Enums;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Reviews;
 using eShopMonolith.Web.Options;
-using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -17,8 +16,7 @@ namespace eShopMonolith.Web.Controllers;
 [Authorize(Roles = Roles.Customer)]
 public sealed class ReviewsController(
     IReviewService reviewService,
-    ICatalogService catalogService,
-    IValidator<ReviewRequest> validator) : Controller
+    ICatalogService catalogService) : Controller
 {
     private const string PendingMessage = "Thank you! Your review will appear in the shop once it is approved.";
 
@@ -57,7 +55,6 @@ public sealed class ReviewsController(
         model.ProductName = product.Value.Name;
 
         var request = ToRequest(model);
-        ModelState.AddValidationErrors(await validator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(model);
 
@@ -104,7 +101,6 @@ public sealed class ReviewsController(
         model.WasApproved = current.Value.Status == ReviewStatus.Approved;
 
         var request = ToRequest(model);
-        ModelState.AddValidationErrors(await validator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return View(model);
 

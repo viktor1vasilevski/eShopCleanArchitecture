@@ -6,7 +6,6 @@ using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Web.Areas.Admin.Models;
 using eShopMonolith.Web.Areas.Admin.Models.Products;
 using eShopMonolith.Web.Extensions;
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 
@@ -15,9 +14,7 @@ namespace eShopMonolith.Web.Areas.Admin.Controllers;
 public sealed class ProductsController(
     IProductService productService,
     IProductImageService imageService,
-    ICategoryService categoryService,
-    IValidator<CreateProductRequest> createValidator,
-    IValidator<UpdateProductRequest> updateValidator) : AdminControllerBase
+    ICategoryService categoryService) : AdminControllerBase
 {
     public const string StatusActive = "active";
     public const string StatusInactive = "inactive";
@@ -78,7 +75,6 @@ public sealed class ProductsController(
             model.Name ?? string.Empty, model.Description, model.Price ?? 0, model.Stock ?? 0, model.CategoryId ?? Guid.Empty,
             model.StagedImageId);
 
-        ModelState.AddValidationErrors(await createValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return await FormViewAsync(model, cancellationToken);
 
@@ -123,7 +119,6 @@ public sealed class ProductsController(
             model.Name ?? string.Empty, model.Description, model.Price ?? 0, model.Stock ?? 0,
             model.CategoryId ?? Guid.Empty, model.ConcurrencyToken ?? string.Empty, model.StagedImageId, model.RemoveImage);
 
-        ModelState.AddValidationErrors(await updateValidator.ValidateAsync(request, cancellationToken));
         if (!ModelState.IsValid)
             return await EditViewAsync(id, model, cancellationToken);
 

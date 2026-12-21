@@ -227,7 +227,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         var categoryId = await factory.CreateCategoryAsync(originalName);
         await using var mcp = await ConnectAsync();
 
-        // An empty name is stopped by the same FluentValidation validator as in the admin form.
+        // An empty name is stopped by the use case itself, as in the admin form.
         var result = await mcp.CallToolAsync("UpdateCategory", new Dictionary<string, object?>
         {
             ["categoryId"] = categoryId,

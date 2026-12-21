@@ -4,15 +4,13 @@ using eShopMonolith.Application.Requests.Review;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Web.Areas.Admin.Models.Reviews;
-using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eShopMonolith.Web.Areas.Admin.Controllers;
 
 /// <summary>Moderation: nothing a customer writes is public until it is approved here.</summary>
 public sealed class ReviewsController(
-    IReviewModerationService moderationService,
-    IValidator<RejectReviewRequest> rejectValidator) : AdminControllerBase
+    IReviewModerationService moderationService) : AdminControllerBase
 {
     public const string FilterPending = "pending";
     public const string FilterApproved = "approved";
@@ -60,13 +58,6 @@ public sealed class ReviewsController(
     public async Task<IActionResult> Reject(Guid id, string? reason, string? concurrencyToken, string? returnUrl, CancellationToken cancellationToken)
     {
         var request = new RejectReviewRequest(reason, concurrencyToken ?? string.Empty);
-        var validation = await rejectValidator.ValidateAsync(request, cancellationToken);
-        if (!validation.IsValid)
-        {
-            SetErrorMessage(validation.Errors[0].ErrorMessage);
-            return RedirectToLocalOrIndex(returnUrl);
-        }
-
         var result = await moderationService.RejectAsync(id, request, cancellationToken);
         return Done(result, "The review was rejected. Its author can see the reason and edit it.", returnUrl);
     }

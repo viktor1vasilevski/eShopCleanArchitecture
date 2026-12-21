@@ -1,6 +1,8 @@
 using System.Net;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Category;
+using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.IntegrationTests.Infrastructure;
 
@@ -127,8 +129,31 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Name is required.", html);
-        Assert.Contains("Price must be", html);
+        Assert.Equal("Name is required.", FormErrors.Of(html, "Name"));
+        Assert.StartsWith("Price must be", FormErrors.Of(html, "Price"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_product_form_that_cannot_be_read_saves_nothing()
+    {
+        using var client = await factory.CreateAdminClientAsync();
+        var categoryId = await factory.CreateCategoryAsync();
+        var name = CatalogTestData.Unique("Unreadable");
+
+        // "many" is no number: the request would carry a placeholder stock, so the use case must not see it.
+        var response = await client.SubmitFormAsync("/Admin/Products/Create", new Dictionary<string, string>
+        {
+            ["Name"] = name,
+            ["CategoryId"] = categoryId.ToString(),
+            ["Price"] = "5",
+            ["Stock"] = "many",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEmpty(FormErrors.Of(await response.Content.ReadAsStringAsync(), "Stock"));
+        var found = await factory.WithServiceAsync<IProductService, PagedResult<ProductListItemResponse>>(
+            s => s.GetPagedAsync(new ProductListRequest { Search = name }));
+        Assert.Equal(0, found.TotalCount);
     }
 
     [Fact]

@@ -5,10 +5,12 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Application.Responses.Account;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Application.Validations;
 using eShopMonolith.Application.Validations.Account;
 using eShopMonolith.Infrastructure.Auditing;
 using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Identity;
+using FluentValidation;
 using Microsoft.AspNetCore.Identity;
 
 namespace eShopMonolith.Infrastructure.Services;
@@ -19,7 +21,8 @@ internal sealed class TwoFactorService(
     AppDbContext db,
     OAuthGrants oauthGrants,
     ICurrentUser currentUser,
-    TimeProvider timeProvider) : ITwoFactorService
+    TimeProvider timeProvider,
+    IValidator<EnableTwoFactorRequest> enableValidator) : ITwoFactorService
 {
     public async Task<Result<TwoFactorSetupResponse>> GetSetupAsync(string userId, CancellationToken cancellationToken = default)
     {
@@ -50,6 +53,9 @@ internal sealed class TwoFactorService(
         string userId, EnableTwoFactorRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (await enableValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<IReadOnlyList<string>>(invalid);
 
         var user = await userManager.FindByIdAsync(userId);
         if (user is null)
