@@ -1,6 +1,7 @@
 # Testing
 
-Five test projects, from fast and narrow to slow and wide. All use **xUnit**.
+Five test projects, from fast and narrow to slow and wide, and one run by hand (the search quality check). All use
+**xUnit**.
 
 | Project | What | Speed | Needs |
 |---|---|---|---|
@@ -9,6 +10,7 @@ Five test projects, from fast and narrow to slow and wide. All use **xUnit**.
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
 | `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~90 s (first run pulls the images) | **Docker** |
 | `tests/eShopMonolith.E2ETests` | A few paths in a **real browser** (Chromium, Playwright): JavaScript, the CSP, cookies and redirects together | ~20 s + start-up | **Docker**, Chromium (downloaded by the first run) |
+| `tests/eShopMonolith.SearchQualityTests` | How good the search by meaning is with the **real model** ([below](#search-quality-check)) | ~5 s | Azure OpenAI + `az login`; **skipped** otherwise, also in the pipeline |
 
 `tests/eShopMonolith.TestSupport` holds no tests: it is the test host and the helpers that the integration and the
 browser tests share (below).
@@ -40,8 +42,8 @@ In the pipeline they run as steps of one job (unit, integration, then browser te
 
 ### One app, two containers
 `EShopWebApplicationFactory` (in `tests/eShopMonolith.TestSupport`, a `WebApplicationFactory<Program>`):
-1. starts a **SQL Server** container (`Testcontainers.MsSql`) and an **Azurite** container (`Testcontainers.Azurite`,
-   with `--skipApiVersionCheck`) in parallel;
+1. starts a **SQL Server 2025** container (`Testcontainers.MsSql`; 2025 is the first with the `vector` type) and an
+   **Azurite** container (`Testcontainers.Azurite`, with `--skipApiVersionCheck`) in parallel;
 2. boots the real app in environment **`Testing`** with settings injected via `UseSetting`: the connection string,
    the blob connection string, a generated admin e-mail/password (`Aa1!<guid>`) and a very high login rate limit
    (all tests share one IP);
@@ -92,6 +94,13 @@ it, both save (`OrderingTests.Two_stock_changes_from_the_same_version_only_the_f
 
 **Different settings for one test**: `factory.WithWebHostBuilder(b => b.UseSetting(...))` starts a second app instance
 on the same database (see `ReviewTests.Posting_reviews_too_fast_is_limited`).
+
+**Search by meaning**: the factory replaces `ITextEmbedder` with `factory.Embedder` (`FakeTextEmbedder`), so the search
+by meaning is on in every test and runs through real SQL without network. Its words come in "concepts" (warm clothes,
+the kitchen, the garden): "warm" is close to "Wool jacket", far from "Frying pan"; any other text gets a direction of
+its own. `factory.IndexProductSearchAsync()` embeds the stale products at once (instead of waiting for the sweep),
+`factory.SearchShopAsync(text, categoryId)` searches as a customer – in a category of your own, because other tests'
+jackets are in the same database. `factory.Embedder.FailFor(text)` makes the model fail for one text.
 
 Blob storage: resolve `BlobServiceClient` from `factory.Services` to check which blobs exist (see `ProductImageTests`).
 Fake images only need the right first bytes (the app checks the header, it does not decode the picture).
@@ -221,6 +230,24 @@ admin, four MCP tools. For each one: what does the user do there, and what shoul
 Then the action was **broken on purpose** (the save skipped) to see the test fail: a test that cannot fail checks
 nothing. Lines went from 89.5 % to 92.6 % – a side effect, not the aim. Details in
 [`32-coverage-gaps.md`](prompts/32-coverage-gaps.md).
+
+## Search quality check
+The fake model proves the plumbing (SQL, threshold, ranking, fallback), not whether the real model understands
+"something warm for winter". `tests/eShopMonolith.SearchQualityTests` does: a fixed catalog of 20 products
+(`QualityCatalog`), questions with the product each must find among the first three and within
+`SemanticSearch:MaxDistance` (English, Macedonian, synonyms, a misspelling), and questions the shop cannot answer, which
+must find nothing. It prints the five closest products with their distances.
+
+Run it by hand after changing the model, the product text (`ProductSearchText`) or the threshold – never in the
+pipeline (it needs Azure and costs a fraction of a cent):
+```powershell
+az login
+$env:SemanticSearch__Endpoint = "https://<oai-name>.openai.azure.com/"
+$env:SemanticSearch__MaxDistance = "0.65"   # optional: try another threshold
+dotnet test tests/eShopMonolith.SearchQualityTests --logger "console;verbosity=detailed"
+```
+**Reading it**: the distances of the expected products should sit clearly below those of the "nothing" questions;
+put `MaxDistance` in the gap. If the gap is not there, the text or the model is the problem, not the threshold.
 
 ## Conventions
 - Test names are sentences: `Seeded_admin_can_log_in_and_reach_dashboard`.

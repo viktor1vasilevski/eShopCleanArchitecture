@@ -16,6 +16,7 @@ Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 | Storage account (Standard LRS) + container `product-images` | `steshopmonodev<suffix>` | cents |
 | Email Communication Service + Azure-managed domain + Communication Services | `ecs-…`, `acs-eshopmonolith-dev-<suffix>` | ~0.00025 USD per e-mail |
 | Log Analytics workspace (pay-as-you-go, **daily cap 0.1 GB**, 30 days) + workspace-based Application Insights (Phase 9) | `log-eshopmonolith-dev`, `appi-eshopmonolith-dev` | free within 5 GB/month per billing account; above that ~2.3 USD/GB (region-dependent). The cap allows ~3 GB/month at most. |
+| Azure OpenAI account (S0, keys off) + deployment `text-embedding-3-small` (Global Standard, 10K tokens/min) (Phase 41) | `oai-eshopmonolith-dev-<suffix>` (West Europe; `openAiLocation` if the region lacks the model) | no monthly fee; ≈ 0.022 USD per million tokens – under a cent a month for the shop. The capacity caps the worst case at ~0.30 USD a day |
 
 Expected total: **0 to a few cents per month**. No Service Bus or Functions (eShopAzure has them).
 
@@ -33,9 +34,9 @@ Budgets), not in Bicep: it holds the owner's e-mail address, which does not belo
 
 ## No keys or passwords anywhere
 - The web app uses its **managed identity** for SQL (`Authentication=Active Directory Default`), Blob Storage, Key Vault
-  and Communication Services, and to send telemetry to Application Insights. SQL is Entra-only; the storage account
-  has shared keys disabled; Application Insights has local (key) auth disabled, so its connection string is only an
-  address.
+  and Communication Services, to send telemetry to Application Insights and to call the embedding model in Azure
+  OpenAI. SQL is Entra-only; the storage account has shared keys disabled; Application Insights and Azure OpenAI have
+  local (key) auth disabled, so the connection string and the endpoint are only addresses.
 - The pipeline uses **workload identity federation** (no client secret).
 - The only secrets – the first admin's e-mail and password – are set by you in Key Vault and never leave it.
 
@@ -61,13 +62,13 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    # (a) SQL admin: runs the migrations and creates the app's database user.
    az ad group member add --group sg-eshopmonolith-sql-admins --member-id $sp
    ```
-   (b) *Role Based Access Control Administrator* on the resource group, **limited by a condition** to the five roles
+   (b) *Role Based Access Control Administrator* on the resource group, **limited by a condition** to the six roles
    Bicep assigns. `az role assignment create --condition` fails in Windows PowerShell 5.1 (quoting), so the
    assignment is created with `az rest` and a JSON body file:
    ```powershell
    $sub = "<subscription-id>"
    $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
-   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb}"
+   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb, 5e0bd9bd-7b93-4f28-af87-19fc36ad61bd}"
    $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles))"
    @{ properties = @{
         roleDefinitionId = "/subscriptions/$sub/providers/Microsoft.Authorization/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"
@@ -76,21 +77,22 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    az rest --method put --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments/$([guid]::NewGuid())?api-version=2022-04-01" --body "@body.json"
    Remove-Item body.json
    ```
-   The five roles: Key Vault Secrets User (app reads secrets), Key Vault Secrets Officer (you set them), Storage Blob
+   The six roles: Key Vault Secrets User (app reads secrets), Key Vault Secrets Officer (you set them), Storage Blob
    Data Contributor (app + you), Communication and Email Service Owner (app sends e-mail), Monitoring Metrics
-   Publisher (app sends telemetry, Phase 9).
+   Publisher (app sends telemetry, Phase 9), Cognitive Services OpenAI User (app + you call the embedding model,
+   Phase 41).
 
-   **Phase 9 – existing setup (done once, before the first push with telemetry):** the assignment from (b) was
-   created with four roles. Add the fifth by updating the **same** assignment's condition (a PUT on its existing
-   name replaces the condition; nothing else changes). Without this, the deployment fails with *AuthorizationFailed*
-   on `telemetryPublisherForApp`.
+   **Existing setup – adding a role (Phase 9 added the fifth, Phase 41 the sixth):** update the **same** assignment's
+   condition (a PUT on its existing name replaces the condition; nothing else changes), **before the first push to
+   `main` that assigns the new role**. Without this, the deployment fails with *AuthorizationFailed* on the new role
+   assignment (Phase 41: `openAiUserForApp`).
    ```powershell
    $sub = "<subscription-id>"
    $scope = "/subscriptions/$sub/resourceGroups/rg-eshopmonolith"
    $sp = "<sp-object-id>"
    # The existing "Role Based Access Control Administrator" assignment of the pipeline's service principal:
    $name = az role assignment list --assignee $sp --scope $scope --role f58310d9-a9f6-439a-9e8d-f62e7b41a168 --query "[0].name" -o tsv
-   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb}"
+   $roles = "{4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, ba92f5b4-2d11-453d-a403-e96b0029c9fe, 09976791-48a7-449e-bb21-39d1a415f350, 3913510d-42f4-4e42-8a64-420c390055eb, 5e0bd9bd-7b93-4f28-af87-19fc36ad61bd}"
    $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles)) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals $roles))"
    @{ properties = @{
         roleDefinitionId = "/subscriptions/$sub/providers/Microsoft.Authorization/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"
@@ -98,7 +100,7 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
         condition = $condition; conditionVersion = "2.0" } } | ConvertTo-Json -Depth 5 | Out-File body.json -Encoding ascii
    az rest --method put --url "https://management.azure.com$scope/providers/Microsoft.Authorization/roleAssignments/$($name)?api-version=2022-04-01" --body "@body.json"
    Remove-Item body.json
-   # Check: the condition now lists five GUIDs.
+   # Check: the condition now lists six GUIDs.
    az role assignment list --assignee $sp --scope $scope --role f58310d9-a9f6-439a-9e8d-f62e7b41a168 --query "[0].condition" -o tsv
    ```
 

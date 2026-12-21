@@ -1,6 +1,9 @@
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Requests.Catalog;
 using eShopMonolith.Application.Requests.Category;
 using eShopMonolith.Application.Requests.Product;
+using eShopMonolith.Application.Responses.Catalog;
+using eShopMonolith.Application.Responses.Shared;
 
 namespace eShopMonolith.TestSupport;
 
@@ -30,4 +33,25 @@ public static class CatalogTestData
 
             return result.Value;
         });
+
+    /// <summary>
+    /// Embeds every stale product now, as the background sweep would (which may be doing the same meanwhile: then a round
+    /// finds the products again and the next one finds none).
+    /// </summary>
+    public static async Task IndexProductSearchAsync(this EShopWebApplicationFactory factory)
+    {
+        for (var round = 0; round < 50; round++)
+        {
+            if (await factory.WithServiceAsync<IProductSearchIndexer, int>(s => s.IndexStaleAsync()) == 0)
+                return;
+        }
+
+        throw new InvalidOperationException("The product search index did not settle.");
+    }
+
+    /// <summary>What a customer sees for a search, optionally in one category (to stay clear of other tests' products).</summary>
+    public static Task<PagedResult<CatalogProductResponse>> SearchShopAsync(
+        this EShopWebApplicationFactory factory, string search, Guid? categoryId = null, int page = 1, int pageSize = 20) =>
+        factory.WithServiceAsync<ICatalogService, PagedResult<CatalogProductResponse>>(s =>
+            s.GetProductsAsync(new CatalogProductListRequest { Search = search, CategoryId = categoryId, Page = page, PageSize = pageSize }));
 }

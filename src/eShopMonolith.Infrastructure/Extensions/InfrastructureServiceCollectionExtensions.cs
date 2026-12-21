@@ -12,6 +12,7 @@ using eShopMonolith.Infrastructure.Interceptors;
 using eShopMonolith.Infrastructure.Messaging;
 using eShopMonolith.Infrastructure.Options;
 using eShopMonolith.Infrastructure.Repositories;
+using eShopMonolith.Infrastructure.Search;
 using eShopMonolith.Infrastructure.Seed;
 using eShopMonolith.Infrastructure.Services;
 using eShopMonolith.Infrastructure.Storage;
@@ -44,8 +45,38 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddAuditTrail(configuration);
         services.AddBackgroundWork(configuration);
         services.AddOAuthStores();
+        services.AddSemanticSearch(configuration);
 
         return services;
+    }
+
+    /// <summary>
+    /// Azure OpenAI with the app's managed identity (or your <c>az login</c> locally); the account has no keys. Without an
+    /// endpoint the search is by name only and nothing is embedded.
+    /// </summary>
+    private static void AddSemanticSearch(this IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(SemanticSearchOptions.SectionName);
+        services.AddOptions<SemanticSearchOptions>()
+            .Bind(section)
+            .Validate(o => o.MaxDistance is > 0 and < 2,
+                $"{SemanticSearchOptions.SectionName}:MaxDistance must be between 0 and 2 (cosine distance).")
+            .Validate(o => !o.IsConfigured || !string.IsNullOrWhiteSpace(o.Deployment),
+                $"{SemanticSearchOptions.SectionName}:Deployment is required when {SemanticSearchOptions.SectionName}:Endpoint is set.")
+            .ValidateOnStart();
+
+        services.AddScoped<IProductSearchIndex, ProductSearchIndex>();
+        services.AddSingleton<ISweepTask, ProductSearchIndexingTask>();
+
+        var search = section.Get<SemanticSearchOptions>() ?? new SemanticSearchOptions();
+        if (!search.IsConfigured)
+        {
+            services.AddSingleton<ITextEmbedder, DisabledTextEmbedder>();
+            return;
+        }
+
+        services.AddSingleton(_ => AzureOpenAiClients.CreateEmbeddingGenerator(search, configuration.CreateAzureCredential()));
+        services.AddSingleton<ITextEmbedder, AzureOpenAiTextEmbedder>();
     }
 
     /// <summary>

@@ -50,6 +50,27 @@ public sealed partial class CustomerTests(ShopInBrowser shop)
     });
 
     [Fact]
+    public Task A_visitor_finds_a_product_by_describing_it() => shop.RunAsync(async page =>
+    {
+        // In a category of its own: the search box keeps the category, and other tests' products stay out.
+        var categoryId = await shop.App.CreateCategoryAsync();
+        var jacket = CatalogTestData.Unique("Wool jacket");
+        var pan = CatalogTestData.Unique("Frying pan");
+        await shop.App.CreateProductAsync(categoryId, jacket);
+        await shop.App.CreateProductAsync(categoryId, pan);
+        await shop.App.IndexProductSearchAsync();
+
+        await page.GotoAsync($"/?categoryId={categoryId}");
+        var search = page.GetByRole(AriaRole.Searchbox, new() { Name = "Search products" });
+        await Expect(search).ToHaveAttributeAsync("placeholder", "Search by name or describe what you need");
+        await search.FillAsync("something warm for winter");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Search", Exact = true }).ClickAsync();
+
+        await Expect(page.GetByText(jacket)).ToBeVisibleAsync();
+        await Expect(page.GetByText(pan)).ToHaveCountAsync(0);
+    });
+
+    [Fact]
     public Task A_customer_is_asked_before_cancelling_an_order() => shop.RunAsync(async page =>
     {
         // The order is made over HTTP: only the cancelling is under test.

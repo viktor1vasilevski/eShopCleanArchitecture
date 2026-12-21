@@ -140,6 +140,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 40. More browser tests – the confirm dialog before a destructive form, client-side validation that sends nothing,
     and the menus on a phone: what only a browser runs, so HTTP tests cannot see it break
     ([`40-more-browser-tests.md`](prompts/40-more-browser-tests.md)).
+41. Search by meaning – "something warm for winter" finds the wool jacket: product vectors from Azure OpenAI in a
+    `vector` column of the same database, made in the background; name matches first; without the model the search is
+    by name, as before ([`41-semantic-search.md`](prompts/41-semantic-search.md),
+    [ADR 0017](adr/0017-search-by-meaning-in-the-database.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

@@ -29,6 +29,9 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `Mcp:Enabled` | `false` | `true` | Bicep `true` | no |
 | `ProductImages:AllowedHosts` | `loremflickr.com`, `live.staticflickr.com`, `picsum.photos`, `fastly.picsum.photos` | default | default | no |
 | `ProductImages:Timeout` / `MaxRedirects` | 15 s / 5 | default | default | no |
+| `SemanticSearch:Endpoint` | – (not set = search by name only) | not set; to try the model: User Secrets + `az login` | Bicep (Azure OpenAI, managed identity) | no |
+| `SemanticSearch:Deployment` | `text-embedding-3-small` | default | Bicep | no |
+| `SemanticSearch:MaxDistance` | 0.65 (cosine distance) | default | default | no |
 | `Health:ReadyKey` | – (not set = `/health/ready` open) | not set | Bicep, new per deployment | short-lived |
 | `RateLimiting:AuthPermitLimit` | 10 / min per IP | default | default | no |
 | `RateLimiting:ReviewPermitLimit` | 10 / min per customer | default | default | no |
@@ -54,6 +57,16 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 `ProductImages:AllowedHosts` (Phase 33, [ADR 0015](adr/0015-downloads-only-from-allowed-hosts.md)): exact host names,
 checked at start-up (no wildcards, ports or IP addresses). A list set in configuration **replaces** the default one –
 in Azure as `ProductImages__AllowedHosts__0`, `__1`, … in `infra/main.bicep`.
+
+`SemanticSearch` (Phase 41, [ADR 0017](adr/0017-search-by-meaning-in-the-database.md)): with an endpoint, the shop's
+search also finds products by meaning, and the background sweep keeps their vectors up to date. `MaxDistance` is
+between 0 and 2 (checked at start-up); a lower value returns fewer, closer products. Change it only after running the
+search quality check ([`testing.md`](testing.md#search-quality-check)). To try the real model locally, after the Azure
+resource exists:
+```powershell
+dotnet user-secrets set "SemanticSearch:Endpoint" "https://<oai-name>.openai.azure.com/" --project src/eShopMonolith.Web
+az login   # your account has the role "Cognitive Services OpenAI User" on the account (Bicep)
+```
 
 ## Rules
 - **No secret in a file in the repo**, no default password. A missing seed admin is a warning, never a fallback.

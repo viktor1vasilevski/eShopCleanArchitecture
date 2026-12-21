@@ -7,6 +7,9 @@ namespace eShopMonolith.Application.Interfaces;
 /// <summary>For customers: a hidden product behaves as if it does not exist.</summary>
 public interface ICatalogService
 {
+    /// <summary>Whether a search also finds products by meaning (a model is configured), or by name only.</summary>
+    bool SearchesByMeaning { get; }
+
     Task<PagedResult<CatalogProductResponse>> GetProductsAsync(CatalogProductListRequest request, CancellationToken cancellationToken = default);
 
     Task<Result<CatalogProductDetailsResponse>> GetProductAsync(Guid id, CancellationToken cancellationToken = default);

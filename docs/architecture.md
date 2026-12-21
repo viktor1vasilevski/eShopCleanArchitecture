@@ -266,6 +266,30 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
 - Settings: `BlobStorage:ServiceUri` + the managed identity (Azure, no keys; `AzureCredentialExtensions`) **or** `BlobStorage:ConnectionString`
   (Azurite). The container is created on first use.
 
+### Search by meaning (Phase 41)
+The shop's search box finds a product by its name **or** by what the text means ("something warm for winter" → a
+wool jacket). [ADR 0017](adr/0017-search-by-meaning-in-the-database.md).
+```
+admin saves a product ──► Products (row version unchanged by anything below)
+                              │  every sweep, only while the database is awake anyway
+                              ▼
+ProductSearchIndexingTask ─► IProductSearchIndexer: stale = active products whose ProductSearchText ≠ stored text
+                              │  50 texts, one call            ▼
+                              └──────► ITextEmbedder (Azure OpenAI) ──► ProductSearchEmbeddings: vector(1536) + text
+customer searches "warm" ──► CatalogService: embed the text (≤ 200 chars, 2 s) ──► ProductRepository.SearchCatalogAsync:
+                              name contains "warm" OR VECTOR_DISTANCE('cosine') ≤ MaxDistance; names first, then distance
+```
+- **Ports**: `ITextEmbedder` (the model; `IsEnabled` false without `SemanticSearch:Endpoint`), `IProductSearchIndex`
+  (find stale, store), `IProductRepository.SearchCatalogAsync` (the hybrid query). Application has no AI package;
+  Infrastructure implements the model with `IEmbeddingGenerator` (Microsoft.Extensions.AI) over the OpenAI client.
+- **What is embedded**: `ProductSearchText` – name, category, description. One expression: SQL builds the same text
+  when it looks for stale vectors, so a renamed category re-embeds its products without any flag.
+- **The vector's table** (`ProductSearchEmbeddings`, `Infrastructure/Search`) is not a domain entity and not audited;
+  writing it never touches `Products`, so an admin's concurrency token stays valid.
+- **Never an error for the customer**: no model, a failure or more than 2 s → search by name only, a warning (without
+  the search text) and `shop.search.semantic` with `outcome` = `used` / `skipped` / `failed`.
+- Only the shop's search uses it; the admin list and MCP `ListProducts` still match names exactly.
+
 ## 4. Domain model
 - **Rich entities**: private setters, private parameterless constructor for EF, a static factory (`Create`) and
   intent-named methods (`ChangePrice`, `Ship`). An entity is never in an invalid state.
@@ -454,6 +478,7 @@ Application/    Interfaces/  Services/  Requests/<Area>/  Responses/<Area>/  Val
                 Messaging/  Auditing/
 Infrastructure/ Context/  Configurations/  Migrations/  Repositories/  Services/  Identity/  Interceptors/
                 Converters/  Storage/  HealthChecks/  Options/  Seed/  Extensions/  Messaging/  Auditing/  Background/
+                Search/
 Web/            Controllers/  Areas/Admin/{Controllers,Models,Views}  Models/<Area>/  Views/  ViewComponents/  Services/  Extensions/
                 Options/  ErrorHandling/  Observability/  Security/  Mcp/  Mcp/Tools/  Mcp/OAuth/
 ```

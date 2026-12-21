@@ -34,6 +34,7 @@ public sealed class HomeController(ICatalogService catalogService) : Controller
             Categories = categories,
             Search = request.Search,
             CategoryId = categoryId,
+            SearchesByMeaning = catalogService.SearchesByMeaning,
         });
     }
 

@@ -1,4 +1,7 @@
+using System.Linq.Expressions;
+using eShopMonolith.Application.Requests.Catalog;
 using eShopMonolith.Application.Responses.Product;
+using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
 
 namespace eShopMonolith.Application.Interfaces;
@@ -14,4 +17,15 @@ public interface IProductRepository : IRepository<Product>
     /// token.
     /// </summary>
     bool TrySetConcurrencyToken(Product product, string concurrencyToken);
+
+    /// <summary>
+    /// The shop's search with a meaning: active products whose name contains <see cref="Requests.Shared.PagedRequest.Search"/>
+    /// or whose vector is close enough to <paramref name="queryVector"/> (the limit is a setting). Name matches first,
+    /// then the closest. Not tracked.
+    /// </summary>
+    Task<PagedResult<TResult>> SearchCatalogAsync<TResult>(
+        CatalogProductListRequest request,
+        float[] queryVector,
+        Expression<Func<Product, TResult>> selector,
+        CancellationToken cancellationToken = default);
 }

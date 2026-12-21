@@ -26,6 +26,7 @@ public static class ShopTelemetry
         public const string MessageType = "shop.outbox.message.type";
         public const string Outcome = "shop.outbox.outcome";
         public const string BatchSize = "shop.outbox.batch_size";
+        public const string SearchBatchSize = "shop.search.batch_size";
     }
 
     /// <summary>A failed <c>Result</c> is not an exception: mark the span as an error and record the code.</summary>
