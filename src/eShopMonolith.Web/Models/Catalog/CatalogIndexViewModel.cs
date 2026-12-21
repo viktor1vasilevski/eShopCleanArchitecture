@@ -12,6 +12,11 @@ public sealed class CatalogIndexViewModel
     public string? Search { get; init; }
     public Guid? CategoryId { get; init; }
 
+    /// <summary>The search box invites a description only when the search understands one.</summary>
+    public bool SearchesByMeaning { get; init; }
+
+    public string SearchPlaceholder => SearchesByMeaning ? "Search by name or describe what you need" : "Search products";
+
     public CatalogCategoryResponse? SelectedCategory => Categories.FirstOrDefault(c => c.Id == CategoryId);
 
     public bool HasFilters => Search is not null || CategoryId is not null;

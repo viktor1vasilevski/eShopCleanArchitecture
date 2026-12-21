@@ -17,6 +17,9 @@ param location string = resourceGroup().location
 @description('Region for Azure SQL. Can differ from `location` when a region restricts new SQL servers (West Europe does).')
 param sqlLocation string = location
 
+@description('Region for Azure OpenAI. Can differ from `location` when a region does not offer the embedding model as Global Standard.')
+param openAiLocation string = location
+
 @description('App Service plan SKU. F1 = free (60 CPU min/day, no Always On); B1 = ~$13/month.')
 @allowed(['F1', 'B1', 'B2', 'S1', 'P0v3'])
 param appServicePlanSku string = 'F1'
@@ -54,6 +57,9 @@ var names = {
   communicationService: 'acs-eshopmonolith-${environmentName}-${suffix}'
   logAnalytics: 'log-eshopmonolith-${environmentName}'
   appInsights: 'appi-eshopmonolith-${environmentName}'
+  // Also its DNS name (<name>.openai.azure.com); the region is in the suffix, as for the SQL server.
+  openAi: 'oai-eshopmonolith-${environmentName}-${take(uniqueString(resourceGroup().id, environmentName, openAiLocation), 6)}'
+  embeddingDeployment: 'text-embedding-3-small' // = SemanticSearchOptions.Deployment default
 }
 var tags = {
   project: 'eShopMonolith'
@@ -61,7 +67,7 @@ var tags = {
 }
 var isFreeTier = appServicePlanSku == 'F1' // the only free SKU in @allowed above
 
-// Built-in role definition IDs (the same in every tenant). The pipeline may assign ONLY these five
+// Built-in role definition IDs (the same in every tenant). The pipeline may assign ONLY these six
 // (ABAC condition on its "Role Based Access Control Administrator" assignment – docs/azure-setup.md).
 var roles = {
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6' // read secret values
@@ -72,6 +78,8 @@ var roles = {
   communicationAndEmailServiceOwner: '09976791-48a7-449e-bb21-39d1a415f350'
   // Send telemetry to Application Insights with an Entra token (its local, key-based auth is off).
   monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
+  // Call the models of an Azure OpenAI account with an Entra token (its keys are off); no management rights.
+  cognitiveServicesOpenAiUser: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -194,6 +202,14 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           // Entra token as well. The standard name, read by the OpenTelemetry setup in Program.cs.
           name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
           value: appInsights.properties.ConnectionString
+        }
+        {
+          name: 'SemanticSearch__Endpoint' // set => search by meaning (managed identity); not set => by name only
+          value: openAi.properties.endpoint
+        }
+        {
+          name: 'SemanticSearch__Deployment'
+          value: embeddingDeployment.name
         }
       ]
       connectionStrings: [
@@ -504,6 +520,64 @@ resource telemetryPublisherForApp 'Microsoft.Authorization/roleAssignments@2022-
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Search by meaning (Phase 41): an embedding model in Azure OpenAI. The account has no monthly fee; tokens are billed
+// (text-embedding-3-small ≈ $0.022 per million). Keys are off: only Entra tokens (the app's identity, your az login).
+// ---------------------------------------------------------------------------------------------
+resource openAi 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
+  name: names.openAi
+  location: openAiLocation
+  tags: tags
+  kind: 'OpenAI'
+  sku: {
+    name: 'S0' // pay per token, the only SKU
+  }
+  properties: {
+    customSubDomainName: names.openAi // required for Entra sign-in
+    disableLocalAuth: true
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: openAi
+  name: names.embeddingDeployment
+  sku: {
+    name: 'GlobalStandard'
+    // Thousands of tokens per minute. Also the cost ceiling: past it the model answers 429 and the shop searches by
+    // name; 10K tokens a minute around the clock would be about $0.30 a day.
+    capacity: 10
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'text-embedding-3-small'
+      version: '1'
+    }
+  }
+}
+
+resource openAiUserForApp 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: openAi
+  name: guid(openAi.id, identity.id, roles.cognitiveServicesOpenAiUser)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.cognitiveServicesOpenAiUser)
+    principalId: identity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// The developer may run the app and the search quality check against the model (az login).
+resource openAiUserForDeveloper 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: openAi
+  name: guid(openAi.id, developerUserObjectId, roles.cognitiveServicesOpenAiUser)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.cognitiveServicesOpenAiUser)
+    principalId: developerUserObjectId
+    principalType: 'User'
+  }
+}
+
 // Read by the pipeline's later steps (migrations, SQL user, app deploy).
 output webAppName string = webApp.name
 output webAppHostName string = webApp.properties.defaultHostName
@@ -513,3 +587,4 @@ output identityName string = identity.name
 output identityClientId string = identity.properties.clientId
 output keyVaultName string = keyVault.name
 output storageAccountName string = storage.name
+output openAiEndpoint string = openAi.properties.endpoint

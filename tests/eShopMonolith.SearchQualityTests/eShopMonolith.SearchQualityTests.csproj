@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- How good the search by meaning is with the REAL model (Azure OpenAI): a fixed catalog, fixed questions, expected
+       products. Skipped unless SemanticSearch__Endpoint is set, so the pipeline and a plain `dotnet test` never call
+       Azure. Run it by hand after changing the model, the product text or SemanticSearch:MaxDistance
+       (docs/testing.md). -->
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\eShopMonolith.Infrastructure\eShopMonolith.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -18,7 +18,10 @@ resources.
 - **Transactional outbox** – an order and its e-mail are saved in one transaction; a background service sends the e-mail
 - **Audit trail** – who changed what, when and how (browser, Claude, background), in the same transaction
 - **MCP server with OAuth 2.1** – the admin use cases as tools for Claude; access needs an admin with two-factor sign-in
-- **Azure without secrets in the code** – a managed identity for SQL, Blob Storage, Key Vault, e-mail and telemetry
+- **Search by meaning** – embeddings from Azure OpenAI in a `vector` column of the same SQL database, made in the
+  background; the search falls back to names when the model is not there
+- **Azure without secrets in the code** – a managed identity for SQL, Blob Storage, Key Vault, e-mail, telemetry and
+  Azure OpenAI
 - **CI/CD** – Azure Pipelines builds and tests code changes, then deploys `main` with Bicep and an EF Core migration bundle
 - **Four kinds of tests** – architecture, unit, integration (real SQL Server in Testcontainers) and browser (Playwright)
 
@@ -58,6 +61,7 @@ It is also a learning project, built to compare this style with eShopAzure, the 
 | `tests/eShopMonolith.Application.Tests` | Fast unit tests for validators and services (with in-memory fakes of the repositories). |
 | `tests/eShopMonolith.IntegrationTests` | xUnit + WebApplicationFactory + Testcontainers SQL Server and Azurite: pages, Identity, EF, MCP end to end. |
 | `tests/eShopMonolith.E2ETests` | A few paths in a real browser (Playwright, Chromium) against the app on Kestrel: JavaScript, CSP, cookies, redirects. |
+| `tests/eShopMonolith.SearchQualityTests` | The search by meaning against the real model; skipped unless `SemanticSearch__Endpoint` is set ([`docs/testing.md`](docs/testing.md#search-quality-check)). |
 | `tests/eShopMonolith.TestSupport` | No tests: the test host and helpers shared by the integration and the browser tests. |
 
 ## Prerequisites
@@ -65,7 +69,8 @@ It is also a learning project, built to compare this style with eShopAzure, the 
 - .NET 10 SDK, the feature band in [`global.json`](global.json) (`10.0.4xx`, at least the patch named there). The
   pipeline installs exactly that version, so CI and your machine build with the same compiler and analyzers. To move
   to a newer SDK, change `global.json` – never only your machine.
-- SQL Server installed locally (default instance `.`), reachable with Windows authentication
+- **SQL Server 2025** installed locally (default instance `.`), reachable with Windows authentication – 2025 is the
+  first version with the `vector` type (search by meaning); the free Developer edition is enough
 - Azurite (blob storage emulator; ships with Visual Studio)
 - Docker Desktop (for the integration tests and the optional telemetry dashboard)
 

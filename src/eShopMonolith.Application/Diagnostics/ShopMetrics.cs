@@ -12,6 +12,7 @@ public sealed class ShopMetrics
     private readonly Counter<long> _ordersPlaced;
     private readonly Counter<long> _orderStatusChanges;
     private readonly Counter<long> _outboxMessages;
+    private readonly Counter<long> _semanticSearches;
 
     public ShopMetrics(IMeterFactory meterFactory)
     {
@@ -23,6 +24,8 @@ public sealed class ShopMetrics
             "shop.orders.status_changes", unit: "{order}", description: "Orders shipped, delivered or cancelled, by status and by who changed them.");
         _outboxMessages = meter.CreateCounter<long>(
             "shop.outbox.messages", unit: "{message}", description: "Outbox messages handled, by outcome (sent, retry, given_up, skipped).");
+        _semanticSearches = meter.CreateCounter<long>(
+            "shop.search.semantic", unit: "{search}", description: "Shop searches with a text, by whether their meaning was used (used, skipped, failed).");
     }
 
     public void OrderPlaced() => _ordersPlaced.Add(1);
@@ -34,4 +37,7 @@ public sealed class ShopMetrics
 
     public void OutboxMessageHandled(string outcome) =>
         _outboxMessages.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
+
+    public void SemanticSearch(string outcome) =>
+        _semanticSearches.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 }

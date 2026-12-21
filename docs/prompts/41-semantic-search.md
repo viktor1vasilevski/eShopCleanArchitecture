@@ -125,6 +125,35 @@ The database gets the new table through the migration as usual (expand only: a n
   2. Locally without the model: no endpoint = search by name only.
   3. The Azure OpenAI resource is accepted, but **nothing is created or deployed in Azure** before the owner has seen
      exactly what will be created and approved it.
-- [ ] Built and tested
-- [ ] Migration shown to the owner before it is applied locally
-- [ ] Azure resource shown to the owner and approved
+- [x] Built and tested on branch `feature/semantic-search` (2026-12-21):
+  - **Application**: ports `ITextEmbedder`, `IProductSearchIndex`, `IProductSearchIndexer`;
+    `IProductRepository.SearchCatalogAsync`; `ProductSearchText` (one expression for C# and SQL); `CatalogService`
+    (2 s timeout, 200 characters, fallback, metric `shop.search.semantic`, `SearchesByMeaning`); `ProductSearchIndexer`
+    (batches of 50, one call each).
+  - **Infrastructure**: `Search/` – `ProductSearchEmbedding` + mapping (`vector(1536)`), `ProductSearchIndex` (stale =
+    binary text comparison in SQL), `AzureOpenAiTextEmbedder` over `IEmbeddingGenerator`, `AzureOpenAiClients` (OpenAI
+    client 2.15 against the v1 endpoint with an Entra token), `DisabledTextEmbedder`, `ProductSearchIndexingTask`;
+    `SemanticSearchOptions`; migration `AddProductSearchEmbeddings` (one new table, nothing else).
+  - **Web**: the placeholder invites a description only when the model is on.
+  - **Tests**: Application +17 (fallback on failure and timeout, the customer's own cancellation, no call without text,
+    200 characters, disabled = no database look, one call per batch, too few vectors, a concurrent save);
+    `SemanticSearchTests` 11 on SQL Server 2025 with `FakeTextEmbedder` (meaning, Macedonian, names first, hidden,
+    paging, product and **category** rename, row version untouched, cascade delete, fallback + log without the text,
+    the shop page); one browser test; `SearchQualityTests` (16 questions + 2 without an answer), skipped without an
+    endpoint. All suites green, integration and browser tests twice.
+  - **Red check**: without `|| distance <= maxDistance` seven of the eleven integration tests fail (now the exercise of
+    the study guide's tour 12).
+  - **Different from the plan**: (S1/S2) the vector's entity is in `Infrastructure/Search`, not Domain – `SqlVector` is
+    a SqlClient type and the vector is technical data like the audit trail – and the text rule is in Application, as
+    an expression SQL can run; (S10) the developer's role goes to the developer's user (`developerUserObjectId`), like
+    the other developer roles, not to a group; the constructor of the OpenAI client that takes a token policy is marked
+    "evaluation" (`OPENAI001`), suppressed at that one line with the reason.
+  - **Compatibility level** stays 160: the `vector` type works at every level (Microsoft's documentation); nothing
+    needed changing.
+  - **Threshold (S9)**: 0.65 is a starting value; it is measured with `SearchQualityTests` once the Azure resource
+    exists, and the result is written here.
+- [ ] Migration shown to the owner before it is applied locally (the app applies it by itself when it starts in
+  Development)
+- [ ] Azure resource shown to the owner and approved; before the merge the owner adds the sixth role to the pipeline's
+  ABAC condition (`docs/azure-setup.md`, step 4)
+- [ ] Threshold measured against the real model

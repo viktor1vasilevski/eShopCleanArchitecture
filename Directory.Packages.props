@@ -54,6 +54,14 @@
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.7" />
   </ItemGroup>
 
+  <!-- Search by meaning: the vendor-neutral embedding abstraction (IEmbeddingGenerator) over the official OpenAI client,
+       which talks to Azure OpenAI's v1 endpoint with an Entra token (Azure.AI.OpenAI has no stable release past 2.1).
+       Referenced by Infrastructure only; Application has its own port. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
+    <PackageVersion Include="OpenAI" Version="2.15.0" />
+  </ItemGroup>
+
   <!-- Model Context Protocol (Phase 11): the official C# SDK. The AspNetCore package brings the server, the
        Streamable HTTP transport and (transitively) the client the integration tests use. Referenced by Web only. -->
   <ItemGroup>

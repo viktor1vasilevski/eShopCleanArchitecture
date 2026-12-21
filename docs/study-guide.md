@@ -35,6 +35,7 @@ dotnet test tests/eShopMonolith.IntegrationTests --filter "FullyQualifiedName~<T
 | 9 | [Observability](#9-observability) | traces, metrics, what (not) to count | Application tests |
 | 10 | [Tests](#10-the-tests-themselves) | the pyramid, rules as code | Architecture tests |
 | 11 | [Azure](#11-azure-bicep-pipeline-managed-identity) | Bicep, pipeline, no secrets, cost | Bicep linter |
+| 12 | [Search by meaning](#12-search-by-meaning) | embeddings, vectors in SQL, an AI service that may fail | Integration tests |
 
 ---
 
@@ -407,6 +408,39 @@ and e-mail with its managed identity, everything is created by Bicep, and only t
 (`param healthReadyKey string = 'a-default-key-that-is-long-enough-123'`). Run `az bicep lint --file infra/main.bicep`
 – it warns `secure-parameter-default`, and the pipeline fails on any warning: a secret in the repository never reaches
 `main`.
+
+---
+
+## 12. Search by meaning
+
+**Why.** A customer types what they need ("something warm for winter"), not the product's name. An embedding model
+turns texts into vectors that are close when their meanings are; SQL Server keeps one vector per product and measures
+the distance. The model is an outside service, so the search must work without it. Explained in
+[`architecture.md` → Search by meaning](architecture.md#search-by-meaning-phase-41) and
+[ADR 0017](adr/0017-search-by-meaning-in-the-database.md).
+
+**Stops.**
+1. [`ProductSearchText`](../src/eShopMonolith.Application/Helpers/ProductSearchText.cs) – what a product's meaning is
+   made of, as an expression that SQL can run too.
+2. [`ProductSearchIndexer`](../src/eShopMonolith.Application/Services/ProductSearchIndexer.cs) and
+   [`ProductSearchIndex`](../src/eShopMonolith.Infrastructure/Search/ProductSearchIndex.cs) – stale = the stored text is
+   not today's text; one call to the model per 50 products.
+3. [`ProductSearchEmbedding`](../src/eShopMonolith.Infrastructure/Search/ProductSearchEmbedding.cs) – the `vector(1536)`
+   column, in a table of its own.
+4. [`CatalogService`](../src/eShopMonolith.Application/Services/CatalogService.cs) – the 2-second timeout and the
+   fallback to names; [`ProductRepository.SearchCatalogAsync`](../src/eShopMonolith.Infrastructure/Repositories/ProductRepository.cs)
+   – name match **or** `VECTOR_DISTANCE`, names first.
+5. [`AzureOpenAiClients`](../src/eShopMonolith.Infrastructure/Search/AzureOpenAiClients.cs) – an Entra token instead of
+   a key.
+
+**Proof.** [`SemanticSearchTests`](../tests/eShopMonolith.IntegrationTests/SemanticSearchTests.cs) (with
+[`FakeTextEmbedder`](../tests/eShopMonolith.TestSupport/FakeTextEmbedder.cs)),
+[`CatalogServiceSearchTests`](../tests/eShopMonolith.Application.Tests/Services/CatalogServiceSearchTests.cs), and by
+hand [`SearchQualityTests`](../tests/eShopMonolith.SearchQualityTests/SearchQualityTests.cs) against the real model.
+
+**Try it.** In `ProductRepository.SearchCatalogAsync`, change `where nameMatches || distance <= maxDistance` to
+`where nameMatches`. Run `SemanticSearchTests` – seven tests fail: "warm" no longer finds the wool jacket. The four
+that still pass (hidden products, row version, delete, the fallback) never depended on the distance.
 
 ---
 

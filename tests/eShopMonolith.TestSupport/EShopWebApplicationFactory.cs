@@ -23,7 +23,8 @@ namespace eShopMonolith.TestSupport;
 /// </summary>
 public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+    // 2025: the first SQL Server with the vector type (search by meaning). Azure SQL has it too.
+    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").Build();
 
     // Blob storage emulator. --skipApiVersionCheck: the Azure SDK may speak a newer API version than the emulator knows.
     private readonly AzuriteContainer _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:latest")
@@ -92,8 +93,15 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
             // Product image downloads reach the fake host, never the internet.
             services.AddHttpClient(ProductImageDownloadOptions.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(ImageHost.CreateHandler);
+
+            // Search by meaning is on in every test, through real SQL, with a model that needs no network.
+            services.RemoveAll<ITextEmbedder>();
+            services.AddSingleton<ITextEmbedder>(Embedder);
         });
     }
+
+    /// <summary>The embedding model of the test run.</summary>
+    public FakeTextEmbedder Embedder { get; } = new();
 
     /// <summary>What the product image downloader finds "on the internet".</summary>
     public FakeImageHost ImageHost { get; } = new();
