@@ -49,6 +49,78 @@ public sealed partial class CustomerTests(ShopInBrowser shop)
         await Expect(page.GetByText(productName).First).ToBeVisibleAsync();
     });
 
+    [Fact]
+    public Task A_customer_is_asked_before_cancelling_an_order() => shop.RunAsync(async page =>
+    {
+        // The order is made over HTTP: only the cancelling is under test.
+        var customer = await shop.App.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(await shop.App.CreateProductAsync(await shop.App.CreateCategoryAsync(), stock: 3));
+        var orderPath = (await customer.CheckoutAsync()).Headers.Location!.OriginalString;
+        await page.SignInAsync(customer.Email, customer.Password);
+        await page.GotoAsync(orderPath);
+
+        // site.js: data-confirm asks first. The first answer is "Cancel" (no), the second "OK".
+        var questions = new List<string>();
+        var answers = new Queue<bool>([false, true]);
+        var answered = new SemaphoreSlim(0);
+        page.Dialog += (_, dialog) =>
+        {
+            questions.Add(dialog.Message);
+            var answer = answers.Dequeue() ? dialog.AcceptAsync() : dialog.DismissAsync();
+            _ = answer.ContinueWith(_ => answered.Release(), TaskScheduler.Default);
+        };
+        var cancelPosts = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST" && request.Url.Contains("/Orders/Cancel/", StringComparison.Ordinal))
+                Interlocked.Increment(ref cancelPosts);
+        };
+        var cancel = page.GetByRole(AriaRole.Button, new() { Name = "Cancel order" });
+
+        await cancel.ClickAsync();
+        Assert.True(await answered.WaitAsync(TimeSpan.FromSeconds(10)), "No question was asked.");
+        Assert.Equal(["Cancel this order?"], questions);
+        Assert.Equal(0, cancelPosts);
+        await Expect(page.Locator(".order-status")).ToHaveTextAsync("Placed");
+
+        await cancel.ClickAsync();
+        await Expect(page.GetByText("Your order was cancelled.")).ToBeVisibleAsync();
+        await Expect(page.Locator(".order-status")).ToHaveTextAsync("Cancelled");
+        Assert.Equal(2, questions.Count);
+        Assert.Equal(1, cancelPosts);
+    });
+
+    [Fact]
+    public Task The_browser_checks_a_form_before_it_is_sent() => shop.RunAsync(async page =>
+    {
+        var posts = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST")
+                Interlocked.Increment(ref posts);
+        };
+        var password = $"Aa1!{Guid.NewGuid():N}";
+
+        // jQuery Validation: the messages come from the view model's data annotations, without a round trip. Sent with
+        // Enter: leaving a field shows its message at once, which moves the button down, so a click right after can miss it.
+        await page.GotoAsync("/Account/Register");
+        await page.GetByLabel("Email").FillAsync($"checked-{Guid.NewGuid():N}@test.local");
+        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(password);
+        await page.GetByLabel("Confirm password").FillAsync($"{password}x");
+        await page.GetByLabel("Confirm password").PressAsync("Enter");
+
+        await Expect(page.GetByText("Display name is required.")).ToBeVisibleAsync();
+        await Expect(page.GetByText("The passwords do not match.")).ToBeVisibleAsync();
+        Assert.Equal(0, posts);
+
+        // Corrected, the form is sent, and registration signs the new customer in.
+        await page.GetByLabel("Display name").FillAsync("Ana");
+        await page.GetByLabel("Confirm password").FillAsync(password);
+        await page.GetByLabel("Confirm password").PressAsync("Enter");
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Log out" })).ToBeVisibleAsync();
+        Assert.Equal(1, posts);
+    });
+
     [GeneratedRegex(@"https?://\S+")]
     private static partial Regex LinkRegex();
 

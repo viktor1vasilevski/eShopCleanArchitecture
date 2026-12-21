@@ -359,6 +359,9 @@ browser with its JavaScript and CSP (Browser), and is the architecture still the
 3. [`ShopInBrowser`](../tests/eShopMonolith.E2ETests/ShopInBrowser.cs) – the same host on Kestrel over HTTPS, and
    Chromium; every browser test fails on a console error, so a CSP violation cannot pass unseen.
    [`McpConsentTests`](../tests/eShopMonolith.E2ETests/McpConsentTests.cs) is the Phase 24 bug as a test.
+   [`CustomerTests`](../tests/eShopMonolith.E2ETests/CustomerTests.cs) and
+   [`LayoutTests`](../tests/eShopMonolith.E2ETests/LayoutTests.cs) cover what only a browser runs: the confirm dialog,
+   client-side validation (counting requests: nothing is sent) and the phone menus.
 4. [`LayerDependencyTests`](../tests/eShopMonolith.ArchitectureTests/LayerDependencyTests.cs),
    [`WebConventionTests`](../tests/eShopMonolith.ArchitectureTests/WebConventionTests.cs),
    [`ImplementationVisibilityTests`](../tests/eShopMonolith.ArchitectureTests/ImplementationVisibilityTests.cs) – the

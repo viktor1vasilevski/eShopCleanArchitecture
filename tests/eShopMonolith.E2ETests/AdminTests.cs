@@ -17,14 +17,14 @@ public sealed class AdminTests(ShopInBrowser shop)
         // An admin of its own: an authenticator code is accepted only once.
         var (email, password, key) = await shop.App.CreateAdminAsync();
 
-        await SignInAsync(page, email, password);
+        await page.SignInAsync(email, password);
         await page.GetByLabel("Code", new() { Exact = true }).FillAsync(Totp.Code(key!));
         await page.GetByLabel("Don't ask for a code on this device for 30 days").CheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Log in" }).ClickAsync();
         await Expect(page).ToHaveURLAsync(new Uri(new Uri(shop.BaseUrl), "/Admin").ToString());
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Log out" }).ClickAsync();
-        await SignInAsync(page, email, password);
+        await page.SignInAsync(email, password);
 
         // Remembered: straight to the admin area, no code page.
         await Expect(page).ToHaveURLAsync(new Uri(new Uri(shop.BaseUrl), "/Admin").ToString());
@@ -36,7 +36,7 @@ public sealed class AdminTests(ShopInBrowser shop)
         var categoryName = CatalogTestData.Unique("Lamps");
         await shop.App.CreateCategoryAsync(categoryName);
         var productName = CatalogTestData.Unique("Floor lamp");
-        await SignInWithCodeAsync(page);
+        await page.SignInAsNewAdminAsync(shop);
 
         // product-image.js: the chosen file is sent at once and shown from the server, before Save.
         await page.GotoAsync("/Admin/Products/Create");
@@ -90,7 +90,7 @@ public sealed class AdminTests(ShopInBrowser shop)
     public Task The_dashboard_chart_shows_a_tooltip_on_hover() => shop.RunAsync(async page =>
     {
         await shop.App.CreateProductAsync(await shop.App.CreateCategoryAsync(CatalogTestData.Unique("Lamps")));
-        await SignInWithCodeAsync(page);
+        await page.SignInAsNewAdminAsync(shop);
 
         // dashboard-charts.js: the text comes from the arc's data-tip. The first arc starts at 12 o'clock, so a point
         // just right of the top of the ring is on it (the ring's centre is a hole).
@@ -103,21 +103,4 @@ public sealed class AdminTests(ShopInBrowser shop)
         await Expect(tooltip).ToBeVisibleAsync();
         await Expect(tooltip).ToHaveTextAsync(new Regex(@"^[\w ()1–5-]+: \d+ \(\d+%\)$"));
     });
-
-    private async Task SignInWithCodeAsync(IPage page)
-    {
-        var (email, password, key) = await shop.App.CreateAdminAsync();
-        await SignInAsync(page, email, password);
-        await page.GetByLabel("Code", new() { Exact = true }).FillAsync(Totp.Code(key!));
-        await page.GetByRole(AriaRole.Button, new() { Name = "Log in" }).ClickAsync();
-        await Expect(page).ToHaveURLAsync(new Uri(new Uri(shop.BaseUrl), "/Admin").ToString());
-    }
-
-    private static async Task SignInAsync(IPage page, string email, string password)
-    {
-        await page.GotoAsync("/Account/Login");
-        await page.GetByLabel("Email").FillAsync(email);
-        await page.GetByLabel("Password").FillAsync(password);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Log in" }).ClickAsync();
-    }
 }

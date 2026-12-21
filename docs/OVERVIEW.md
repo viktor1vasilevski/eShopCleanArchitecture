@@ -137,6 +137,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     controllers and MCP tools no longer validate, so a new entrance cannot forget it; guarded by architecture tests
     and the compiler ([`39-validation-in-use-cases.md`](prompts/39-validation-in-use-cases.md),
     [ADR 0006](adr/0006-result-validation-domain-exceptions.md)).
+40. More browser tests – the confirm dialog before a destructive form, client-side validation that sends nothing,
+    and the menus on a phone: what only a browser runs, so HTTP tests cannot see it break
+    ([`40-more-browser-tests.md`](prompts/40-more-browser-tests.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

@@ -44,6 +44,7 @@ public sealed class ShopInBrowser : IAsyncLifetime
     {
         // Before the host starts: port 0 lets the operating system choose a free port.
         using var certificate = CreateLocalhostCertificate();
+        var certificateHash = certificate.GetCertHashString(HashAlgorithmName.SHA256);
         App.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, 0, listen =>
         {
             listen.Protocols = HttpProtocols.Http1AndHttp2;
@@ -53,6 +54,9 @@ public sealed class ShopInBrowser : IAsyncLifetime
 
         var address = new Uri(App.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
         BaseUrl = $"https://localhost:{address.Port}";
+        // The helpers that arrange data over HTTP (a customer with an order) reach this port and trust only this run's
+        // certificate.
+        App.NetworkClient = () => CreateNetworkClient(BaseUrl, certificateHash);
 
         // Downloads Chromium once per machine (a no-op when it is there). The build agent also installs the system
         // libraries it needs (azure-pipelines.yml).
@@ -81,11 +85,16 @@ public sealed class ShopInBrowser : IAsyncLifetime
     /// Runs one test in a fresh browser context (no cookies from other tests) with a page at <see cref="BaseUrl"/>.
     /// The test fails on <b>any</b> console error or uncaught script error on any page it opened – a CSP violation is
     /// a console error in Chromium, so this catches a blocked "Allow" on the consent page and every bug like it. A failed test
-    /// leaves a trace in <see cref="TraceDirectory"/>.
+    /// leaves a trace in <see cref="TraceDirectory"/>. <paramref name="viewport"/>: e.g. a phone screen; Playwright's default
+    /// (1280 × 720) otherwise.
     /// </summary>
-    public async Task RunAsync(Func<IPage, Task> test, [CallerMemberName] string name = "")
+    public async Task RunAsync(Func<IPage, Task> test, ViewportSize? viewport = null, [CallerMemberName] string name = "")
     {
-        await using var context = await Browser.NewContextAsync(new() { BaseURL = BaseUrl, IgnoreHTTPSErrors = true });
+        var options = new BrowserNewContextOptions { BaseURL = BaseUrl, IgnoreHTTPSErrors = true };
+        if (viewport is not null)
+            options.ViewportSize = viewport;
+
+        await using var context = await Browser.NewContextAsync(options);
         var problems = new ConcurrentQueue<string>();
         context.Console += (_, message) =>
         {
@@ -119,6 +128,20 @@ public sealed class ShopInBrowser : IAsyncLifetime
         _playwright?.Dispose();
         await App.DisposeAsync();
     }
+
+    private static HttpClient CreateNetworkClient(string baseUrl, string certificateHash) =>
+        new(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            SslOptions =
+            {
+                RemoteCertificateValidationCallback = (_, presented, _, _) =>
+                    presented?.GetCertHashString(HashAlgorithmName.SHA256) == certificateHash,
+            },
+        })
+        {
+            BaseAddress = new Uri(baseUrl),
+        };
 
     private IBrowser Browser => _browser ?? throw new InvalidOperationException("The browser has not started.");
 
