@@ -17,6 +17,7 @@ Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 | Email Communication Service + Azure-managed domain + Communication Services | `ecs-…`, `acs-eshopmonolith-dev-<suffix>` | ~0.00025 USD per e-mail |
 | Log Analytics workspace (pay-as-you-go, **daily cap 0.1 GB**, 30 days) + workspace-based Application Insights (Phase 9) | `log-eshopmonolith-dev`, `appi-eshopmonolith-dev` | free within 5 GB/month per billing account; above that ~2.3 USD/GB (region-dependent). The cap allows ~3 GB/month at most. |
 | Azure OpenAI account (S0, keys off) + deployment `text-embedding-3-small` (Global Standard, 10K tokens/min) (Phase 41) | `oai-eshopmonolith-dev-<suffix>` (West Europe; `openAiLocation` if the region lacks the model) | no monthly fee; ≈ 0.022 USD per million tokens – under a cent a month for the shop. The capacity caps the worst case at ~0.30 USD a day |
+| Deployment `shopping-assistant` in the same account: `gpt-6-luna` (Global Standard, 10K tokens/min) (Phase 42; model and version are the parameters `assistantModel`, `assistantModelVersion`) | – | 0.10 / 0.50 USD per million input / output tokens – about 0.50 USD per 1,000 messages. The capacity caps the worst case at ~2 USD a day |
 
 Expected total: **0 to a few cents per month**. No Service Bus or Functions (eShopAzure has them).
 

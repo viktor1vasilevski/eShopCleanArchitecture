@@ -56,7 +56,8 @@ Browser / Claude ──HTTPS──► App Service F1 (Linux, app-eshopmonolith-d
                               ├──► Key Vault (RBAC) – the seed admin's e-mail and password
                               ├──► Communication Services + Email (Azure-managed domain) – order and account e-mails
                               ├──► Application Insights → Log Analytics (daily cap 0.1 GB)
-                              └──► Azure OpenAI (keys off) – text-embedding-3-small for the search by meaning
+                              └──► Azure OpenAI (keys off) – text-embedding-3-small for the search by meaning,
+                                   shopping-assistant (a chat model) for the assistant
 Pipeline ──workload identity federation──► service connection sc-eshopmonolith-dev (Contributor on the group)
 ```
 
