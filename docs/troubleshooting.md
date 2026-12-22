@@ -55,6 +55,9 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
   it").
 - **A Bicep what-if or deployment by hand fails to compile the parameter file** → `HEALTH_READY_KEY` or
   `ALERT_EMAIL` is not set in the environment (`azure-setup.md`, "Preview a change before pushing").
+- **Testing the action group says "There was a problem completing this test"** (activity log: *There are no valid
+  receivers in the request*) → the address is not confirmed yet. → Enter the code Azure sent to it (`azure-setup.md`,
+  bootstrap step 11), then test again.
 - **The deployment fails with *The secret pipeline variable alertEmail is not set*** → create it (`azure-setup.md`,
   bootstrap step 11) and run the pipeline again.
 - **The deployment fails with *AuthorizationFailed* on a role assignment** → Bicep assigns a role that the condition on

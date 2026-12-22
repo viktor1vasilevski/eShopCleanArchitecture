@@ -65,6 +65,7 @@ There is no test that breaks the shop on purpose: dev has no safe way to cause a
 - [x] Built (branch `feature/error-alert`): Bicep lint without warnings; the pipeline YAML and the template accepted by
   Azure without running them; `what-if` shows two creates (the action group and the rule), nothing deleted
 - [x] The query from the Bicep file, run on the last 31 days: the failures of 2026-11-23 and 2026-12-21, nothing else
-- [ ] The secret variable `alertEmail` created (by the owner)
-- [ ] Merged and deployed
-- [ ] *Test* on the action group: the e-mail arrived (by the owner)
+- [x] The secret variable `alertEmail` created (by the owner)
+- [x] Merged (PR #16) and deployed (2026-12-22, run 20261222.8)
+- [x] *Test* on the action group: the e-mail arrived (by the owner, 2026-12-22). The first try failed: Azure wants a new
+  address confirmed with a one-time code, which the plan did not foresee (`azure-setup.md`, step 11)

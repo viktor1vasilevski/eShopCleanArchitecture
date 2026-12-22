@@ -157,7 +157,12 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
 11. The address for the failure alert (Phase 43). It is personal data and the repository is public, so it is a variable of
     the pipeline: Azure DevOps → *Pipelines* → `eShopMonolith` → *Edit* → *Variables* → *New variable*: name
     **`alertEmail`**, value = the address, *Keep this value secret* **on**. Without it the deployment stops before it
-    changes anything. Bicep puts it into the action group; Azure then sends that address a notice that it was added.
+    changes anything. Bicep puts it into the action group.
+
+    **After the first deployment, confirm the address**: Azure sends it a one-time code, valid for 30 minutes. Enter it in
+    the portal on the action group `ag-eshopmonolith-dev` (*Resend* there sends a new one). Until then neither alerts nor
+    tests are sent, although the receiver's status already says *Enabled*. Once per address and tenant, also for the
+    address of the Azure account itself. Then *Test* → *Log search alert*: the e-mail comes within several minutes.
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.
