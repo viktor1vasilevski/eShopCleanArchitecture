@@ -45,7 +45,8 @@ in the next run that builds.
 Environment `eshopmonolith-dev` with an **Exclusive lock**: one deployment at a time; a second quick push waits.
 1. **What-if** of the Bicep deployment – a preview in the log, not blocking.
 2. **Bicep** deployment to `rg-eshopmonolith`. It makes a new random readiness key (`Health__ReadyKey`) for this
-   deployment, masked in every log and stored nowhere else.
+   deployment, masked in every log and stored nowhere else. The address for the failure alert comes from the secret
+   variable `alertEmail`; without it the step fails before it changes anything.
 3. **Migrations**: the bundle runs against Azure SQL with the service connection's Entra sign-in (no password).
 4. **SQL access**: `dotnet run scripts/grant-sql-access.cs` creates the app identity's database user (idempotent).
 5. **Web app**: `AzureWebApp@1`, Linux, `DOTNETCORE|10.0`.

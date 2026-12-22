@@ -40,6 +40,9 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
 - More: [`mcp-server.md`](mcp-server.md).
 
 ## Azure
+- **An e-mail "eShopMonolith (dev): the shop failed"** → in the last 24 hours a customer got an error, or the shop gave
+  up on something. → Follow the link to the results in the e-mail: `What` is the response and page, or the part of the
+  shop. The details: Application Insights → *Failures*, or *Logs* with `AppExceptions | order by TimeGenerated desc`.
 - **The first request (or tool call) after a quiet period is slow or times out** → the F1 app sleeps and the
   serverless database pauses after 60 idle minutes; resuming takes up to a minute. → Try again; the second call works.
 - **Every page that reads the database fails, late in the month** → the free monthly amount of the database is used
@@ -50,8 +53,10 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
   folder: the sender is `DoNotReply@<guid>.azurecomm.net`.
 - **`/health/ready` answers 404** → it needs the current deployment's key in `X-Health-Key` (`azure-setup.md`, "Check
   it").
-- **A Bicep what-if or deployment by hand fails to compile the parameter file** → `HEALTH_READY_KEY` is not set in the
-  environment (`azure-setup.md`).
+- **A Bicep what-if or deployment by hand fails to compile the parameter file** → `HEALTH_READY_KEY` or
+  `ALERT_EMAIL` is not set in the environment (`azure-setup.md`, "Preview a change before pushing").
+- **The deployment fails with *The secret pipeline variable alertEmail is not set*** → create it (`azure-setup.md`,
+  bootstrap step 11) and run the pipeline again.
 - **The deployment fails with *AuthorizationFailed* on a role assignment** → Bicep assigns a role that the condition on
   the pipeline's *Role Based Access Control Administrator* assignment does not list. → Widen the condition
   (`azure-setup.md`, bootstrap step 4b).

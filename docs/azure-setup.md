@@ -16,10 +16,11 @@ Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 | Storage account (Standard LRS) + container `product-images` | `steshopmonodev<suffix>` | cents |
 | Email Communication Service + Azure-managed domain + Communication Services | `ecs-…`, `acs-eshopmonolith-dev-<suffix>` | ~0.00025 USD per e-mail |
 | Log Analytics workspace (pay-as-you-go, **daily cap 0.1 GB**, 30 days) + workspace-based Application Insights (Phase 9) | `log-eshopmonolith-dev`, `appi-eshopmonolith-dev` | free within 5 GB/month per billing account; above that ~2.3 USD/GB (region-dependent). The cap allows ~3 GB/month at most. |
+| Failure alert: a log search rule once a day + an action group with one e-mail receiver (Phase 43) | `alert-eshopmonolith-dev-failures`, `ag-eshopmonolith-dev` | at most ~0.50 USD a month; the first 1,000 e-mails a month are free |
 | Azure OpenAI account (S0, keys off) + deployment `text-embedding-3-small` (Global Standard, 10K tokens/min) (Phase 41) | `oai-eshopmonolith-dev-<suffix>` (West Europe; `openAiLocation` if the region lacks the model) | no monthly fee; ≈ 0.022 USD per million tokens – under a cent a month for the shop. The capacity caps the worst case at ~0.30 USD a day |
 | Deployment `shopping-assistant` in the same account: `gpt-6-luna` (Global Standard, 10K tokens/min) (Phase 42; model and version are the parameters `assistantModel`, `assistantModelVersion`) | – | 0.10 / 0.50 USD per million input / output tokens – about 0.50 USD per 1,000 messages. The capacity caps the worst case at ~2 USD a day |
 
-Expected total: **0 to a few cents per month**. No Service Bus or Functions (eShopAzure has them).
+Expected total: **about 0.50 USD per month**, almost all of it the alert. No Service Bus or Functions (eShopAzure has them).
 
 **F1 note**: the app sleeps after ~20 idle minutes. The outbox sender runs inside the app, so e-mails of an order wait
 until the app is awake again – nothing is lost (Phase 7).
@@ -153,11 +154,18 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
 
     Check: `gh api repos/viktor1vasilevski/eShopCleanArchitecture --jq .security_and_analysis`.
 
+11. The address for the failure alert (Phase 43). It is personal data and the repository is public, so it is a variable of
+    the pipeline: Azure DevOps → *Pipelines* → `eShopMonolith` → *Edit* → *Variables* → *New variable*: name
+    **`alertEmail`**, value = the address, *Keep this value secret* **on**. Without it the deployment stops before it
+    changes anything. Bicep puts it into the action group; Azure then sends that address a notice that it was added.
+
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.
 
 ## Preview a change before pushing
 ```powershell
+$env:HEALTH_READY_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:ALERT_EMAIL = 'alerts@example.com'   # any address: a preview sends nothing
 az deployment group what-if -g rg-eshopmonolith -f infra/main.bicep -p infra/main.dev.bicepparam
 ```
 The pipeline runs the same what-if before every deployment (step *Preview infrastructure changes*, not blocking).
@@ -213,9 +221,9 @@ Connecting Claude (in **one browser**), checking, disconnecting and "ask every t
   $key = az webapp config appsettings list -g rg-eshopmonolith -n $app --query "[?name=='Health__ReadyKey'].value | [0]" -o tsv
   Invoke-WebRequest "https://$app.azurewebsites.net/health/ready" -Headers @{ 'X-Health-Key' = $key }
   ```
-- A what-if or deployment **by hand** needs a key in the environment (the parameter file reads it; without it the file
-  does not compile):
-  `$env:HEALTH_READY_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
+- A what-if or deployment **by hand** needs a key and an address in the environment (the parameter file reads them;
+  without them it does not compile): "Preview a change before pushing" above. A **deployment** needs the real address,
+  or the alert goes nowhere.
 - App Service *Health check* (`healthCheckPath: /health`) is set only on paid plans (B1+). On F1 it cannot replace an
   instance, and its ping every minute would keep the free app and the serverless database awake.
 - Log in as admin, upload a product image, place an order → an e-mail from `DoNotReply@<guid>.azurecomm.net`
