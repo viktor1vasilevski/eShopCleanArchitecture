@@ -7,7 +7,8 @@
 
 <aside class="offcanvas offcanvas-end shop-assistant" tabindex="-1" id="assistant" aria-labelledby="assistantTitle"
        data-endpoint="@Url.Action("Messages", "Assistant", new { area = "" })"
-       data-max-turns="@AskAssistantRequest.MaxHistoryTurns">
+       data-max-turns="@AskAssistantRequest.MaxHistoryTurns"
+       data-max-turn-length="@AskAssistantRequest.MaxHistoryTurnLength">
     <div class="offcanvas-header">
         <h2 class="offcanvas-title h5" id="assistantTitle">Shopping assistant</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>

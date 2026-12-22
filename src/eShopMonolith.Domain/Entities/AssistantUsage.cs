@@ -31,12 +31,21 @@ public sealed class AssistantUsage : Entity
 
     public int RemainingOf(int dailyLimit) => Math.Max(0, dailyLimit - MessageCount);
 
-    /// <summary>One answered message.</summary>
+    /// <summary>One message, before the model is asked: counted afterwards, messages sent at once would pass the limit.</summary>
     public void Count(int dailyLimit)
     {
         if (HasReached(dailyLimit))
             throw new DomainException(DomainErrorCodes.AssistantDailyLimitReached, "The assistant's daily limit is reached.");
 
         MessageCount++;
+    }
+
+    /// <summary>A counted message the assistant could not answer.</summary>
+    public void GiveBack()
+    {
+        if (MessageCount == 0)
+            throw new DomainException(DomainErrorCodes.AssistantNothingToGiveBack, "No message is counted.");
+
+        MessageCount--;
     }
 }

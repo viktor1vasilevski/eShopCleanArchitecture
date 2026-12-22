@@ -45,6 +45,29 @@ public sealed class AssistantUsageTests
     }
 
     [Fact]
+    public void A_message_given_back_can_be_sent_again()
+    {
+        var usage = AssistantUsage.Start(Ana, Today);
+        usage.Count(1);
+
+        usage.GiveBack();
+
+        Assert.Equal(0, usage.MessageCount);
+        Assert.False(usage.HasReached(1));
+    }
+
+    [Fact]
+    public void Nothing_is_given_back_before_a_message_is_counted()
+    {
+        var usage = AssistantUsage.Start(Ana, Today);
+
+        var exception = Assert.Throws<DomainException>(usage.GiveBack);
+
+        Assert.Equal(DomainErrorCodes.AssistantNothingToGiveBack, exception.Code);
+        Assert.Equal(0, usage.MessageCount);
+    }
+
+    [Fact]
     public void A_customer_is_required()
     {
         var exception = Assert.Throws<DomainException>(() => AssistantUsage.Start(null!, Today));

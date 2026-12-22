@@ -74,7 +74,7 @@ az login   # your account has the role "Cognitive Services OpenAI User" on the a
 `ShoppingAssistant` (Phase 42, [ADR 0018](adr/0018-shopping-assistant.md)): a chat model in the same Azure OpenAI
 account, so it uses `SemanticSearch:Endpoint` and the same sign-in. With both set, signed-in customers get the
 assistant's side panel; without, the shop does not offer it. `DailyMessageLimit` is at least 1 (checked at start-up);
-only answered messages count. Locally, after the search works:
+a message the assistant could not answer is given back. Locally, after the search works:
 ```powershell
 dotnet user-secrets set "ShoppingAssistant:Deployment" "shopping-assistant" --project src/eShopMonolith.Web
 ```

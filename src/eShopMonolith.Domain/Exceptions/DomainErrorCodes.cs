@@ -73,4 +73,5 @@ public static class DomainErrorCodes
 
     public const string AssistantUsageCustomerRequired = "Assistant.CustomerRequired";
     public const string AssistantDailyLimitReached = "Assistant.DailyLimitReached";
+    public const string AssistantNothingToGiveBack = "Assistant.NothingToGiveBack";
 }

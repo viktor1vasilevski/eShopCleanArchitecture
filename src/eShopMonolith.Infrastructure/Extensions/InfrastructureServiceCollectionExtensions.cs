@@ -211,6 +211,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IDiscountRepository, DiscountRepository>();
         services.AddScoped<IOutboxRepository, OutboxRepository>();
+        services.AddScoped<IAssistantUsageRepository, AssistantUsageRepository>();
     }
 
     private static void AddShopIdentity(this IServiceCollection services, IConfiguration configuration)

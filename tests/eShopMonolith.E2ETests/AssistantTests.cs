@@ -48,4 +48,27 @@ public sealed class AssistantTests(ShopInBrowser shop)
         await page.GetByRole(AriaRole.Button, new() { Name = "Ask the assistant" }).ClickAsync();
         await Expect(panel.GetByRole(AriaRole.Link, new() { Name = productName })).ToHaveCountAsync(0);
     });
+
+    [Fact]
+    public Task The_conversation_goes_on_after_an_answer_longer_than_the_history_allows() => shop.RunAsync(async page =>
+    {
+        var question = CatalogTestData.Unique("long answer");
+        // The emoji sits across the 2,000th character: half of it is not valid text.
+        var longAnswer = new string('a', 1_999) + "😀 and more";
+        shop.App.Assistant.Script(question, (_, _) => Task.FromResult(new AssistantModelReply(longAnswer, [], 100, 10)));
+        var customer = await shop.App.RegisterCustomerAsync();
+        await page.SignInAsync(customer.Email, customer.Password);
+
+        var panel = page.Locator("#assistant");
+        var message = panel.GetByLabel("Your message");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Ask the assistant" }).ClickAsync();
+        await message.FillAsync(question);
+        await message.PressAsync("Enter");
+        await Expect(panel.GetByText("and more")).ToBeVisibleAsync();
+
+        await message.FillAsync(CatalogTestData.Unique("next"));
+        await message.PressAsync("Enter");
+
+        await Expect(panel.GetByText(FakeAssistantModel.DefaultText)).ToBeVisibleAsync();
+    });
 }

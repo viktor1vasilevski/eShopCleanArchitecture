@@ -11,6 +11,6 @@ public static class AssistantOutcomes
     /// <summary>The daily limit was reached; the model was not called.</summary>
     public const string Limited = "limited";
 
-    /// <summary>The model failed or was too slow; the message was not counted.</summary>
+    /// <summary>The model failed, was too slow or answered without text; the message was given back.</summary>
     public const string Failed = "failed";
 }

@@ -174,9 +174,11 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var baskets = scope.ServiceProvider.GetRequiredService<IBasketRepository>();
         var orders = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+        var usages = scope.ServiceProvider.GetRequiredService<IAssistantUsageRepository>();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => baskets.GetForCheckoutAsync(userId));
         await Assert.ThrowsAsync<InvalidOperationException>(() => orders.GetForCancelAsync(Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => usages.GetForCountingAsync(Guid.NewGuid(), new DateOnly(2026, 12, 22)));
     }
 
     // Another person's change of the product, in its own scope (its own DbContext and connection).

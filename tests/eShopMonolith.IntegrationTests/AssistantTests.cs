@@ -114,6 +114,70 @@ public sealed class AssistantTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Messages_sent_at_once_do_not_pass_the_daily_limit()
+    {
+        const int Extra = 3;
+        var customer = await factory.RegisterCustomerAsync();
+        var prefix = CatalogTestData.Unique("at once");
+        var asked = 0;
+        var refused = 0;
+        // The model answers only when the extra messages were refused – or when one too many has reached it.
+        var decided = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var messages = Enumerable.Range(0, Limit + Extra).Select(i => $"{prefix} {i}").ToList();
+        foreach (var message in messages)
+        {
+            factory.Assistant.Script(message, async (_, cancellationToken) =>
+            {
+                if (Interlocked.Increment(ref asked) > Limit)
+                    decided.TrySetResult();
+                await decided.Task.WaitAsync(cancellationToken);
+                return new AssistantModelReply("Hello.", [], 100, 10);
+            });
+        }
+
+        async Task<HttpStatusCode> SendAsync(string message)
+        {
+            using var response = await customer.Client.AskAssistantAsync(message);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && Interlocked.Increment(ref refused) == Extra)
+                decided.TrySetResult();
+            return response.StatusCode;
+        }
+
+        var statuses = await Task.WhenAll(messages.Select(SendAsync));
+
+        Assert.Equal(Limit, asked);
+        Assert.Equal(Limit, statuses.Count(s => s == HttpStatusCode.OK));
+        Assert.Equal(Extra, statuses.Count(s => s == HttpStatusCode.TooManyRequests));
+    }
+
+    [Fact]
+    public async Task A_failed_message_gives_back_only_its_own_count()
+    {
+        var customer = await factory.RegisterCustomerAsync();
+        var failing = CatalogTestData.Unique("failing");
+        var isAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mayFail = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        factory.Assistant.Script(failing, async (_, cancellationToken) =>
+        {
+            isAsked.SetResult();
+            await mayFail.Task.WaitAsync(cancellationToken);
+            throw new HttpRequestException("The model is unreachable.");
+        });
+
+        // Another message is answered while the first still waits for the model; then the first fails.
+        var first = customer.Client.AskAssistantAsync(failing);
+        await isAsked.Task;
+        var second = await AnswerAsync(await customer.Client.AskAssistantAsync(CatalogTestData.Unique("second")));
+        mayFail.SetResult();
+        var failed = await first;
+        var third = await AnswerAsync(await customer.Client.AskAssistantAsync(CatalogTestData.Unique("third")));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
+        Assert.Equal(Limit - 2, second.RemainingToday);
+        Assert.Equal(Limit - 2, third.RemainingToday);
+    }
+
+    [Fact]
     public async Task A_customer_with_an_unconfirmed_email_is_refused()
     {
         var customer = await factory.RegisterCustomerAsync(confirmEmail: false);
