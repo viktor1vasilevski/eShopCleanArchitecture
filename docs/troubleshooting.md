@@ -18,6 +18,8 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
   lock files. → `dotnet restore eShopMonolith.slnx --force-evaluate` and commit the changed `packages.lock.json` files.
 - **A view's script or style does nothing** → the Content Security Policy blocks inline code (and an architecture test
   fails). → Move it to `wwwroot/js` / `wwwroot/css`; a confirm dialog is `<form data-confirm="…">`.
+- **The assistant is "not available right now", or the log shows 401 from Azure OpenAI** → Visual Studio asks for a token
+  from the wrong tenant: set `AZURE_TENANT_ID` ([`configuration.md`](configuration.md), below the settings table).
 
 ## Admin sign-in and two-factor
 - **Every admin page sends me to *Set up two-factor sign-in*** → the admin area requires the second factor; this is the

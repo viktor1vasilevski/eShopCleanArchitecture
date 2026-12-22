@@ -38,7 +38,8 @@ Decisions: [`docs/adr/`](docs/adr/) and "Decisions taken before Phase 1" in `doc
 - Do not touch the owner's local databases or Azurite data. For a visual check use throw-away containers and
   remove them afterwards. Ask before a long preview run.
 - Azure: say what a resource costs before it is created; resources only via Bicep + pipeline; app settings only in
-  `infra/main.bicep`. Every push to `main` deploys to `rg-eshopmonolith`.
+  `infra/main.bicep`. A push to `main` deploys to `rg-eshopmonolith`, unless it changes only the documentation
+  paths in the next point.
 - A new file outside `docs/`, `README.md`, `CLAUDE.md`, `.github/` triggers Build (and on `main` a deployment,
   which wakes the serverless database) – keep documentation in those places.
 

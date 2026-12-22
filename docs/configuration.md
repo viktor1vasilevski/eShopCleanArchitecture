@@ -81,6 +81,14 @@ dotnet user-secrets set "ShoppingAssistant:Deployment" "shopping-assistant" --pr
 Locally the app signs in as you (Visual Studio, then `az login`); managed identity is skipped on purpose, because the
 probe for it on a developer machine would end the chain before your sign-in is tried.
 
+**401 from Azure OpenAI locally** (the assistant says it is not available, the log shows `401 (Unauthorized)`): the
+token is for the wrong tenant. It happens when Visual Studio is signed in with a personal Microsoft account, which
+belongs to more than one directory. A missing role would be 403. Name the subscription's tenant once, then close Visual
+Studio completely and open it again:
+```powershell
+[Environment]::SetEnvironmentVariable("AZURE_TENANT_ID", (az account show --query tenantId -o tsv), "User")
+```
+
 ## Rules
 - **No secret in a file in the repo**, no default password. A missing seed admin is a warning, never a fallback.
 - **A new setting**: an options class with a `SectionName`, defaults in the class, validation where a wrong value would
