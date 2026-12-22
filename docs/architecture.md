@@ -487,6 +487,10 @@ Web          AddObservability(): OpenTelemetry SDK – ASP.NET Core, HttpClient,
   Traces are sampled by `Observability:SamplingRatio` (default 1.0); logs and metrics are not sampled.
 - Privacy: no e-mail addresses or names in spans or logs; SQL spans carry the parameterised statement, never values.
 - The error page's trace id (Part A) is the `OperationId` in Application Insights.
+- **One alert** (Phase 43, `infra/main.bicep`): once a day an e-mail if a response was 500 or more, or the shop's own code
+  logged an error (category `eShopMonolith…`). Errors of EF Core alone do not count: waking the paused database logs one
+  almost every day, and the retry succeeds. So `LogError` in our code means "a person should look"; what is retried or
+  has a fallback is a warning. It does not notice an app that is down while nobody uses it.
 
 ## 8. Rules enforced by tests
 Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolith.ArchitectureTests` fails the build

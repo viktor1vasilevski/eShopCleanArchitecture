@@ -44,6 +44,11 @@ param developerUserObjectId string
 @minLength(32)
 param healthReadyKey string
 
+@description('Who gets the e-mail when the shop fails. Personal data, so it is a secret variable of the pipeline and never in the repository (docs/azure-setup.md).')
+@secure()
+@minLength(3)
+param alertEmail string
+
 // ---------------------------------------------------------------------------------------------
 // Naming: some names must be globally unique (they become DNS names), so add a short stable
 // suffix derived from the resource group. Same RG + env => same names on every deployment.
@@ -63,6 +68,8 @@ var names = {
   communicationService: 'acs-eshopmonolith-${environmentName}-${suffix}'
   logAnalytics: 'log-eshopmonolith-${environmentName}'
   appInsights: 'appi-eshopmonolith-${environmentName}'
+  alertRecipients: 'ag-eshopmonolith-${environmentName}'
+  failureAlert: 'alert-eshopmonolith-${environmentName}-failures'
   // Also its DNS name (<name>.openai.azure.com); the region is in the suffix, as for the SQL server.
   openAi: 'oai-eshopmonolith-${environmentName}-${take(uniqueString(resourceGroup().id, environmentName, openAiLocation), 6)}'
   embeddingDeployment: 'text-embedding-3-small' // = SemanticSearchOptions.Deployment default
@@ -528,6 +535,80 @@ resource telemetryPublisherForApp 'Microsoft.Authorization/roleAssignments@2022-
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringMetricsPublisher)
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The failure alert (Phase 43): one e-mail a day if a customer got an error or the shop gave up on something. Not "any
+// error": EF Core logs one whenever the paused database is woken, almost every day. One rule ≈ $0.50 a month.
+// ---------------------------------------------------------------------------------------------
+resource alertRecipients 'Microsoft.Insights/actionGroups@2023-01-01' = {
+  name: names.alertRecipients
+  location: 'global'
+  tags: tags
+  properties: {
+    enabled: true
+    groupShortName: 'eShop'
+    emailReceivers: [
+      {
+        name: 'owner'
+        emailAddress: alertEmail
+        useCommonAlertSchema: true
+      }
+    ]
+  }
+}
+
+resource failureAlert 'Microsoft.Insights/scheduledQueryRules@2023-12-01' = {
+  name: names.failureAlert
+  location: location
+  tags: tags
+  kind: 'LogAlert'
+  properties: {
+    displayName: 'eShopMonolith (${environmentName}): the shop failed'
+    description: 'A customer got an error, or the shop gave up on something, in the last 24 hours. What to do: docs/troubleshooting.md.'
+    severity: 2
+    enabled: true
+    scopes: [
+      logAnalytics.id
+    ]
+    // Dev has one user, so once a day is enough. A shop with customers: PT5M or PT15M here and in windowSize and the query.
+    evaluationFrequency: 'P1D'
+    windowSize: 'P1D'
+    // Two days are read, but only what arrived in the last one counts: telemetry comes minutes late, and by its own time
+    // it would fall between two days.
+    overrideQueryTimeRange: 'P2D'
+    autoMitigate: false // no "resolved" e-mail; Azure does not support it for a daily rule
+    criteria: {
+      allOf: [
+        {
+          query: '''
+            union
+              (AppRequests
+                | where toint(ResultCode) >= 500
+                | extend What = strcat(ResultCode, " ", Name)),
+              (union AppExceptions, AppTraces
+                | where SeverityLevel >= 3 and tostring(Properties.CategoryName) startswith "eShopMonolith"
+                | extend What = tostring(Properties.CategoryName))
+            | where ingestion_time() > ago(1d)
+            | summarize Failures = count() by What
+          '''
+          metricMeasureColumn: 'Failures'
+          timeAggregation: 'Total'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [
+        alertRecipients.id
+      ]
+    }
   }
 }
 

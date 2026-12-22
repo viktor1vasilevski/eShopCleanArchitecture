@@ -18,3 +18,7 @@ param developerUserObjectId = '20d65f70-96c3-4162-a38c-497034beeddd'
 // No default: without the variable the file does not compile, so nothing can ever be deployed with an open probe.
 // By hand (what-if): $env:HEALTH_READY_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 param healthReadyKey = readEnvironmentVariable('HEALTH_READY_KEY')
+
+// The secret pipeline variable alertEmail. No default, for the same reason: an alert that nobody gets is worse than none.
+// By hand (what-if), any address will do: $env:ALERT_EMAIL = 'alerts@example.com'
+param alertEmail = readEnvironmentVariable('ALERT_EMAIL')
