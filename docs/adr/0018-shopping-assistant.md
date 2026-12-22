@@ -19,9 +19,13 @@ message. It is the first feature where a model acts on the shop's behalf, so the
   an instruction, but the guarantees above hold whatever the model does.
 - **No stored conversation**: the browser keeps it (`sessionStorage`, this tab, forgotten when signed out) and sends
   the last 10 turns. The server logs no customer text, only outcomes and token counts.
-- **Limits in layers**: signed-in customers with a confirmed e-mail; 6 messages a minute; 20 answered messages a day,
+- **Limits in layers**: signed-in customers with a confirmed e-mail; 6 messages a minute; 20 messages a day,
   counted in the database (the app restarts after 20 idle minutes on F1); short messages and answers; the deployment's
-  capacity as the shop-wide ceiling. A failed or slow (30 s) message is not counted.
+  capacity as the shop-wide ceiling.
+- **Counted before the model is asked, given back if it fails** (an error, 30 s, an answer without text): counted
+  afterwards, messages sent at once would all see the same number and pass the limit. The count is a short transaction
+  that locks the customer's row (there may be no counter row yet); nothing is locked while the model thinks. A
+  customer who leaves before the answer is still counted, or leaving would be a way around the limit.
 - **The model is a setting**: `gpt-6-luna` in the existing Azure OpenAI account, deployment `shopping-assistant`,
   chosen by a quality check against the real model (`AssistantQualityTests`, 16/16 twice). Replacing it is a Bicep
   parameter and a run of that check. Chat Completions without reasoning: the Responses API (tools with reasoning) is

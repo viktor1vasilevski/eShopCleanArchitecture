@@ -189,3 +189,9 @@ migration (a new table, nothing removed).
   deleted; only the usual noise (what-if does not show app settings).
 - [x] PR 2 merged (#11) and deployed (run 20261221.13); the assistant checked by the owner on dev and locally
   (2026-12-22).
+- [x] Limits fixed (2026-12-22, branch `fix/assistant-limits`), found in a review after the merge:
+  - Messages sent at once could pass the daily limit: a message is now counted before the model is asked and given back
+    if the model fails. This needs a lock, so there is an `IAssistantUsageRepository` after all.
+  - An answer without text, or over 2,000 characters, blocked the rest of the conversation: the first is now a failure,
+    the second is cut in the history.
+  - The model could be called 5 times for a message; now 4, as decided. `AssistantQualityTests` again: 16/16.

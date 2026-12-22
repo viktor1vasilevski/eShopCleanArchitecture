@@ -30,7 +30,7 @@ public sealed class ShoppingAssistantTests : IDisposable
     private readonly FakeRepository<Category> _categories = new();
     private readonly FakeRepository<Discount> _discounts = new();
     private readonly FakeRepository<Customer> _customers = new();
-    private readonly FakeRepository<AssistantUsage> _usages = new();
+    private readonly FakeAssistantUsageRepository _usages = new();
     private readonly FakeCustomerDirectory _directory = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 22, 23, 30, 0, TimeSpan.Zero));
@@ -198,6 +198,22 @@ public sealed class ShoppingAssistantTests : IDisposable
     }
 
     [Fact]
+    public async Task The_message_is_counted_before_the_model_is_asked()
+    {
+        var countedWhenAsked = 0;
+        _model.Reply = (_, _, _) =>
+        {
+            countedWhenAsked = Assert.Single(_usages.Items).MessageCount;
+            return Task.FromResult(new AssistantModelReply("Hello.", [], 100, 10));
+        };
+
+        var result = await CreateAssistant().AskAsync(UserId, Ask("an icon"));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, countedWhenAsked);
+    }
+
+    [Fact]
     public async Task A_failed_model_is_not_counted_and_its_log_has_no_customer_text()
     {
         using var outcomes = Outcomes();
@@ -206,8 +222,7 @@ public sealed class ShoppingAssistantTests : IDisposable
         var result = await CreateAssistant().AskAsync(UserId, Ask("a gift for my secret friend"));
 
         Assert.Equal(AssistantErrors.NotAvailable, result.Error);
-        Assert.Empty(_usages.Items);
-        Assert.Equal(0, _unitOfWork.SaveCount);
+        Assert.Equal(0, Assert.Single(_usages.Items).MessageCount);
         Assert.Equal(AssistantOutcomes.Failed, Assert.Single(outcomes.GetMeasurementSnapshot()).Tags["outcome"]);
         var log = Assert.Single(_logger.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Warning, log.Level);
@@ -226,7 +241,39 @@ public sealed class ShoppingAssistantTests : IDisposable
         var result = await CreateAssistant(timeout: TimeSpan.FromMilliseconds(50)).AskAsync(UserId, Ask("an icon"));
 
         Assert.Equal(AssistantErrors.NotAvailable, result.Error);
-        Assert.Empty(_usages.Items);
+        Assert.Equal(0, Assert.Single(_usages.Items).MessageCount);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task An_answer_without_text_is_a_failure_and_not_counted(string text)
+    {
+        using var outcomes = Outcomes();
+        _model.Reply = (_, _, _) => Task.FromResult(new AssistantModelReply(text, [], 100, 10));
+
+        var result = await CreateAssistant().AskAsync(UserId, Ask("an icon"));
+
+        Assert.Equal(AssistantErrors.NotAvailable, result.Error);
+        Assert.Equal(0, Assert.Single(_usages.Items).MessageCount);
+        Assert.Equal(AssistantOutcomes.Failed, Assert.Single(outcomes.GetMeasurementSnapshot()).Tags["outcome"]);
+    }
+
+    [Fact]
+    public async Task A_message_the_customer_abandons_stays_counted()
+    {
+        using var left = new CancellationTokenSource();
+        _model.Reply = async (_, _, cancellationToken) =>
+        {
+            await left.CancelAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("Unreachable.");
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CreateAssistant().AskAsync(UserId, Ask("an icon"), left.Token));
+
+        Assert.Equal(1, Assert.Single(_usages.Items).MessageCount);
     }
 
     [Fact]

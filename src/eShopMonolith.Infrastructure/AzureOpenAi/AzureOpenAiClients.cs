@@ -36,7 +36,7 @@ internal static class AzureOpenAiClients
         return client.AsIEmbeddingGenerator(ProductSearchEmbedding.Dimensions);
     }
 
-    /// <summary>Three rounds of tool calls, then the answer: the loop counts every call to the model.</summary>
+    /// <summary>Three rounds of tool calls, then the answer.</summary>
     public const int MaxModelCalls = 4;
 
     /// <summary>
@@ -56,9 +56,14 @@ internal static class AzureOpenAiClients
         var client = new ChatClient(deployment, new BearerTokenPolicy(credential, Scope), clientOptions);
 #pragma warning restore OPENAI001
 
-        return client.AsIChatClient()
-            .AsBuilder()
-            .UseFunctionInvocation(configure: loop => loop.MaximumIterationsPerRequest = MaxModelCalls)
-            .Build();
+        return WithToolLoop(client.AsIChatClient());
     }
+
+    /// <summary>Runs the tools the model asks for and calls it again with their results.</summary>
+    internal static IChatClient WithToolLoop(IChatClient client) =>
+        client
+            .AsBuilder()
+            // The loop counts the rounds of tool calls; the call that must answer without tools comes on top.
+            .UseFunctionInvocation(configure: loop => loop.MaximumIterationsPerRequest = MaxModelCalls - 1)
+            .Build();
 }

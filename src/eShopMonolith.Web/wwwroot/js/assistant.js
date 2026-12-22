@@ -9,6 +9,7 @@
 
     const storageKey = 'shop.assistant';
     const maxTurns = Number(panel.dataset.maxTurns) || 10;
+    const maxTurnLength = Number(panel.dataset.maxTurnLength) || 2000;
     const list = panel.querySelector('[data-assistant-messages]');
     const status = panel.querySelector('[data-assistant-status]');
     const form = panel.querySelector('[data-assistant-form]');
@@ -31,6 +32,9 @@
     // { speaker, text, products } – products are the cards shown under an answer.
     let turns = load();
     const save = () => sessionStorage.setItem(storageKey, JSON.stringify(turns.slice(-maxTurns)));
+
+    // The server refuses a longer turn. The cut may split an emoji; half of one is not valid text either.
+    const forHistory = text => text.slice(0, maxTurnLength).replace(/[\uD800-\uDBFF]$/, '');
 
     const card = product => {
         const link = document.createElement('a');
@@ -93,7 +97,7 @@
             return;
         }
 
-        const history = turns.slice(-maxTurns).map(t => ({ speaker: t.speaker, text: t.text }));
+        const history = turns.slice(-maxTurns).map(t => ({ speaker: t.speaker, text: forHistory(t.text) }));
         const question = { speaker: Customer, text: message };
         show(question);
         input.value = '';

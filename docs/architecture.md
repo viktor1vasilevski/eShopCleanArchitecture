@@ -296,10 +296,11 @@ read-only use case and suggests a few. [ADR 0018](adr/0018-shopping-assistant.md
 ```
 assistant.js ──POST /assistant/messages (JSON, anti-forgery token; last 10 turns from sessionStorage)──►
 AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
-   validate ► customer + confirmed e-mail ► AssistantUsage (today) under the limit?
+   validate ► customer + confirmed e-mail ► count in AssistantUsage (today), or refuse at the limit
    ► IAssistantModel.ReplyAsync(conversation, AssistantTools)  ─ 30 s ─►  AzureOpenAiAssistantModel (IChatClient):
         up to 4 model calls; tools search_products / get_product / list_categories ──► ICatalogService (as a visitor)
-   ◄ { text, product ids }  ► keep ids a tool returned in this message (≤ 5) ► count ► cards from the tools' data
+   ◄ { text, product ids }  ► keep ids a tool returned in this message (≤ 5) ► cards from the tools' data
+   ◄ failed / slow / no text ► give the count back
 ```
 - **Ports**: `IAssistantModel` (the model; `DisabledAssistantModel` without `ShoppingAssistant:Deployment`) and
   `IAssistantTools` (one instance per message: what the model may read, and the memory of what it returned).
@@ -310,10 +311,14 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
 - **Instructions** (`AssistantInstructions`) keep it on topic, but they are not a security boundary: the tools can
   only read what a visitor sees, and the tools' data is described to the model as data, never instructions.
 - **Limits in layers**: 500 characters a message, 10 turns of history, 600 output tokens, 4 model calls, 6 messages a
-  minute (`RateLimitPolicies.Assistant`), 20 answered messages a day (`AssistantUsage`, one row per customer and UTC
+  minute (`RateLimitPolicies.Assistant`), 20 messages a day (`AssistantUsage`, one row per customer and UTC
   day, unique), and the deployment's capacity (10K tokens a minute) for the whole shop.
-- **A failure costs the customer nothing**: a failed or slow model (30 s) is not counted; the panel says "not available
-  right now, try the search". Azure's content filter refusing a message is answered by the shop itself and counted.
+- **Counted first, given back on failure**: `IAssistantUsageRepository.GetForCountingAsync` locks the customer's row for
+  the short count, so messages sent at once cannot pass the limit. A failed or slow model (30 s), or an answer without
+  text, gives the count back; the panel says "not available right now, try the search". A customer who leaves before
+  the answer stays counted. Azure's content filter refusing a message is answered by the shop itself and counted.
+- **An answer longer than 2,000 characters** is shown whole, but `assistant.js` sends only that much of it back as history:
+  the server refuses a longer turn.
 - **No conversation on the server**: not stored, never logged (a warning without the text on failure); metrics
   `shop.assistant.messages` (`answered` / `filtered` / `limited` / `failed`) and `shop.assistant.tokens` (`input` /
   `output`).
