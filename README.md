@@ -228,8 +228,8 @@ The code and the pull requests are on GitHub; the pipeline runs in Azure DevOps 
 
 Work on a branch named `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or `test/` …; a push builds and tests
 it (stage **Build**). Merge through a pull request when the branch's last run is green; the push to `main` builds again
-and deploys to `rg-eshopmonolith` (stage **Deploy_Dev**: Bicep → migration bundle → app → smoke test). A push that
-changes only documentation runs nothing. Details and rollback: [`docs/deployment.md`](docs/deployment.md); resources,
+and deploys to `rg-eshopmonolith` (stage **Deploy_Dev**: Bicep → migration bundle → app → smoke test). A change of
+documentation alone skips both. Details and rollback: [`docs/deployment.md`](docs/deployment.md); resources,
 costs (~0) and bootstrap: [`docs/azure-setup.md`](docs/azure-setup.md).
 
 In Azure there are no keys or passwords: managed identity and Entra auth everywhere. The only secrets – the first

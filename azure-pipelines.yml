@@ -1,5 +1,6 @@
 # eShopMonolith CI/CD
 #   Every push to main and to a branch with a known prefix:
+#                                             Changes (only documentation? then the run ends here, green).
 #                                             Build (restore, build, Bicep build + lint, unit tests, integration
 #                                             tests, browser tests, package).
 #   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
@@ -22,15 +23,8 @@ trigger:
       - docs/*
       - chore/*
       - test/*
-  # A push that changes only documentation runs nothing: it cannot break the build, and a deployment would wake the
-  # serverless database for nothing (migrations, SQL access, restart, smoke test). A push with any other file runs as
-  # usual, docs included.
-  paths:
-    exclude:
-      - docs
-      - README.md
-      - CLAUDE.md
-      - .github
+  # No `paths` filter: a push it leaves out reports nothing to GitHub, so a required status check would block the PR
+  # forever. The stage Changes skips the work instead.
 
 # A PR starts no run of its own: the push of its branch has already built and tested it. Without this line a GitHub
 # repository gets a second build for every PR (the default when there is no `pr:`). The push to main still builds and
@@ -50,10 +44,16 @@ variables:
   resourceGroup: rg-eshopmonolith
 
 stages:
-  - stage: Build
+  # A change of documentation alone cannot break the shop, and a deployment would wake the serverless database for
+  # nothing (migrations, SQL access, restart, smoke test). The run then ends after this stage, green.
+  - stage: Changes
+    displayName: What changed
     jobs:
-      - job: Build
+      - job: Changes
         steps:
+          - checkout: self
+            fetchDepth: 0 # the comparison needs the history
+
           # The Runs list shows "PR automated for 5" for PR builds: put the source branch into the run name and add it
           # as a tag, so every run says what it was built from and runs can be filtered by branch. The branch comes in
           # through env variables (never pasted into the script), because a branch name is chosen by whoever pushes it.
@@ -74,6 +74,37 @@ stages:
               SOURCE_BRANCH: $(Build.SourceBranch)
               BUILD_NUMBER: $(Build.BuildNumber)
 
+          # Everything the branch brings, not only the last push: the result on its last commit is the check before the
+          # merge. A run started by hand, or a commit on main that is not a merge, runs everything.
+          - bash: |
+              set -euo pipefail
+              docs_only=false
+              base=""
+              if [ "$BUILD_REASON" = "Manual" ]; then
+                echo "Started by hand."
+              elif [ "$BUILD_SOURCEBRANCH" != "refs/heads/main" ]; then
+                git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+                base="$(git merge-base origin/main HEAD)"
+              elif git rev-parse --quiet --verify "HEAD^2" > /dev/null; then
+                base="$(git rev-parse "HEAD^1")" # main before this merge
+              fi
+              if [ -n "$base" ]; then
+                git diff --stat "$base" HEAD
+                if git diff --quiet "$base" HEAD -- . ':(exclude)docs' ':(exclude)README.md' ':(exclude)CLAUDE.md' ':(exclude).github'; then
+                  docs_only=true
+                fi
+              fi
+              echo "Only documentation: $docs_only"
+              echo "##vso[task.setvariable variable=docsOnly;isOutput=true]$docs_only"
+            name: detect
+            displayName: Only documentation?
+
+  - stage: Build
+    dependsOn: Changes
+    condition: and(succeeded(), ne(dependencies.Changes.outputs['Changes.detect.docsOnly'], 'true'))
+    jobs:
+      - job: Build
+        steps:
           - task: UseDotNet@2
             displayName: Install .NET SDK (from global.json)
             inputs:
@@ -227,7 +258,7 @@ stages:
 
   - stage: Deploy_Dev
     displayName: Deploy to dev
-    # Only after Build passed, which includes all tests. The artifacts come from the Build stage.
+    # Only after Build passed, which includes all tests; a skipped Build skips this too. The artifacts come from Build.
     dependsOn: Build
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:

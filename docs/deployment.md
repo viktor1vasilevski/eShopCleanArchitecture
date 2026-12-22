@@ -9,10 +9,10 @@ one-time bootstrap, the resources and their costs are in [`azure-setup.md`](azur
 ### When it runs
 | Push to | Runs |
 |---|---|
-| `main` | Build, then Deploy_Dev |
-| a branch starting with `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or `test/` | Build only |
+| `main` | Changes, Build, then Deploy_Dev |
+| a branch starting with `feature/`, `fix/`, `refactor/`, `ci/`, `docs/`, `chore/` or `test/` | Changes, then Build |
 | any other branch | nothing |
-| only `docs/`, `README.md`, `CLAUDE.md` or `.github/` changed | nothing (a deployment would wake the serverless database for nothing) |
+| `main` or a branch with such a name, with only `docs/`, `README.md`, `CLAUDE.md` or `.github/` changed | Changes only (a deployment would wake the serverless database for nothing) |
 
 The code is on GitHub; the pipeline runs in Azure DevOps and reads it from there (`azure-setup.md`, step 7). A pull
 request starts no run of its own (`pr: none`), because the push of its branch was already built. So **merge a PR only
@@ -21,17 +21,25 @@ when its branch's last run is green**; the push to `main` builds and tests again
 The organisation has **one** free Microsoft-hosted parallel job (1,800 min/month). Agents: `ubuntu-latest`, which
 ship with Docker (for Testcontainers) and the Azure CLI.
 
-### Stage `Build`
+### Stage `Changes`
 1. The source branch goes into the run name and a tag.
-2. .NET SDK exactly as in `global.json`.
-3. `dotnet restore eShopMonolith.slnx --locked-mode` – fails if a `packages.lock.json` is out of date.
-4. `dotnet build -c Release` – warnings are errors.
-5. Bicep build + lint of `infra/main.bicep` and `infra/main.dev.bicepparam` – any warning fails (with a throw-away
+2. *Only documentation?* compares a branch with where it left `main` (all of it, not only the last push), and a merge on
+   `main` with `main` before it. If only documentation changed, the other stages are skipped and the run is green, so
+   GitHub gets a result for every PR. A run started by hand always does everything.
+
+What it does not check: a `src/…` or `tests/…` path in the docs that does not exist. `DocumentationPathTests` finds that,
+in the next run that builds.
+
+### Stage `Build`
+1. .NET SDK exactly as in `global.json`.
+2. `dotnet restore eShopMonolith.slnx --locked-mode` – fails if a `packages.lock.json` is out of date.
+3. `dotnet build -c Release` – warnings are errors.
+4. Bicep build + lint of `infra/main.bicep` and `infra/main.dev.bicepparam` – any warning fails (with a throw-away
    readiness key).
-6. Unit tests (Architecture, Domain, Application) → test run *Unit tests*.
-7. Integration tests (Testcontainers SQL Server + Azurite) → test run *Integration tests*.
-8. `dotnet publish` of the web app → artifact `web`.
-9. `dotnet ef migrations bundle` (self-contained, `linux-x64`) → artifact `migrations`.
+5. Unit tests (Architecture, Domain, Application) → test run *Unit tests*.
+6. Integration tests (Testcontainers SQL Server + Azurite) → test run *Integration tests*.
+7. `dotnet publish` of the web app → artifact `web`.
+8. `dotnet ef migrations bundle` (self-contained, `linux-x64`) → artifact `migrations`.
 
 ### Stage `Deploy_Dev` (push to `main` only, after a green Build)
 Environment `eshopmonolith-dev` with an **Exclusive lock**: one deployment at a time; a second quick push waits.
