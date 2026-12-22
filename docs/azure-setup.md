@@ -136,8 +136,8 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    - *Do not allow bypassing the above settings*: **on** – without it the owner, as an administrator, could still push
      directly.
    - *Allow force pushes* and *Allow deletions*: **off**.
-   - *Require status checks to pass before merging*: **off** – a PR that changes only documentation starts no run
-     (`trigger.paths.exclude`), so a required check would never report and the PR could never be merged.
+   - *Require status checks to pass before merging*: **off** for now. Every PR has a result since the pipeline got its
+     stage `Changes` ([`deployment.md`](deployment.md#stage-changes)); before, a PR with only documentation had none.
 
    Check: `gh api repos/viktor1vasilevski/eShopCleanArchitecture/branches/main/protection`. What it means for daily work:
    [`ways-of-working.md`](ways-of-working.md#4-git-and-ci).

@@ -38,8 +38,8 @@ Default branch: `main`. It changes **only through a pull request**, and GitHub e
 - A direct push to `main` is refused, for the owner too (*Do not allow bypassing the above settings*).
 - A force push to `main` and deleting it are refused.
 - No approval is required: there is one developer, and an author cannot approve their own PR.
-- No status check is required: a PR that changes only documentation starts no run, so a required check would block it
-  forever. GitHub therefore lets a PR with a red run through – looking at the run before the merge stays a rule.
+- No status check is required yet: GitHub lets a PR with a red run through – looking at the run before the merge stays a
+  rule.
 
 ### Branches
 - **Every change starts on a new branch** from an up-to-date `main` – never on `main` itself, also for one line of docs.
@@ -56,7 +56,7 @@ Made by the owner. English, imperative, one line that says what changes ("Add ca
 body only when the *why* is not obvious. The type is already in the branch name, so no `feat:` prefixes.
 
 ### Pull requests
-1. Push the branch → its run (stage Build) must be **green**. A PR starts no run of its own (`pr: none`), so the
+1. Push the branch → its run must be **green**. A PR starts no run of its own (`pr: none`), so the
    branch's last run is the check.
 2. Create the PR to `main` on GitHub; the template
    ([`.github/pull_request_template.md`](../.github/pull_request_template.md)) holds the checklist.
