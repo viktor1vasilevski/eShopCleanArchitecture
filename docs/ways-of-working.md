@@ -38,8 +38,8 @@ Default branch: `main`. It changes **only through a pull request**, and GitHub e
 - A direct push to `main` is refused, for the owner too (*Do not allow bypassing the above settings*).
 - A force push to `main` and deleting it are refused.
 - No approval is required: there is one developer, and an author cannot approve their own PR.
-- No status check is required yet: GitHub lets a PR with a red run through – looking at the run before the merge stays a
-  rule.
+- The status check `eShopMonolith` (the pipeline's run) is required: a PR can be merged only when the last run of its
+  branch is green. A branch whose name has no known prefix runs nothing, so its PR stays blocked.
 
 ### Branches
 - **Every change starts on a new branch** from an up-to-date `main` – never on `main` itself, also for one line of docs.
