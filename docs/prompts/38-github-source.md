@@ -44,7 +44,7 @@ repository once the first deployment from GitHub is green.
 - [x] GitHub connected with OAuth and the pipeline's source changed (by the owner)
 - [x] YAML, PR template and docs changed
 - [x] `main` protected on GitHub (2026-12-20, by the owner, after the repository became public)
-- [ ] The push of `ci/github-source` starts Build only
-- [ ] Its PR starts no second run
-- [ ] The merge to `main` builds and deploys; the smoke test is green
-- [ ] The old repository in Azure DevOps is disabled (not deleted)
+- [x] The push of `ci/github-source` starts Build only (run 20261220.1)
+- [x] Its PR starts no second run
+- [x] The merge to `main` builds and deploys; the smoke test is green (run 20261220.2)
+- [x] The old repository in Azure DevOps is disabled (not deleted) – checked 2026-12-22

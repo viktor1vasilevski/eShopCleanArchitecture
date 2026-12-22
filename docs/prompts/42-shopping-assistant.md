@@ -145,7 +145,7 @@ migration (a new table, nothing removed).
 - [x] Plan approved (2026-12-21): two pull requests (the deployment first, then the feature); the limits (20 a day,
   6 a minute, 500 characters) and the cost as proposed. The subscription's Global Standard quota in West Europe
   allows `gpt-6-luna` (250K tokens a minute) and `gpt-5.4-mini` (1,000K); the deployment uses 10K.
-- [ ] PR 1 (deployment) shown, approved, merged. Branch `feature/assistant-model-deployment`: `assistantDeployment`
+- [x] PR 1 (deployment) shown, approved, merged. Branch `feature/assistant-model-deployment`: `assistantDeployment`
   in `main.bicep` (after the embedding deployment – Azure refuses two deployment changes on one account at once;
   `versionUpgradeOption: OnceCurrentVersionExpired`, so a new default version does not change the assistant's
   behaviour unannounced). `what-if` on 2026-12-21: **one Create** (`deployments/shopping-assistant`, gpt-6-luna
@@ -187,3 +187,5 @@ migration (a new table, nothing removed).
 - [x] Azure changes of PR 2 shown and approved (2026-12-22): one app setting, `ShoppingAssistant__Deployment = shopping-assistant`,
   and the migration `AddAssistantUsage` (a new table, nothing removed). `what-if` on 2026-12-22: no resource created or
   deleted; only the usual noise (what-if does not show app settings).
+- [x] PR 2 merged (#11) and deployed (run 20261221.13); the assistant checked by the owner on dev and locally
+  (2026-12-22).
