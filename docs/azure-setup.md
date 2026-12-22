@@ -136,11 +136,22 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
    - *Do not allow bypassing the above settings*: **on** – without it the owner, as an administrator, could still push
      directly.
    - *Allow force pushes* and *Allow deletions*: **off**.
-   - *Require status checks to pass before merging*: **off** for now. Every PR has a result since the pipeline got its
-     stage `Changes` ([`deployment.md`](deployment.md#stage-changes)); before, a PR with only documentation had none.
+   - *Require status checks to pass before merging*: **on**, with the check `eShopMonolith` (the pipeline's run; GitHub
+     offers it in the search box after a run). Every PR gets a result, also one with only documentation
+     ([`deployment.md`](deployment.md#stage-changes)). *Require branches to be up to date before merging* stays **off**:
+     `main` builds and tests again before it deploys.
 
    Check: `gh api repos/viktor1vasilevski/eShopCleanArchitecture/branches/main/protection`. What it means for daily work:
    [`ways-of-working.md`](ways-of-working.md#4-git-and-ci).
+
+10. Security of the GitHub repository (free for a public one). GitHub → *Settings* → the security page:
+    - *Secret scanning* and its *Push protection*: **on** – a push that contains a known kind of key is refused before it
+      becomes public.
+    - *Dependabot alerts*: **on** – a warning when a package gets a known vulnerability.
+    - *Dependabot security updates*: **off** – its pull requests come from `dependabot/…` branches, which the pipeline
+      does not build, so the required check would block them. Update the package on a `chore/` branch.
+
+    Check: `gh api repos/viktor1vasilevski/eShopCleanArchitecture --jq .security_and_analysis`.
 
 `Microsoft.Communication` was already registered on the subscription for eShopAzure. On a new subscription:
 `az provider register --namespace Microsoft.Communication`.
