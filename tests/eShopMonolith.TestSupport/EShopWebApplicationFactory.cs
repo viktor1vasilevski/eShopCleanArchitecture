@@ -25,7 +25,9 @@ namespace eShopMonolith.TestSupport;
 public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     // 2025: the first SQL Server with the vector type (search by meaning). Azure SQL has it too.
-    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").Build();
+    private const string SqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
+
+    private MsSqlContainer? _sql;
 
     // Blob storage emulator. --skipApiVersionCheck: the Azure SDK may speak a newer API version than the emulator knows.
     private readonly AzuriteContainer _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:latest")
@@ -200,7 +202,9 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(_sql.StartAsync(), _azurite.StartAsync());
+        var sql = ContainerStart.StartWithOneRetryAsync(() => new MsSqlBuilder(SqlImage).Build());
+        await Task.WhenAll(sql, _azurite.StartAsync());
+        _sql = await sql;
         await Services.MigrateAndSeedAsync();
         AdminAuthenticatorKey = await EnableTwoFactorAsync(AdminEmail);
     }
@@ -208,9 +212,12 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
     public new async Task DisposeAsync()
     {
         await base.DisposeAsync();
-        await _sql.DisposeAsync();
+        if (_sql is not null)
+            await _sql.DisposeAsync();
         await _azurite.DisposeAsync();
     }
 
-    private string BuildConnectionString() => _sql.GetConnectionString() + ";Database=eShopMonolithTests";
+    private string BuildConnectionString() =>
+        (_sql ?? throw new InvalidOperationException("The SQL Server container is not running."))
+        .GetConnectionString() + ";Database=eShopMonolithTests";
 }
