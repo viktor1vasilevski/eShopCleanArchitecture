@@ -1,0 +1,33 @@
+@model eShopMonolith.Web.Areas.Admin.Models.Products.AddStockViewModel
+@{
+    ViewData["Title"] = "Add stock";
+    var id = ViewContext.RouteData.Values["id"];
+    var backUrl = Url.IsLocalUrl(Model.ReturnUrl) ? Model.ReturnUrl : Url.Action("Index");
+}
+
+<partial name="_BackLink" model="@("All products")" />
+
+<div class="row">
+    <div class="col-12 col-lg-8 col-xl-6">
+        <form asp-action="AddStock" asp-route-id="@id" method="post" class="admin-card" data-submit-once>
+            <h2 class="admin-card-title">@Model.ProductName</h2>
+            <p class="admin-card-text mb-4">In stock now: <strong>@Model.CurrentStock</strong></p>
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div class="mb-0">
+                <label asp-for="Quantity" class="form-label"></label>
+                <input asp-for="Quantity" type="number" min="1" step="1" inputmode="numeric" class="form-control" autofocus />
+                <div class="form-text">Added to what is in stock when you save, so a sale meanwhile does not matter.</div>
+                <span asp-validation-for="Quantity" class="text-danger small"></span>
+            </div>
+            <div class="admin-form-actions">
+                <button type="submit" class="btn btn-primary px-4">Add</button>
+                <a href="@backUrl" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

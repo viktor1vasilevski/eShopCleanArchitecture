@@ -140,7 +140,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
 
         var tools = await mcp.ListToolsAsync();
 
-        Assert.Equal(19, tools.Count);
+        Assert.Equal(20, tools.Count);
         Assert.All(tools, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
 
         var list = tools.Single(t => t.Name == "ListOrders").ProtocolTool;
@@ -153,6 +153,9 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.NotEqual(true, cancel.Annotations.ReadOnlyHint);
 
         Assert.False(tools.Single(t => t.Name == "CreateCategory").ProtocolTool.Annotations!.DestructiveHint);
+
+        // Twice is 40, not 20: a client must not repeat it by itself.
+        Assert.False(tools.Single(t => t.Name == "AddStock").ProtocolTool.Annotations!.IdempotentHint);
 
         // The only tool that reaches beyond the shop: it downloads from the internet.
         Assert.Equal(["SetProductImage"], tools.Where(t => t.ProtocolTool.Annotations!.OpenWorldHint == true).Select(t => t.Name));
@@ -288,6 +291,24 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
         Assert.Equal((adminId, AuditActorKind.Admin, AuditChannel.Mcp), (entry.ActorUserId, entry.ActorKind, entry.Channel));
         var change = Assert.Single(entry.ReadChanges());
         Assert.Equal(("Price", "10.00", "14.00"), (change.Property, change.From, change.To));
+    }
+
+    [Fact]
+    public async Task AddStock_adds_without_a_token_and_is_recorded_as_the_admin_through_Claude()
+    {
+        var name = CatalogTestData.Unique("Mug");
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync(), name, stock: 5);
+        await using var mcp = await ConnectAsync();
+
+        var result = await mcp.CallToolAsync("AddStock", new Dictionary<string, object?> { ["productId"] = productId, ["quantity"] = 20 });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal($"Added 20 to \"{name}\". 25 in stock now.", TextOf(result));
+        var entry = await factory.WithServiceAsync<AppDbContext, AuditEntry>(db =>
+            db.Set<AuditEntry>().SingleAsync(e => e.EntityId == productId && e.Action == AuditAction.Modified));
+        Assert.Equal((AuditActorKind.Admin, AuditChannel.Mcp), (entry.ActorKind, entry.Channel));
+        var change = Assert.Single(entry.ReadChanges());
+        Assert.Equal(("Stock", "5", "25"), (change.Property, change.From, change.To));
     }
 
     [Fact]

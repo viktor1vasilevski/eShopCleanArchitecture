@@ -63,7 +63,8 @@ IUnitOfWork             ◄────────── AppDbContext
   the same; `IBasketRepository` and `IOrderRepository` (Phase 5) load the entity **with** its lines and their products
   – for the checkout and the cancels, after locking those products (`GetForCheckoutAsync`, `GetForCancelAsync`; Phase
   29), and for the customer's cancel with the owner in the query (`GetForCancelByCustomerAsync`), so someone else's
-  order is never loaded. The `Include` stays in Infrastructure.
+  order is never loaded. `IProductRepository.GetForStockChangeAsync` locks for adding stock (Phase 46). The
+  `Include` stays in Infrastructure.
 - Filter **before** projecting to a response: EF cannot translate a `Where` on a constructed DTO.
 - `CountAsync` for counters (dashboard) without loading rows; `CountByAsync(key, filter)` for a count per value in
   one `GROUP BY` (orders per status, reviews per rating – the dashboard charts, Phase 37). A value no row has is
@@ -136,12 +137,17 @@ CheckoutService (one transaction):
 - Stock, order and basket are saved **together or not at all**. eShopAzure needed "reserve stock → save order →
   give stock back on failure" across two modules.
 - **A short row lock for every stock change** (Phase 29, [ADR 0013](adr/0013-short-row-locks-for-stock-changes.md)):
-  checkout and both cancels lock their products (`UPDLOCK, ROWLOCK`, one per product, ordered by id – no deadlocks
-  between them) before they read them, until the commit. Two buyers for the last unit: the second waits a few
+  checkout, both cancels and adding stock lock their products (`UPDLOCK, ROWLOCK`, one per product, ordered by id – no
+  deadlocks between them) before they read them, until the commit. Two buyers for the last unit: the second waits a few
   milliseconds, then reads the empty stock and gets a clear "out of stock". An admin's rename at that moment waits too,
   instead of failing the checkout. The `RowVersion` stays as the guard for everything without the lock (then
   `OrderErrors.StockChanged`). No conditional SQL `UPDATE` (it would write the stock past the domain), no reservation
   table.
+- **Adding stock** (Phase 46) sends a *change* ("20 more"), the product form a *new value* ("stock is 25"). The change is
+  right whatever was sold meanwhile, so it needs the lock and no concurrency token. The price: repeated, it counts twice.
+  So a commit without an answer is checked by the row version that was just saved, and the form is sent once
+  (`data-submit-once`). Left open: a lost answer **and** a sale of the same product before the retry; the message and the
+  audit trail show it.
 - At most `Order.MaxPlacedOrdersPerCustomer` (3) orders per customer may wait to be shipped (Phase 13): pay on delivery
   costs nothing until delivery, but an order takes the stock at once. Checked by `CheckoutService` with a count
   (a rule over many orders needs the database) – a brake on abuse, not a hard invariant (two simultaneous checkouts
@@ -426,8 +432,8 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
   static files get them too): a strict CSP (`'self'` only, no `'unsafe-inline'`; `img-src` also `data:` for
   Bootstrap's icons; Development adds local WebSockets for hot reload),
   `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`;
-  no `Server` header. Views therefore have no inline code: `wwwroot/js/site.js` (`data-confirm`), `js/admin/*.js`,
-  CSS classes (`stars-0 … stars-100` in `css/stars.css`, `shop-narrow`).
+  no `Server` header. Views therefore have no inline code: `wwwroot/js/site.js` (`data-confirm`,
+  `data-submit-once`), `js/admin/*.js`, CSS classes (`stars-0 … stars-100` in `css/stars.css`, `shop-narrow`).
 - **One CSP exception** (Phase 24): browsers apply `form-action` to the redirects that follow a form submission, too.
   The OAuth consent form posts to us, and we answer with a redirect to the app (`https://claude.ai/…`), which
   `form-action 'self'` would block. So **only the consent page** gets `form-action 'self' <origin>`, through

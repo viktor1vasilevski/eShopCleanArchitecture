@@ -85,6 +85,21 @@ public sealed class ProductTools(
         return ToolResults.From(result, "The product was saved.");
     }
 
+    [McpServerTool(Name = "AddStock", Title = "Add stock", Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Adds units that arrived to a product's stock and returns the new stock. Use this, not UpdateProduct, "
+        + "when something was delivered: it needs no concurrencyToken, and sales in the meantime do not matter. "
+        + "Every call adds again: do not repeat it if you are not sure it worked, read the stock with GetProduct first.")]
+    public async Task<CallToolResult> AddStockAsync(
+        [Description("The product's id (a GUID), as returned by ListProducts or GetProduct.")] Guid productId,
+        [Description("How many units to add (not the new total), 1-10000.")] int quantity,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await productService.AddStockAsync(productId, new AddStockRequest(quantity), cancellationToken);
+        return result.IsFailure
+            ? ToolResults.Failed(result.Error)
+            : ToolResults.Done($"Added {quantity} to \"{result.Value.ProductName}\". {result.Value.Stock} in stock now.");
+    }
+
     [McpServerTool(Name = "SetProductImage", Title = "Set product image", Destructive = true, OpenWorld = true)]
     [Description("Sets the product's picture from a URL: the shop downloads it once and keeps its own copy (nothing is "
         + "hotlinked), replacing the product's current picture if it has one. "

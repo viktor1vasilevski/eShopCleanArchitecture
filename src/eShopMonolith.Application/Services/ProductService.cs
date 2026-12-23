@@ -18,7 +18,8 @@ internal sealed class ProductService(
     ProductImageFiles files,
     IUnitOfWork unitOfWork,
     IValidator<CreateProductRequest> createValidator,
-    IValidator<UpdateProductRequest> updateValidator) : IProductService
+    IValidator<UpdateProductRequest> updateValidator,
+    IValidator<AddStockRequest> addStockValidator) : IProductService
 {
     public Task<PagedResult<ProductListItemResponse>> GetPagedAsync(ProductListRequest request, CancellationToken cancellationToken = default)
     {
@@ -137,6 +138,35 @@ internal sealed class ProductService(
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         await files.CleanUpAsync(saved, added, replaced, request.StagedImageId);
         return saved;
+    }
+
+    public async Task<Result<StockAddedResponse>> AddStockAsync(Guid id, AddStockRequest request, CancellationToken cancellationToken = default)
+    {
+        if (await addStockValidator.CheckAsync(request, cancellationToken) is { } invalid)
+            return Result.Failure<StockAddedResponse>(invalid);
+
+        StockAddedResponse? added = null;
+        string? savedVersion = null;
+        var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var product = await products.GetForStockChangeAsync(id, ct);
+            if (product is null)
+                return Result.Failure(CatalogErrors.ProductNotFound);
+
+            var increased = DomainResult.Try(() => product.IncreaseStock(request.Quantity));
+            if (increased.IsFailure)
+                return increased;
+
+            var result = await unitOfWork.SaveChangesAsync(ct);
+            added = new StockAddedResponse(product.Name.Value, product.Stock.Value);
+            savedVersion = products.GetConcurrencyToken(product);
+            return result;
+        },
+        // Repeated, "20 more" would be 40. Our version still there means it was saved; a sale right after it hides that.
+        isCommitted: async ct => (await products.GetForEditAsync(id, ct))?.ConcurrencyToken == savedVersion,
+        cancellationToken: cancellationToken);
+
+        return saved.IsSuccess ? Result.Success(added!) : Result.Failure<StockAddedResponse>(saved.Error);
     }
 
     public async Task<Result> SetActiveAsync(Guid id, bool isActive, CancellationToken cancellationToken = default)

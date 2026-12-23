@@ -19,6 +19,9 @@ public interface IProductService
     /// <summary>A concurrency conflict if it was changed since it was loaded.</summary>
     Task<Result> UpdateAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>Adds to whatever is in stock at that moment, so a sale meanwhile is no conflict.</summary>
+    Task<Result<StockAddedResponse>> AddStockAsync(Guid id, AddStockRequest request, CancellationToken cancellationToken = default);
+
     Task<Result> SetActiveAsync(Guid id, bool isActive, CancellationToken cancellationToken = default);
 
     Task<CatalogStatsResponse> GetStatsAsync(CancellationToken cancellationToken = default);

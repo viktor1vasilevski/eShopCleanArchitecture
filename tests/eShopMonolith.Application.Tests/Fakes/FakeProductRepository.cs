@@ -19,6 +19,15 @@ internal sealed class FakeProductRepository : FakeRepository<Product>, IProductR
 
     public bool TrySetConcurrencyToken(Product product, string concurrencyToken) => ConcurrencyTokens.IsValid(concurrencyToken);
 
+    public string GetConcurrencyToken(Product product) => ValidToken;
+
+    // No lock in memory; but like the real one it refuses to run outside a transaction.
+    public Task<Product?> GetForStockChangeAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        FakeUnitOfWork.RequireTransaction();
+        return Task.FromResult(Items.FirstOrDefault(p => p.Id == id));
+    }
+
     /// <summary>
     /// Records the vector and returns every active product: distances and ranking need SQL Server and are covered by the
     /// integration tests.
