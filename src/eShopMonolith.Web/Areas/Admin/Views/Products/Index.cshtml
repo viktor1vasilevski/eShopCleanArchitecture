@@ -1,7 +1,7 @@
 @model eShopMonolith.Web.Areas.Admin.Models.Products.ProductIndexViewModel
 @{
     ViewData["Title"] = "Products";
-    // After show/hide, come back to the same filtered page.
+    // After show/hide or adding stock, come back to the same filtered page.
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
 
@@ -114,6 +114,7 @@
                         <td>
                             <div class="admin-actions">
                                 <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                <a asp-action="AddStock" asp-route-id="@product.Id" asp-route-returnUrl="@returnUrl" class="btn btn-sm btn-outline-secondary">Add stock</a>
                                 <form method="post" asp-action="@(product.IsActive ? "Deactivate" : "Activate")" asp-route-id="@product.Id">
                                     <input type="hidden" name="returnUrl" value="@returnUrl" />
                                     <button type="submit" class="btn btn-sm btn-outline-secondary">@(product.IsActive ? "Hide" : "Show")</button>

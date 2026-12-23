@@ -1,6 +1,6 @@
 # MCP server – manage the shop from Claude
 
-The web app is also a **remote MCP server** at `/mcp` (Streamable HTTP, stateless). Its 19 tools call the same use
+The web app is also a **remote MCP server** at `/mcp` (Streamable HTTP, stateless). Its 20 tools call the same use
 cases as the admin pages, and the use cases check their own requests. Examples: *"rename category Beard Oild to Beard Oils"*, *"put 10% discount
 on all soaps"*, *"how many orders this week"*, *"give every product without a picture one"*.
 
@@ -38,6 +38,7 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
 | `CreateCategory`, `UpdateCategory` | write | `ICategoryService` | `UpdateCategory` needs the token |
 | `ListProducts`, `GetProduct` | read | `IProductService` | `GetProduct` returns the token; both return `imageUrl` |
 | `CreateProduct`, `UpdateProduct` | write | `IProductService` | `UpdateProduct` needs the token |
+| `AddStock` | write | `IProductService` | "20 arrived": no token, a sale meanwhile is no conflict; not idempotent – every call adds again |
 | `SetProductImage` | write, **open world** | `IProductImageService` | needs the token; the server downloads the URL (section 3, "Downloads") |
 | `RemoveProductImage` | write | `IProductImageService` | needs the token; deletes the file |
 | `CreateDiscount` | write | `IDiscountAdminService` | |

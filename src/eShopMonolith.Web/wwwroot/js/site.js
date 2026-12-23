@@ -16,3 +16,19 @@ document.addEventListener('submit', event => {
         event.preventDefault();
     }
 });
+
+// Sends a form only once, however often its button is clicked: <form data-submit-once>, for a form that adds something.
+// After the listener above and the validation scripts: a form they stopped was not sent, so its button stays usable.
+document.addEventListener('submit', event => {
+    const form = event.target;
+    if (form instanceof HTMLFormElement && 'submitOnce' in form.dataset && !event.defaultPrevented) {
+        form.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
+    }
+});
+
+// The browser's Back button may bring the page back as it was left, with the button still disabled.
+window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+        document.querySelectorAll('form[data-submit-once] button[type="submit"]').forEach(button => { button.disabled = false; });
+    }
+});

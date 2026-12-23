@@ -1,6 +1,7 @@
 # 0013 – A short row lock for every stock change
 
-**Status:** Accepted, Phase 29. Narrows [0010](0010-optimistic-concurrency-rowversion.md) for checkout and cancel.
+**Status:** Accepted, Phase 29. Extended in Phase 46 (add stock). Narrows
+[0010](0010-optimistic-concurrency-rowversion.md) for checkout and cancel.
 
 ## Context
 Checkout and cancel read the products, change the stock in memory (`Order.Place`, `Order.Cancel`) and save with
@@ -14,6 +15,9 @@ saw "stock changed, try again" without a real reason.
   product, **ordered by id** (`ProductRowLocks`). The locks last until commit or rollback.
 - The loads that lock have intent names – `IBasketRepository.GetForCheckoutAsync`, `IOrderRepository.GetForCancelAsync`
   and `GetForCancelByCustomerAsync` – and **throw** outside a transaction.
+- **Adding stock** (Phase 46) is the fourth: `IProductRepository.GetForStockChangeAsync`. "Add 20" is right whatever was
+  sold since the page was opened, so it needs the lock and no version. "Stock is 25" on the product form is only right if
+  nothing was sold, so the form keeps its version check.
 - The domain does not change: `Order.Place` still takes the stock and `Order.Cancel` gives it back.
 - The `RowVersion` stays. It still guards the admin's form and any write without the lock.
 - A retry of `ExecuteInTransactionAsync` (transient error, deadlock victim) starts on a cleared change tracker.

@@ -165,11 +165,11 @@ to the server, so a missing script changes nothing for it.
 | `CustomerTests.A_customer_is_asked_before_cancelling_an_order` | `site.js` asks before a destructive form is sent (`data-confirm`, 8 forms): "Cancel" sends nothing, "OK" sends it |
 | `CustomerTests.The_browser_checks_a_form_before_it_is_sent` | client-side validation (jQuery Validation) shows the messages and sends **no request**; the corrected form goes through |
 | `LayoutTests.The_menus_open_on_a_phone` | on a phone, the shop's menu (Bootstrap collapse) and the admin sidebar (offcanvas) open and their links work |
-| `AdminTests` (3) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip |
+| `AdminTests` (4) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip; `site.js` sends a form that adds something only once (`data-submit-once`) |
 | `McpConsentTests` | "Allow" on the consent page reaches Claude: the CSP's `form-action` and the redirect |
 | `AssistantTests` | the side panel (`assistant.js`): a question brings a card and its link works, the model's markup is shown as text, the conversation survives another page and is gone after signing out |
 
-Each of the three scripts was switched off once, and its test failed. For the form check that needs the request
+Each script was switched off once, and its test failed. For the form check that needs the request
 count: the server answers an invalid form with the same messages, so "the messages are shown" alone would pass.
 
 ### Writing one

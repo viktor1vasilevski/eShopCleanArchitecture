@@ -18,6 +18,15 @@ public interface IProductRepository : IRepository<Product>
     /// </summary>
     bool TrySetConcurrencyToken(Product product, string concurrencyToken);
 
+    /// <summary>The version of a loaded or just saved product, as in <see cref="ProductResponse.ConcurrencyToken"/>.</summary>
+    string GetConcurrencyToken(Product product);
+
+    /// <summary>
+    /// Locks the product until the transaction ends, then loads it: another stock change waits (ADR 0013). Throws outside
+    /// a transaction.
+    /// </summary>
+    Task<Product?> GetForStockChangeAsync(Guid id, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The shop's search with a meaning: active products whose name contains <see cref="Requests.Shared.PagedRequest.Search"/>
     /// or whose vector is close enough to <paramref name="queryVector"/> (the limit is a setting). Name matches first,

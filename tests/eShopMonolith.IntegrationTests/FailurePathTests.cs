@@ -3,6 +3,7 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Requests.Account;
 using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
@@ -82,6 +83,32 @@ public sealed class FailurePathTests(EShopWebApplicationFactory factory)
         Assert.True(fault.Fired);
         Assert.True(cancelled.IsSuccess, cancelled.IsFailure ? cancelled.Error.Message : null);
         Assert.Equal(5, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Added_stock_whose_commit_answer_is_lost_is_added_once()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync(), stock: 5);
+        var fault = factory.DatabaseFaults.LoseCommitAnswer();
+
+        var added = await InRequestAsync<IProductService, Result<StockAddedResponse>>(s => s.AddStockAsync(productId, new AddStockRequest(20)));
+
+        Assert.True(fault.Fired);
+        Assert.Equal(25, added.Value.Stock);
+        Assert.Equal(25, await StockOfAsync(productId));
+    }
+
+    [Fact]
+    public async Task Added_stock_whose_commit_did_not_happen_is_added_by_the_retry()
+    {
+        var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync(), stock: 5);
+        var fault = factory.DatabaseFaults.FailBeforeCommit();
+
+        var added = await InRequestAsync<IProductService, Result<StockAddedResponse>>(s => s.AddStockAsync(productId, new AddStockRequest(20)));
+
+        Assert.True(fault.Fired);
+        Assert.Equal(25, added.Value.Stock);
+        Assert.Equal(25, await StockOfAsync(productId));
     }
 
     [Fact]

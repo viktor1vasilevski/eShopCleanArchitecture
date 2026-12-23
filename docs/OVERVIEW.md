@@ -154,6 +154,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     message that cannot be saved: no wrong state and no wrong message ([`44-failure-paths.md`](prompts/44-failure-paths.md)).
 45. A rate limit on the search – 30 a minute per visitor, so one script cannot use up the shared capacity of the paid
     model; browsing stays free ([`45-search-rate-limit.md`](prompts/45-search-rate-limit.md)).
+46. Add stock – "20 arrived" is added to whatever is there, from a page of its own or by telling Claude; a sale
+    meanwhile is no conflict ([`46-add-stock.md`](prompts/46-add-stock.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

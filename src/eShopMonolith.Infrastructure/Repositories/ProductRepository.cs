@@ -53,6 +53,15 @@ internal sealed class ProductRepository(AppDbContext db, IOptions<SemanticSearch
     public bool TrySetConcurrencyToken(Product product, string concurrencyToken) =>
         TrySetRowVersion(product, ProductConfiguration.RowVersion, concurrencyToken);
 
+    public string GetConcurrencyToken(Product product) =>
+        Convert.ToBase64String(Db.Entry(product).Property<byte[]>(ProductConfiguration.RowVersion).CurrentValue);
+
+    public async Task<Product?> GetForStockChangeAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        await ProductRowLocks.LockAsync(Db, [id], cancellationToken);
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
     /// <summary>
     /// One query, so paging stays right: a name match or a close enough vector; name matches first, then by distance.
     /// A product without a vector yet is found by name only.

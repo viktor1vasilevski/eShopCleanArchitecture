@@ -2,6 +2,7 @@ using System.Net;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Requests.Product;
 using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
@@ -165,6 +166,40 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Adding_stock_waits_for_a_checkout_and_adds_to_what_it_leaves()
+    {
+        // Deterministic like the test above. Without the lock the addition reads the old stock and fails on the row version.
+        var productId = await NewProductAsync(stock: 5);
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(productId, 2);
+        var userId = await UserIdOfAsync(customer.Email);
+
+        await using var checkout = factory.Services.CreateAsyncScope();
+        var unitOfWork = checkout.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = checkout.ServiceProvider.GetRequiredService<AppDbContext>();
+        Task<Result<StockAddedResponse>>? adding = null;
+        var waited = false;
+
+        var checkoutSave = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var basket = await checkout.ServiceProvider.GetRequiredService<IBasketRepository>().GetForCheckoutAsync(userId, ct);
+            var sessionId = await db.Database.SqlQuery<short>($"SELECT @@SPID AS [Value]").SingleAsync(ct);
+
+            adding = Task.Run(() => factory.WithServiceAsync<IProductService, Result<StockAddedResponse>>(
+                s => s.AddStockAsync(productId, new AddStockRequest(20))));
+            waited = await WaitUntilBlockedByAsync(sessionId, adding);
+
+            basket!.Items[0].Product.DecreaseStock(2);
+            return await unitOfWork.SaveChangesAsync(ct);
+        });
+
+        Assert.True(waited);
+        Assert.True(checkoutSave.IsSuccess);
+        Assert.Equal(23, (await adding!).Value.Stock);
+        Assert.Equal(23, await StockOfAsync(productId));
+    }
+
+    [Fact]
     public async Task A_lock_outside_a_transaction_is_refused()
     {
         // It would end with its own statement and protect nothing.
@@ -175,10 +210,12 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
         var baskets = scope.ServiceProvider.GetRequiredService<IBasketRepository>();
         var orders = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
         var usages = scope.ServiceProvider.GetRequiredService<IAssistantUsageRepository>();
+        var products = scope.ServiceProvider.GetRequiredService<IProductRepository>();
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => baskets.GetForCheckoutAsync(userId));
         await Assert.ThrowsAsync<InvalidOperationException>(() => orders.GetForCancelAsync(Guid.NewGuid()));
         await Assert.ThrowsAsync<InvalidOperationException>(() => usages.GetForCountingAsync(Guid.NewGuid(), new DateOnly(2026, 12, 22)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => products.GetForStockChangeAsync(Guid.NewGuid()));
     }
 
     // Another person's change of the product, in its own scope (its own DbContext and connection).

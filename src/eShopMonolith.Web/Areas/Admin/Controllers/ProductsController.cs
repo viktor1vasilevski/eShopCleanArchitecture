@@ -36,6 +36,8 @@ public sealed class ProductsController(
         ["ProductImage."] = nameof(ProductFormViewModel.Image),
     };
 
+    private static readonly Dictionary<string, string> AddStockFields = new() { ["Stock."] = nameof(AddStockViewModel.Quantity) };
+
     [HttpGet]
     public async Task<IActionResult> Index(
         string? search, Guid? categoryId, string? status, int page = 1, CancellationToken cancellationToken = default)
@@ -136,6 +138,42 @@ public sealed class ProductsController(
 
         SetStatusMessage($"Product \"{request.Name.Trim()}\" was saved.");
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public Task<IActionResult> AddStock(Guid id, string? returnUrl, CancellationToken cancellationToken) =>
+        AddStockViewAsync(id, new AddStockViewModel { ReturnUrl = returnUrl }, cancellationToken);
+
+    [HttpPost]
+    public async Task<IActionResult> AddStock(Guid id, AddStockViewModel model, CancellationToken cancellationToken)
+    {
+        if (!ModelState.IsValid)
+            return await AddStockViewAsync(id, model, cancellationToken);
+
+        var request = new AddStockRequest(model.Quantity ?? 0);
+        var result = await productService.AddStockAsync(id, request, cancellationToken);
+        if (result.IsFailure)
+        {
+            if (result.Error == CatalogErrors.ProductNotFound)
+                return NotFound();
+
+            ModelState.AddResultError(result.Error, AddStockFields);
+            return await AddStockViewAsync(id, model, cancellationToken);
+        }
+
+        SetStatusMessage($"Added {request.Quantity} to \"{result.Value.ProductName}\". {result.Value.Stock} in stock now.");
+        return RedirectToLocalOrIndex(model.ReturnUrl);
+    }
+
+    private async Task<IActionResult> AddStockViewAsync(Guid id, AddStockViewModel model, CancellationToken cancellationToken)
+    {
+        var product = await productService.GetByIdAsync(id, cancellationToken);
+        if (product.IsFailure)
+            return NotFound();
+
+        model.ProductName = product.Value.Name;
+        model.CurrentStock = product.Value.Stock;
+        return View(nameof(AddStock), model);
     }
 
     [HttpPost]

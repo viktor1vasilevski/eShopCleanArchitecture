@@ -1,5 +1,6 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Requests.Product;
+using eShopMonolith.Application.Responses.Product;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Application.Services;
 using eShopMonolith.Application.Tests.Fakes;
@@ -20,7 +21,8 @@ public sealed class ProductServiceTests
     public ProductServiceTests() => _categories.Items.Add(_lamps);
 
     private ProductService CreateService(bool validate = true) => new(_products, _categories, new ProductImageFiles(_storage), _unitOfWork,
-        TestValidation.Use(new CreateProductRequestValidator(), validate), TestValidation.Use(new UpdateProductRequestValidator(), validate));
+        TestValidation.Use(new CreateProductRequestValidator(), validate), TestValidation.Use(new UpdateProductRequestValidator(), validate),
+        TestValidation.Use(new AddStockRequestValidator(), validate));
 
     /// <summary>What the form's script does as soon as a file is chosen.</summary>
     private async Task<Guid> StageAsync(byte[]? content = null) =>
@@ -124,6 +126,57 @@ public sealed class ProductServiceTests
         Assert.True(result.IsSuccess);
         Assert.Same(desks, product.Category);
         Assert.Equal(12m, product.Price.Value);
+    }
+
+    // ---------------------------------------------------------------- adding stock
+
+    [Fact]
+    public async Task Added_stock_goes_on_top_of_what_is_there()
+    {
+        var product = AddProduct();
+
+        var result = await CreateService().AddStockAsync(product.Id, new AddStockRequest(20));
+
+        Assert.Equal(new StockAddedResponse("Desk lamp", 21), result.Value);
+        Assert.Equal(21, product.Stock.Value);
+        Assert.True(Assert.Single(_unitOfWork.Transactions).Committed);
+        Assert.Equal(1, _unitOfWork.SaveCount);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(AddStockRequest.MaxQuantity + 1)]
+    public async Task A_quantity_outside_the_limits_adds_nothing(int quantity)
+    {
+        var product = AddProduct();
+
+        var result = await CreateService().AddStockAsync(product.Id, new AddStockRequest(quantity));
+
+        TestValidation.AssertInvalid(result, nameof(AddStockRequest.Quantity));
+        Assert.Equal(1, product.Stock.Value);
+        Assert.Empty(_unitOfWork.Transactions);
+    }
+
+    [Fact]
+    public async Task Adding_stock_to_a_missing_product_fails()
+    {
+        var result = await CreateService().AddStockAsync(Guid.NewGuid(), new AddStockRequest(20));
+
+        Assert.Equal(CatalogErrors.ProductNotFound, result.Error);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task Adding_more_than_the_stock_can_hold_returns_the_domain_error()
+    {
+        var product = AddProduct();
+        product.SetStock(int.MaxValue);
+
+        var result = await CreateService().AddStockAsync(product.Id, new AddStockRequest(1));
+
+        Assert.Equal(DomainErrorCodes.StockTooLarge, result.Error.Code);
+        Assert.Equal(0, _unitOfWork.SaveCount);
     }
 
     // ---------------------------------------------------------------- the image, in the same save

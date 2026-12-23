@@ -197,12 +197,19 @@ customers buy the last unit; without a check both win. A row version makes the s
    [`ProductRowLocks`](../src/eShopMonolith.Infrastructure/Repositories/ProductRowLocks.cs) locks the products before
    they are read, so another stock change waits instead of failing this one ([ADR 0013](adr/0013-short-row-locks-for-stock-changes.md)).
    Optimistic across a person's think time (a form), pessimistic inside one request.
+5. [`ProductService.AddStockAsync`](../src/eShopMonolith.Application/Services/ProductService.cs) – the same stock, sent as a
+   *change* ("20 more") instead of a *new value*. No token: it is right whatever was sold meanwhile. But "stock is 25"
+   can be repeated without harm and "20 more" cannot: see `isCommitted` there and `data-submit-once` in
+   [`site.js`](../src/eShopMonolith.Web/wwwroot/js/site.js).
 
 **Proof.** [`CatalogPersistenceTests`](../tests/eShopMonolith.IntegrationTests/CatalogPersistenceTests.cs)
 (`Second_save_with_a_stale_token_is_a_concurrency_conflict`),
 [`OrderingTests`](../tests/eShopMonolith.IntegrationTests/OrderingTests.cs)
 (`Two_stock_changes_from_the_same_version_only_the_first_is_saved`,
-`Another_save_of_a_product_waits_for_the_checkouts_lock_instead_of_failing_the_checkout`).
+`Another_save_of_a_product_waits_for_the_checkouts_lock_instead_of_failing_the_checkout`,
+`Adding_stock_waits_for_a_checkout_and_adds_to_what_it_leaves`),
+[`FailurePathTests`](../tests/eShopMonolith.IntegrationTests/FailurePathTests.cs)
+(`Added_stock_whose_commit_answer_is_lost_is_added_once`).
 
 **Try it.** In `ProductService.UpdateAsync`, delete the check `if (!products.TrySetConcurrencyToken(…)) return …;`.
 Run `Second_save_with_a_stale_token_is_a_concurrency_conflict` – it fails: the second admin's price wins and the
@@ -213,6 +220,9 @@ every integration test stops at start-up with *PendingModelChangesWarning* – w
 **Try it, too.** In `ProductRowLocks`, delete `WITH (UPDLOCK, ROWLOCK) `. Run `OrderingTests`: the race for the last
 unit ends in "try again" instead of "out of stock", and the admin's rename no longer waits – it goes through and
 makes the checkout fail.
+
+**And try this.** In `ProductService.AddStockAsync`, delete the `isCommitted:` line. Run
+`Added_stock_whose_commit_answer_is_lost_is_added_once` – 45 in stock instead of 25.
 
 ---
 

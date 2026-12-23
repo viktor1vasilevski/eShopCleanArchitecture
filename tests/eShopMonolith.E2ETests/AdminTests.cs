@@ -103,4 +103,38 @@ public sealed class AdminTests(ShopInBrowser shop)
         await Expect(tooltip).ToBeVisibleAsync();
         await Expect(tooltip).ToHaveTextAsync(new Regex(@"^[\w ()1–5-]+: \d+ \(\d+%\)$"));
     });
+
+    [Fact]
+    public Task A_second_click_does_not_add_the_stock_twice() => shop.RunAsync(async page =>
+    {
+        var name = CatalogTestData.Unique("Mug");
+        await shop.App.CreateProductAsync(await shop.App.CreateCategoryAsync(), name, stock: 5);
+        await page.SignInAsNewAdminAsync(shop);
+        await page.GotoAsync($"/Admin/Products?search={Uri.EscapeDataString(name)}");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Add stock" }).ClickAsync();
+        var quantity = page.GetByLabel("How many arrived?");
+        var add = page.GetByRole(AriaRole.Button, new() { Name = "Add", Exact = true });
+
+        // A form the browser refuses was not sent: the button must stay usable.
+        await add.ClickAsync();
+        await Expect(page.GetByText("Enter how many arrived.")).ToBeVisibleAsync();
+        await Expect(add).ToBeEnabledAsync();
+
+        // Key by key: the message goes away while typing, not under the click, which would move the button.
+        await quantity.PressSequentiallyAsync("20");
+        await Expect(page.GetByText("Enter how many arrived.")).ToBeHiddenAsync();
+
+        // site.js: data-submit-once. "204 No Content" leaves the page open, as while a slow answer is on its way. (Two
+        // clicks at full speed would prove nothing: the browser merges them.)
+        const string addStock = "**/Admin/Products/AddStock/**";
+        await page.RouteAsync(addStock, route => route.FulfillAsync(new() { Status = 204 }));
+        await add.ClickAsync();
+        await Expect(add).ToBeDisabledAsync();
+
+        await page.UnrouteAsync(addStock);
+        await page.ReloadAsync();
+        await quantity.PressSequentiallyAsync("20");
+        await add.ClickAsync();
+        await Expect(page.GetByText($"Added 20 to \"{name}\". 25 in stock now.")).ToBeVisibleAsync();
+    });
 }
