@@ -60,7 +60,7 @@ internal sealed class AccountService(
             customers.Add(customer);
             AddAccountEmail(customer.Id, userId, AccountEmailKind.ConfirmEmail);
             return await unitOfWork.SaveChangesAsync(ct);
-        }, cancellationToken: cancellationToken);
+        }, isCommitted: ct => customers.ExistsAsync(c => c.UserId == userId, ct), cancellationToken: cancellationToken);
 
         if (registered.IsFailure)
             return registered;
@@ -114,7 +114,7 @@ internal sealed class AccountService(
 
             await identity.DeleteUserAsync(userId, ct);
             return Result.Success();
-        }, IsolationLevel.Serializable, cancellationToken);
+        }, IsolationLevel.Serializable, isCommitted: async ct => !await customers.ExistsAsync(c => c.UserId == userId, ct), cancellationToken);
 
         if (deleted.IsFailure)
             return deleted;

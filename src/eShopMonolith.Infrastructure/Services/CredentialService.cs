@@ -20,6 +20,7 @@ internal sealed class CredentialService(
     SignInManager<AppUser> signInManager,
     UserManager<AppUser> userManager,
     AppDbContext db,
+    IUnitOfWork unitOfWork,
     OAuthGrants oauthGrants,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
@@ -137,22 +138,35 @@ internal sealed class CredentialService(
         if (await changePasswordValidator.CheckAsync(request, cancellationToken) is { } invalid)
             return Result.Failure(invalid);
 
-        var user = await userManager.FindByIdAsync(userId);
-        if (user is null)
-            return Result.Failure(AccountErrors.UserNotFound);
-
-        var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
-        if (!result.Succeeded)
+        // One transaction: a new password that leaves the connected apps their access would look done, and is not.
+        AppUser? user = null;
+        var changed = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            return result.Errors.Any(e => e.Code == PasswordMismatchCode)
-                ? Result.Failure(AccountErrors.IncorrectCurrentPassword)
-                : Result.Failure(AccountErrors.PasswordRejected(result.Errors.Select(e => e.Description)));
-        }
+            user = await userManager.FindByIdAsync(userId);
+            if (user is null)
+                return Result.Failure(AccountErrors.UserNotFound);
 
-        // The new security stamp ended every session: re-issue this one's cookie.
-        await signInManager.RefreshSignInAsync(user);
-        // Apps connected over OAuth end with the other sessions.
-        await oauthGrants.RevokeAllAsync(user.Id, cancellationToken);
+            var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+            if (!result.Succeeded)
+            {
+                return result.Errors.Any(e => e.Code == PasswordMismatchCode)
+                    ? Result.Failure(AccountErrors.IncorrectCurrentPassword)
+                    : Result.Failure(AccountErrors.PasswordRejected(result.Errors.Select(e => e.Description)));
+            }
+
+            // Apps connected over OAuth end with the other sessions.
+            await oauthGrants.RevokeAllAsync(user.Id, ct);
+            return Result.Success();
+        }, isCommitted: _ => HasPasswordAsync(userId, request.NewPassword), cancellationToken: cancellationToken);
+
+        if (changed.IsFailure)
+            return changed;
+
+        // The new security stamp ended every session: re-issue this one's cookie. Last, because a cookie cannot be rolled back.
+        await signInManager.RefreshSignInAsync(user!);
         return Result.Success();
     }
+
+    private async Task<bool> HasPasswordAsync(string userId, string password) =>
+        await userManager.FindByIdAsync(userId) is { } user && await userManager.CheckPasswordAsync(user, password);
 }

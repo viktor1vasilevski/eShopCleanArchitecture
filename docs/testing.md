@@ -93,6 +93,10 @@ loser outcome, not only one timing. Such a race does not always reach the code p
 fail earlier), so prove the guarantee itself **deterministically** as well: two scopes load the same row, both change
 it, both save (`OrderingTests.Two_stock_changes_from_the_same_version_only_the_first_is_saved`).
 
+**A failure half-way**: `factory.DatabaseFaults` breaks the database once, only for the test that asks: `LoseCommitAnswer()`,
+`FailBeforeCommit()`, `FailUpdateOf(table, occurrence)`. It travels with the test's own async calls, so call the use case directly, not
+through an `HttpClient`, and assert `fault.Fired` – a fault that never happened proves nothing (`FailurePathTests`).
+
 **Different settings for one test**: `factory.WithWebHostBuilder(b => b.UseSetting(...))` starts a second app instance
 on the same database (see `ReviewTests.Posting_reviews_too_fast_is_limited`).
 

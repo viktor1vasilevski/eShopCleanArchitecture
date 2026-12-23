@@ -120,6 +120,8 @@ internal sealed partial class OutboxProcessor(
             if (saved.IsFailure)
             {
                 LogSaveFailed(saved.Error.Code, message.Id);
+                // E.g. deleted with its account meanwhile. Still tracked, it would make every later save of the round fail.
+                outbox.Forget(message);
                 send.RecordFailure(saved.Error.Code);
                 DueAgainAt(leaseEnd);
             }

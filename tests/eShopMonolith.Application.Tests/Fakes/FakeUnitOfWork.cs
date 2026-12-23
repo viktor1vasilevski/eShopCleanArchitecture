@@ -34,6 +34,7 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 
     public async Task<Result> ExecuteInTransactionAsync(
         Func<CancellationToken, Task<Result>> work, IsolationLevel isolationLevel = IsolationLevel.ReadCommitted,
+        Func<CancellationToken, Task<bool>>? isCommitted = null,
         CancellationToken cancellationToken = default)
     {
         // Set inside this async method: the change flows into the work and is undone for the caller when it returns.

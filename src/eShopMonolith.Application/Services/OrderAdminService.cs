@@ -52,6 +52,7 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
         Counted(
             await unitOfWork.ExecuteInTransactionAsync(
                 ct => ChangeAsync(orderId, orders.GetForCancelAsync, o => o.Cancel(), OrderEventType.Cancelled, ct),
+                isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Status == OrderStatus.Cancelled, ct),
                 cancellationToken: cancellationToken),
             OrderStatus.Cancelled);
 

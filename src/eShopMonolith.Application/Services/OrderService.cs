@@ -47,7 +47,7 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
 
             await events.RecordAsync(order, OrderEventType.Cancelled, ct);
             return await unitOfWork.SaveChangesAsync(ct);
-        }, cancellationToken: cancellationToken);
+        }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Status == OrderStatus.Cancelled, ct), cancellationToken: cancellationToken);
 
         // Only once committed: a metric must not count what was rolled back.
         if (saved.IsSuccess)

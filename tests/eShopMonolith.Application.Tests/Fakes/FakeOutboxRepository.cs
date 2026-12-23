@@ -17,6 +17,10 @@ internal sealed class FakeOutboxRepository : FakeRepository<OutboxMessage>, IOut
         return Task.FromResult<IReadOnlyList<OutboxMessage>>(due);
     }
 
+    public List<OutboxMessage> Forgotten { get; } = [];
+
+    public void Forget(OutboxMessage message) => Forgotten.Add(message);
+
     public Task<int> DeleteFinishedAsync(
         DateTime sentBeforeUtc, DateTime failedBeforeUtc, int maxCount, CancellationToken cancellationToken = default)
     {

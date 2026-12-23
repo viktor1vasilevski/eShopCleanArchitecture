@@ -89,20 +89,30 @@ public sealed class AppDbContext : IdentityDbContext<AppUser>, IUnitOfWork
     /// back and its tracked changes forgotten, so a later save of this request cannot write them.
     /// </summary>
     async Task<Result> IUnitOfWork.ExecuteInTransactionAsync(
-        Func<CancellationToken, Task<Result>> work, IsolationLevel isolationLevel, CancellationToken cancellationToken)
+        Func<CancellationToken, Task<Result>> work, IsolationLevel isolationLevel,
+        Func<CancellationToken, Task<bool>>? isCommitted, CancellationToken cancellationToken)
     {
         var strategy = Database.CreateExecutionStrategy();
         var attempt = 0;
+        // The outcome of an attempt whose commit was sent: if it is retried, the answer never came.
+        Result? unconfirmed = null;
         var result = await strategy.ExecuteAsync(async () =>
         {
-            // A retry starts from a clean context: the failed attempt's changes were rolled back in the database.
+            // A retry starts from a clean context: what the failed attempt tracked is not what the database holds.
             if (++attempt > 1)
                 ChangeTracker.Clear();
 
+            if (unconfirmed is not null && isCommitted is not null && await isCommitted(cancellationToken))
+                return unconfirmed;
+
+            unconfirmed = null;
             await using var transaction = await Database.BeginTransactionAsync(isolationLevel, cancellationToken);
             var outcome = await work(cancellationToken);
             if (outcome.IsSuccess)
+            {
+                unconfirmed = outcome;
                 await transaction.CommitAsync(cancellationToken);
+            }
 
             return outcome;
         });

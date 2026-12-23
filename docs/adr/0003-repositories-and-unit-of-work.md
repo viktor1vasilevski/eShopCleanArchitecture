@@ -12,9 +12,10 @@ ties the use cases to EF Core and makes them hard to test without a database.
   `GetPagedAsync`, `CountAsync`) with a `selector` – projections follow navigations without `Include`.
 - A **specific repository** only where an entity must be loaded with its children (`Include`) or needs EF Core
   directly: `IProductRepository`, `IReviewRepository`, `IDiscountRepository`, `ICategoryRepository` (row versions),
-  `IBasketRepository`, `IOrderRepository` (lines, order number sequence), `IOutboxRepository` (the claim).
+  `IBasketRepository`, `IOrderRepository` (lines, order number sequence), `IOutboxRepository` (the claim, forgetting one message).
 - **`IUnitOfWork` = `AppDbContext`** (same scoped instance). `SaveChangesAsync` returns a `Result`; unique index,
   foreign key and concurrency errors become `CommonErrors`. `ExecuteInTransactionAsync` when Identity saves on its own.
+  After a commit without an answer it asks the use case's `isCommitted` before it repeats the work (added 2026-12-23).
 - Filters and orderings are `System.Linq` expressions, not EF Core.
 
 ## Consequences

@@ -150,6 +150,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     [ADR 0018](adr/0018-shopping-assistant.md)).
 43. An e-mail when the shop fails – one alert rule in Azure, once a day, only for failures that need a person
     ([`43-error-alert.md`](prompts/43-error-alert.md)).
+44. When something fails half-way – a commit without an answer, a second step that fails, a change Identity refuses, a
+    message that cannot be saved: no wrong state and no wrong message ([`44-failure-paths.md`](prompts/44-failure-paths.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.
