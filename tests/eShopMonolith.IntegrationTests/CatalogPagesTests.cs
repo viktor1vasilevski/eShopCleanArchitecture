@@ -197,6 +197,38 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Searching_too_fast_is_limited_but_browsing_is_not()
+    {
+        // A second app instance on the same database, with a low limit just for this test.
+        await using var limited = factory.WithWebHostBuilder(b => b.UseSetting("RateLimiting:SearchPermitLimit", "2"));
+        using var visitor = limited.CreateClient();
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 2; i++)
+            statuses.Add((await visitor.GetAsync($"/?search=lamp{i}")).StatusCode);
+        var refused = await visitor.GetAsync("/?search=lamp2");
+        statuses.Add(refused.StatusCode);
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.TooManyRequests], statuses);
+        Assert.Contains("Please wait a minute and try again.", await refused.Content.ReadAsStringAsync());
+        // "Back to the shop" on that page must work.
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_empty_search_does_not_count_towards_the_search_limit()
+    {
+        await using var limited = factory.WithWebHostBuilder(b => b.UseSetting("RateLimiting:SearchPermitLimit", "1"));
+        using var visitor = limited.CreateClient();
+
+        foreach (var path in new[] { "/", "/?search=", "/?search=%20", "/?page=2" })
+            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync(path)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync("/?search=lamp")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await visitor.GetAsync("/?search=lamp")).StatusCode);
+    }
+
+    [Fact]
     public async Task Unknown_product_is_not_found()
     {
         using var visitor = factory.CreateClientWithoutRedirects();

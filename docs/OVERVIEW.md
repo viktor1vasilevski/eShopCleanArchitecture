@@ -152,6 +152,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     ([`43-error-alert.md`](prompts/43-error-alert.md)).
 44. When something fails half-way – a commit without an answer, a second step that fails, a change Identity refuses, a
     message that cannot be saved: no wrong state and no wrong message ([`44-failure-paths.md`](prompts/44-failure-paths.md)).
+45. A rate limit on the search – 30 a minute per visitor, so one script cannot use up the shared capacity of the paid
+    model; browsing stays free ([`45-search-rate-limit.md`](prompts/45-search-rate-limit.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

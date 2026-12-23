@@ -23,6 +23,9 @@ so that last rule matters most.
   distance. One SQL query, so paging stays right.
 - **Fallback, never an error**: no endpoint configured, a failing model or one slower than 2 s → search by name only,
   a warning without the search text, and the metric `shop.search.semantic` (`used`/`skipped`/`failed`).
+- **A visitor who searches too often is refused** (429, 30 a minute; added in Phase 45), not given the fallback: that is
+  for a model that is down. The capacity below is shared, so without a limit one script could take the search by meaning
+  away from everybody.
 - **Azure OpenAI** `text-embedding-3-small`, Global Standard, capacity 10K tokens/min (also the cost ceiling), keys off,
   managed identity. Code against `IEmbeddingGenerator` (Microsoft.Extensions.AI) behind the port `ITextEmbedder`.
 

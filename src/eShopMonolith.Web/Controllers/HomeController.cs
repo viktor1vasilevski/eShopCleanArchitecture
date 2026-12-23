@@ -4,8 +4,10 @@ using eShopMonolith.Application.Requests.Catalog;
 using eShopMonolith.Domain.Exceptions;
 using eShopMonolith.Web.Models;
 using eShopMonolith.Web.Models.Catalog;
+using eShopMonolith.Web.Options;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace eShopMonolith.Web.Controllers;
 
@@ -15,6 +17,7 @@ public sealed class HomeController(ICatalogService catalogService) : Controller
     public const int ProductsPerPage = 12;
 
     [HttpGet]
+    [EnableRateLimiting(RateLimitPolicies.Search)]
     public async Task<IActionResult> Index(string? search, Guid? categoryId, int page = 1, CancellationToken cancellationToken = default)
     {
         var request = new CatalogProductListRequest

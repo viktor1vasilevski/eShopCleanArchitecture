@@ -19,4 +19,7 @@ public sealed class RateLimitingOptions
 
     /// <summary>Messages to the shopping assistant per signed-in customer; each one is a paid call to a model.</summary>
     public int AssistantPermitLimit { get; set; } = 6;
+
+    /// <summary>Searches in the shop per signed-in customer, otherwise per IP address; a page of results counts too.</summary>
+    public int SearchPermitLimit { get; set; } = 30;
 }

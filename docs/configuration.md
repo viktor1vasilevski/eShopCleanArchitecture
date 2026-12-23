@@ -40,6 +40,7 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `RateLimiting:OrderPermitLimit` | 10 / min per customer | default | default | no |
 | `RateLimiting:McpPermitLimit` | 60 / min per IP | default | default | no |
 | `RateLimiting:AssistantPermitLimit` | 6 / min per customer | default | default | no |
+| `RateLimiting:SearchPermitLimit` | 30 / min per customer, not signed in: per IP | default | default | no |
 | `BackgroundWork:CheckInterval` | 30 s | default | default | no |
 | `BackgroundWork:SweepInterval` | 5 min | default | default | no |
 | `BackgroundWork:ActivityWindow` | 5 min | default | default | no |

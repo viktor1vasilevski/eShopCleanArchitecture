@@ -459,7 +459,9 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
   `Health:ReadyKey` is set (in Azure: a new random key per deployment, made by the pipeline and passed through Bicep),
   `/health/ready` answers only a caller with `X-Health-Key` (constant-time comparison, `SecretComparer`); everybody
   else gets a bare 404 and no check runs – an open probe would let anyone keep the serverless database awake (Phase 19).
-- Rate limiting: `auth` (login and registration, per IP), `reviews` and `orders` (per customer), `mcp` (the MCP endpoint, per IP).
+- Rate limiting: `auth` (login and registration, per IP), `reviews`, `orders` and `assistant` (per customer), `mcp` (the MCP
+  endpoint, per IP), `search` (per customer, otherwise per IP; only a request with a search text counts, so browsing and
+  the way back from the 429 page stay free).
   A POST without a valid anti-forgery token is refused (400) before the limiter, so it does not count.
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".
 
