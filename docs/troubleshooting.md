@@ -54,6 +54,18 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
   up and it is paused until the 1st (`AutoPause`, no charges). Check *Free monthly vCore seconds* on the database's
   Overview in the portal. → Wait for the next month. Wake-ups you do not need (an open SSMS connection, an MCP
   connector that Claude keeps calling) use the amount faster.
+- **The app does not start after the PayPal keys were set** → only some of the three are there; the log says *Set both
+  PayPalUs:ClientId and PayPalUs:ClientSecret, or neither*. → Set the missing one, or disable all three, and restart
+  (`azure-setup.md`, "PayPal").
+- **Checkout in Azure does not offer PayPal, or `/webhooks/paypal` answers 404** → the keys or the webhook id are missing or
+  disabled, or the app was not restarted after they were set.
+- **Paid at PayPal, but the order waits** → no message arrived. The sweep settles it after an hour, while somebody uses the shop. PayPal's
+  developer site lists every message it sent and the shop's answer. **400**: the log says *PayPal does not confirm a message*
+  → `PayPalUs--WebhookId` is not the id of this webhook. **503**: see the next entry. No message: the webhook has another address
+  or not the two kinds of event.
+- **The e-mail "the shop failed" names `503 POST /webhooks/paypal`** → PayPal or the waking database did not answer in time.
+  No customer saw it, and PayPal sends the message again. → Nothing to do, unless it comes every day: then look for the
+  warning *A message about a payment was not handled* in the log.
 - **Order e-mails arrive late** → the app was asleep; the outbox sends when it wakes. Nothing is lost. Check the spam
   folder: the sender is `DoNotReply@<guid>.azurecomm.net`.
 - **`/health/ready` answers 404** → it needs the current deployment's key in `X-Health-Key` (`azure-setup.md`, "Check

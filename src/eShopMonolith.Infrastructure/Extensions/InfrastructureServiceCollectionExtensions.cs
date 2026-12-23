@@ -71,12 +71,18 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOptions<PayPalOptions>()
             .Bind(payPalSection)
             .Validate(o => o.IsComplete,
-                $"Set both {PayPalOptions.SectionName}:ClientId and {PayPalOptions.SectionName}:ClientSecret, or neither.")
+                $"Set both {PayPalOptions.SectionName}:ClientId and {PayPalOptions.SectionName}:ClientSecret, or neither; {PayPalOptions.SectionName}:WebhookId only together with them.")
             .ValidateOnStart();
 
         services.AddSingleton<ISweepTask, PaymentSweepTask>();
 
-        if (payPalSection.Get<PayPalOptions>() is not { IsConfigured: true })
+        var payPal = payPalSection.Get<PayPalOptions>() ?? new PayPalOptions();
+        if (payPal.HasWebhook)
+            services.AddSingleton<IPaymentNotificationReader, PayPalNotificationReader>();
+        else
+            services.AddSingleton<IPaymentNotificationReader, DisabledPaymentNotificationReader>();
+
+        if (!payPal.IsConfigured)
         {
             services.AddSingleton<IPaymentGateway, DisabledPaymentGateway>();
             return;
@@ -91,6 +97,7 @@ public static class InfrastructureServiceCollectionExtensions
             // The gateway logs what matters; the default logging would add headers and addresses at its lowest level.
             .RemoveAllLoggers();
         services.AddSingleton<PayPalAccessTokens>();
+        services.AddSingleton<PayPalClient>();
         services.AddSingleton<PayPalGateway>();
         services.AddSingleton<IPaymentGateway>(serviceProvider => serviceProvider.GetRequiredService<PayPalGateway>());
     }

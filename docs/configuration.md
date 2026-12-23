@@ -35,7 +35,8 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `ShoppingAssistant:Deployment` | – (not set = no assistant; also needs `SemanticSearch:Endpoint`) | not set; to try it: User Secrets + `az login` | Bicep (`shopping-assistant`) | no |
 | `ShoppingAssistant:DailyMessageLimit` | 20 per customer and UTC day | default | default | no |
 | `Payments:HoldTime` | 1 h | default | default | no |
-| `PayPalUs:ClientId`, `PayPalUs:ClientSecret` | – (not set = payment on delivery only) | **User Secrets**, for PayPal's sandbox | – (Phase 48) | **yes** |
+| `PayPalUs:ClientId`, `PayPalUs:ClientSecret` | – (not set = payment on delivery only) | **User Secrets**, for PayPal's sandbox | **Key Vault**, by hand | **yes** |
+| `PayPalUs:WebhookId` | – (not set = `/webhooks/paypal` is a 404) | not set: PayPal cannot reach it | **Key Vault**, by hand | no, but it belongs to the two keys |
 | `Health:ReadyKey` | – (not set = `/health/ready` open) | not set | Bicep, new per deployment | short-lived |
 | `RateLimiting:AuthPermitLimit` | 10 / min per IP | default | default | no |
 | `RateLimiting:ReviewPermitLimit` | 10 / min per customer | default | default | no |
@@ -43,6 +44,7 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `RateLimiting:McpPermitLimit` | 60 / min per IP | default | default | no |
 | `RateLimiting:AssistantPermitLimit` | 6 / min per customer | default | default | no |
 | `RateLimiting:SearchPermitLimit` | 30 / min per customer, not signed in: per IP | default | default | no |
+| `RateLimiting:WebhookPermitLimit` | 60 / min per IP | default | default | no |
 | `BackgroundWork:CheckInterval` | 30 s | default | default | no |
 | `BackgroundWork:SweepInterval` | 5 min | default | default | no |
 | `BackgroundWork:ActivityWindow` | 5 min | default | default | no |
@@ -94,8 +96,9 @@ Studio completely and open it again:
 
 `Payments` and `PayPalUs` (Phase 47, [ADR 0019](adr/0019-online-payment-behind-a-port.md)): `HoldTime` is how long an unpaid
 order keeps its stock. It must be shorter than the 3 hours PayPal gives to take the money. The two keys belong to the sandbox
-seller and are set together; one without the other stops the start. How to get them:
-[README](../README.md#online-payment-with-paypals-sandbox-optional). The sandbox address is a constant in the code
+seller and are set together; one without the other, or a webhook id without the keys, stops the start. How to get them:
+[README](../README.md#online-payment-with-paypals-sandbox-optional); in Azure:
+[`azure-setup.md`](azure-setup.md#paypal-phase-48). The sandbox address is a constant in the code
 (`PayPalSandbox`), not a setting. `dotnet user-secrets list` prints the keys: do not run it where somebody or something can
 read along.
 

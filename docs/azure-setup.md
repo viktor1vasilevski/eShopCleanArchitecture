@@ -40,7 +40,8 @@ Budgets), not in Bicep: it holds the owner's e-mail address, which does not belo
   OpenAI. SQL is Entra-only; the storage account has shared keys disabled; Application Insights and Azure OpenAI have
   local (key) auth disabled, so the connection string and the endpoint are only addresses.
 - The pipeline uses **workload identity federation** (no client secret).
-- The only secrets – the first admin's e-mail and password – are set by you in Key Vault and never leave it.
+- The only secrets – the first admin's e-mail and password, and the keys of PayPal's sandbox – are set by you in Key Vault. No
+  file, pipeline or log contains them.
 
 ## One-time bootstrap (done 2026-11-09)
 Run in your own PowerShell window, signed in with `az login` to *Subscription 2*.
@@ -184,12 +185,12 @@ that reads the database (e.g. the shop's home page); a few seconds later the adm
 ```powershell
 $kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
 $app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
-az keyvault secret set --vault-name $kv --name Seed--Admin--Email --value "<your admin e-mail>"
+az keyvault secret set --vault-name $kv --name Seed--Admin--Email --value "<your admin e-mail>" --output none
 $pw = Read-Host "Admin password" -AsSecureString
-az keyvault secret set --vault-name $kv --name Seed--Admin--Password --value ([System.Net.NetworkCredential]::new('', $pw).Password)
+az keyvault secret set --vault-name $kv --name Seed--Admin--Password --value ([System.Net.NetworkCredential]::new('', $pw).Password) --output none
 az webapp restart -g rg-eshopmonolith -n $app
 ```
-(`Read-Host -AsSecureString` keeps the password out of the console history.) The password must meet the Identity
+(`Read-Host -AsSecureString` keeps the password out of the console history, `--output none` off the screen.) The password must meet the Identity
 policy (8+ characters, upper, lower, digit, symbol). After the admin exists, the secrets are no longer needed for
 login – changing the password happens in the app.
 
@@ -215,6 +216,61 @@ Vault entry: the only way in is a token the admin approves after signing in with
 
 Connecting Claude (in **one browser**), checking, disconnecting and "ask every time":
 [`mcp-server.md`](mcp-server.md).
+
+## PayPal (Phase 48)
+Optional. Without the keys the shop offers payment on delivery only. Only PayPal's **sandbox**: no real payment is possible.
+No new resource, permission or monthly cost. Azure and the developer's computer share one sandbox app for now, so Azure also hears of
+payments made locally; it does not know them and answers 200, but each such message can wake the database for an hour.
+
+### Switch it on
+1. **Tell PayPal the address.** [developer.paypal.com](https://developer.paypal.com) → *Apps & Credentials* → **Sandbox** → the
+   shop's app → *Webhooks* → *Add webhook*: the URL is `https://<app>.azurewebsites.net/webhooks/paypal`, the events are
+   **Checkout order approved** and **Payment capture completed**. Save; the list then shows the **Webhook ID**.
+2. **Put the three values into Key Vault**, in your own PowerShell window (`az login` first). They are typed at a prompt, so they
+   are neither on the screen nor in the console's history. Paste with a **right click**; Ctrl+V may enter one wrong character, and
+   the number of characters shows it: the keys have about 80, the webhook id 17.
+   ```powershell
+   $kv = az keyvault list -g rg-eshopmonolith --query "[0].name" -o tsv
+   $app = az webapp list -g rg-eshopmonolith --query "[0].name" -o tsv
+   function Set-PayPalSecret($name) {
+       $typed = Read-Host "$name (right click to paste)" -AsSecureString
+       $value = [System.Net.NetworkCredential]::new('', $typed).Password.Trim()
+       az keyvault secret set --vault-name $kv --name "PayPalUs--$name" "--value=$value" --output none
+       if ($LASTEXITCODE -eq 0) { "$name saved, $($value.Length) characters" } else { "$name was NOT saved" }
+   }
+   'ClientId', 'ClientSecret', 'WebhookId' | ForEach-Object { Set-PayPalSecret $_ }
+   ```
+   Set all three in one go: with a key missing the app does not start.
+3. **Restart**, because the app reads Key Vault only when it starts:
+   ```powershell
+   az webapp restart -g rg-eshopmonolith -n $app
+   ```
+4. **Check**: the address answers 400 (it is on and refuses a message without a signature); 404 means it is still off.
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" -X POST -d "{}" "https://$app.azurewebsites.net/webhooks/paypal"
+   ```
+   Then pay as the sandbox buyer and close the browser right after approving: the order becomes *Placed* by itself.
+
+### Change a key
+Add a second secret in PayPal's app, set it with `Set-PayPalSecret ClientSecret` (step 2 defines it), restart, pay once, and only
+then remove the old secret at PayPal. While the keys are shared, the User Secrets on the developer's computer need the new one too.
+Keys of **another** PayPal app: first settle everything, as below, because it does not know the old payments; it also needs a webhook of its own.
+
+### Switch it off
+Without the keys the shop no longer asks PayPal: an open payment would stay open and hold its stock, an open refund would not be
+sent. So first see that nothing is open, in the portal's *Query editor* (as under "Two-factor sign-in"):
+```sql
+SELECT Status, COUNT(*) AS Payments FROM Payments WHERE Status IN (1, 3, 5) GROUP BY Status; -- 1 not paid yet, 3 refund on its way, 5 refund refused
+```
+No rows: disable the three secrets and restart. A disabled secret is skipped, and `--enabled true` brings it back.
+```powershell
+'ClientId', 'ClientSecret', 'WebhookId' | ForEach-Object {
+    az keyvault secret set-attributes --vault-name $kv --name "PayPalUs--$_" --enabled false --output none
+}
+az webapp restart -g rg-eshopmonolith -n $app
+```
+Rows: use the shop for a while. An unpaid order is settled after an hour, and refunds are sent again, but only while somebody uses the shop. A refused
+refund (5) needs a person: the order's page in the admin area says what to do.
 
 ## Check it
 - `https://<app>.azurewebsites.net/health` → `Healthy` (process up); `/health/ready` → database + blob storage (the

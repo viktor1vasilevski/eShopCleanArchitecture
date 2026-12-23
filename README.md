@@ -17,7 +17,7 @@ resources.
 - **Rich domain model** – entities with private setters, factories and intent-named methods that protect their own rules
 - **Transactional outbox** – an order and its e-mail are saved in one transaction; a background service sends the e-mail
 - **Online payment** – PayPal's sandbox behind a port: lost answers, crossing requests and refunds without a common
-  transaction
+  transaction; a webhook that believes nobody
 - **Audit trail** – who changed what, when and how (browser, Claude, background), in the same transaction
 - **MCP server with OAuth 2.1** – the admin use cases as tools for Claude; access needs an admin with two-factor sign-in
 - **Search by meaning** – embeddings from Azure OpenAI in a `vector` column of the same SQL database, made in the
@@ -147,7 +147,8 @@ dotnet user-secrets set "PayPalUs:ClientId" "<client id>" --project src/eShopMon
 dotnet user-secrets set "PayPalUs:ClientSecret" "<secret>" --project src/eShopMonolith.Web
 ```
 Checkout then shows the *Pay with PayPal* button. An order that is not paid within an hour is cancelled while somebody uses the
-shop.
+shop. PayPal cannot send its messages to `localhost`, so a payment whose customer did not come back is found after an hour. In
+Azure: [`docs/azure-setup.md`](docs/azure-setup.md#paypal-phase-48).
 
 ### Telemetry locally (optional)
 

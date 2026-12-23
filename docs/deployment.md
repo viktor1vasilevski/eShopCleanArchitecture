@@ -51,18 +51,20 @@ Environment `eshopmonolith-dev` with an **Exclusive lock**: one deployment at a 
 4. **SQL access**: `dotnet run scripts/grant-sql-access.cs` creates the app identity's database user (idempotent).
 5. **Web app**: `AzureWebApp@1`, Linux, `DOTNETCORE|10.0`.
 6. **Smoke test**: `/health/ready` with `X-Health-Key` until 200 (20 × 15 s – a paused database and a cold F1 app
-   need time), then `GET /` → 200 and `POST /mcp` without a token → 401 (MCP on) or 404 (off).
+   need time), then `GET /` → 200, `POST /mcp` without a token → 401 (MCP on) or 404 (off), and `POST /webhooks/paypal`
+   without a signature → 400 (PayPal's messages on) or 404 (off).
 
 ## 2. Environment and topology
 One environment, `dev`, in resource group `rg-eshopmonolith`. No staging slot (F1 has none).
 
 ```
-Browser / Claude ──HTTPS──► App Service F1 (Linux, app-eshopmonolith-dev-…)
+Browser / Claude / PayPal's messages ──HTTPS──► App Service F1 (Linux, app-eshopmonolith-dev-…)
                               │ user-assigned managed identity id-eshopmonolith-dev (no keys anywhere)
                               ├──► Azure SQL serverless, free offer (sql-…, Germany West Central) – Entra-only
                               ├──► Storage account, container product-images – shared keys off; a lifecycle rule
                               │    deletes unsaved form images (temp/) after a day
-                              ├──► Key Vault (RBAC) – the seed admin's e-mail and password
+                              ├──► Key Vault (RBAC) – the seed admin's e-mail and password, PayPal's sandbox keys
+                              ├──► PayPal's sandbox (outside Azure) – with those keys; without them no online payment
                               ├──► Communication Services + Email (Azure-managed domain) – order and account e-mails
                               ├──► Application Insights → Log Analytics (daily cap 0.1 GB)
                               └──► Azure OpenAI (keys off) – text-embedding-3-small for the search by meaning,
@@ -75,7 +77,7 @@ Pipeline ──workload identity federation──► service connection sc-eshop
 |---|---|---|
 | Bicep app settings (`infra/main.bicep`) | everything that is not a secret, created with the resources | `KeyVault__Uri`, `AZURE_CLIENT_ID`, `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, `AllowedHosts`, `Shop__PublicBaseUrl`, `Mcp__Enabled`, `BlobStorage__ServiceUri`, `BlobStorage__ContainerName`, `Email__Endpoint`, `Email__SenderAddress`, `APPLICATIONINSIGHTS_CONNECTION_STRING`, connection string `eShopMonolith` (`Authentication=Active Directory Default`, no password) |
 | Bicep, per deployment | the readiness key, new every time | `Health__ReadyKey` |
-| Key Vault, set **by hand** | the only real secrets | `Seed--Admin--Email`, `Seed--Admin--Password` (`azure-setup.md`) |
+| Key Vault, set **by hand** | the only real secrets | `Seed--Admin--Email`, `Seed--Admin--Password`, `PayPalUs--ClientId`, `PayPalUs--ClientSecret`, `PayPalUs--WebhookId` (`azure-setup.md`) |
 | `appsettings.json` | defaults for every environment | log levels (EF Core commands and OpenIddict at *Warning*) |
 
 `ASPNETCORE_ENVIRONMENT` is not set, so Azure runs as `Production`: no migrations at start-up, the admin is seeded in

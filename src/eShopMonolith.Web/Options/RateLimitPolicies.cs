@@ -8,4 +8,5 @@ public static class RateLimitPolicies
     public const string Mcp = "mcp";
     public const string Assistant = "assistant";
     public const string Search = "search";
+    public const string Webhook = "webhook";
 }

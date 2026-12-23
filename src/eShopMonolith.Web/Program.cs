@@ -5,6 +5,7 @@ using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Mcp;
 using eShopMonolith.Web.Observability;
 using eShopMonolith.Web.Security;
+using eShopMonolith.Web.Webhooks;
 using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -61,8 +62,9 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStatusCodePagesWithReExecute("/Home/HttpStatus", "?code={0}");
 
-// /mcp answers a program, not a person: bare status codes instead of the HTML status page; 404 when not configured.
+// Both answer a program, not a person: bare status codes instead of the HTML status page; 404 when not configured.
 app.UseShopMcp();
+app.UsePaymentWebhook();
 
 app.UseHttpsRedirection();
 app.UseShopCulture();
@@ -78,6 +80,7 @@ app.MapStaticAssets();
 app.MapShopHealthChecks();
 
 app.MapShopMcp();
+app.MapPaymentWebhook();
 
 app.MapControllerRoute(
         name: "areas",

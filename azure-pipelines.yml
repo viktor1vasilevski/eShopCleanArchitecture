@@ -5,7 +5,7 @@
 #                                             tests, browser tests, package).
 #   Push to main only:                        Deploy_Dev, only if Build (incl. all tests) passed
 #                                             (Bicep what-if + deploy -> migration bundle -> SQL access -> app
-#                                             -> smoke test /health/ready, /, /mcp).
+#                                             -> smoke test /health/ready, /, /mcp, /webhooks/paypal).
 # Described for people in docs/deployment.md.
 # Microsoft-hosted Ubuntu agents ship with Docker (Testcontainers) and the Azure CLI.
 
@@ -371,9 +371,11 @@ stages:
                 # serverless database needs up to a minute to resume (and an F1 app a cold start). Without the key of
                 # this deployment the probe answers 404 (Phase 19). A secret variable reaches a script only through env.
                 #
-                # Then two pages that need no secret (Phase 20), once the app is ready:
+                # Then three addresses that need no secret (Phase 20), once the app is ready:
                 #   GET /          -> 200: the layout, a view and the catalog queries render.
                 #   POST /mcp      -> 401 (MCP on, no token) or 404 (MCP off): the MCP part started. A 500 means it broke.
+                #   POST /webhooks/paypal -> 400 (on, no signature) or 404 (off). A 200 means that the shop believes anybody. This
+                #                     request asks neither PayPal nor the database.
                 - script: |
                     set -u
                     base="https://$(webAppHostName)"
@@ -393,6 +395,8 @@ stages:
                     echo "GET / -> $home"
                     mcp=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -X POST -H "Content-Type: application/json" -d '{}' "$base/mcp" || true)
                     echo "POST /mcp without a token -> $mcp"
+                    webhook=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 -X POST -H "Content-Type: application/json" -d '{}' "$base/webhooks/paypal" || true)
+                    echo "POST /webhooks/paypal without a signature -> $webhook"
 
                     failed=""
                     [ "$home" = "200" ] || { echo "##vso[task.logissue type=error]Smoke test failed: GET / returned $home, expected 200."; failed=yes; }
@@ -400,7 +404,11 @@ stages:
                       401|404) ;;
                       *) echo "##vso[task.logissue type=error]Smoke test failed: POST /mcp returned $mcp, expected 401 or 404."; failed=yes ;;
                     esac
+                    case "$webhook" in
+                      400|404) ;;
+                      *) echo "##vso[task.logissue type=error]Smoke test failed: POST /webhooks/paypal returned $webhook, expected 400 or 404."; failed=yes ;;
+                    esac
                     [ -z "$failed" ]
-                  displayName: Smoke test (/health/ready, /, /mcp)
+                  displayName: Smoke test (/health/ready, /, /mcp, /webhooks/paypal)
                   env:
                     HEALTH_READY_KEY: $(healthReadyKey)

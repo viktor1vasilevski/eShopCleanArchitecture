@@ -22,4 +22,7 @@ public sealed class RateLimitingOptions
 
     /// <summary>Searches in the shop per signed-in customer, otherwise per IP address; a page of results counts too.</summary>
     public int SearchPermitLimit { get; set; } = 30;
+
+    /// <summary>Messages to the payment webhook per IP address; each one can be a question to PayPal.</summary>
+    public int WebhookPermitLimit { get; set; } = 60;
 }

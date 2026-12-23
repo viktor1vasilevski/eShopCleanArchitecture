@@ -160,6 +160,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     PayPal, the browser proves nothing; an unpaid order is cancelled after an hour, a cancelled one refunded; the shop
     sells in US dollars ([`47-paypal-payment.md`](prompts/47-paypal-payment.md),
     [ADR 0019](adr/0019-online-payment-behind-a-port.md)).
+48. PayPal in Azure – the sandbox keys come from Key Vault, and PayPal tells the shop about a payment when the customer never
+    comes back; the message is checked, and only names the payment ([`48-paypal-in-azure.md`](prompts/48-paypal-in-azure.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

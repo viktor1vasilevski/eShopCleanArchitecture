@@ -38,6 +38,7 @@ dotnet test tests/eShopMonolith.IntegrationTests --filter "FullyQualifiedName~<T
 | 12 | [Search by meaning](#12-search-by-meaning) | embeddings, vectors in SQL, an AI service that may fail | Integration tests |
 | 13 | [The shopping assistant](#13-the-shopping-assistant) | tools for a model, trust nothing it writes, limits and cost | Application tests |
 | 14 | [Online payment](#14-online-payment) | two systems without a common transaction, steps that can be repeated | Integration tests |
+| 15 | [A webhook](#15-a-webhook) | another system calls yours: who is speaking, and what to believe | Integration tests |
 
 ---
 
@@ -525,6 +526,34 @@ cleverer transaction but steps that are saved one by one and can be repeated. Ex
 **Try it.** In `PayPalGateway.RefundAsync`, delete the two lines that return `Refunded` when the capture's status is already
 `"REFUNDED"`. Run `Money_that_is_already_back_is_not_sent_again` – it fails: PayPal forgets a request id after some hours,
 so a refund repeated the next day would be a second refund.
+
+---
+
+## 15. A webhook
+
+**Why.** The customer approved the payment and the phone died. Nobody comes back, and asking PayPal every minute would keep the
+database awake. So PayPal calls the shop. But the address is public: anybody can send "order 5 is paid". And messages get
+lost, repeated and mixed up. Explained in [`architecture.md` → Online payment](architecture.md#online-payment-phase-47) and
+[ADR 0019](adr/0019-online-payment-behind-a-port.md); the keys in Azure in [`azure-setup.md`](azure-setup.md#paypal-phase-48).
+
+**Stops.**
+1. [`PaymentWebhook`](../src/eShopMonolith.Web/Webhooks/PaymentWebhook.cs) – the public address: a size limit that does not believe the
+   sender, a rate limit, and status codes that tell PayPal whether to send the message again.
+2. [`PaymentNotificationService`](../src/eShopMonolith.Application/Services/PaymentNotificationService.cs) – the order of the
+   steps: first who is speaking, then the database. The message only names a payment; `PaymentCollector` from tour 14 does the rest.
+3. [`PayPalNotificationReader`](../src/eShopMonolith.Infrastructure/Payments/PayPalNotificationReader.cs) – PayPal is asked
+   "did you send this?". Three answers, not two: yes, no, and "we do not know".
+4. [`RawJsonConverter`](../src/eShopMonolith.Infrastructure/Payments/RawJsonConverter.cs) – why the message is passed on byte by byte.
+5. [`ProgramAddressExtensions`](../src/eShopMonolith.Web/Extensions/ProgramAddressExtensions.cs) – a program wants a status code, not a page.
+
+**Proof.** [`PayPalWebhookTests`](../tests/eShopMonolith.IntegrationTests/PayPalWebhookTests.cs) (over HTTP: twice, crossing with the
+customer, invented, too large, without a database),
+[`PayPalNotificationTests`](../tests/eShopMonolith.IntegrationTests/PayPalNotificationTests.cs) and
+[`PaymentNotificationServiceTests`](../tests/eShopMonolith.Application.Tests/Services/PaymentNotificationServiceTests.cs).
+
+**Try it.** In `RawJsonConverter.Write`, read the message and write it again instead of passing it on:
+`JsonDocument.Parse(value).RootElement.WriteTo(writer);`. Run `The_message_reaches_PayPal_letter_by_letter` – it fails: it is the same
+JSON, but no longer the same text, and the signature is over the text.
 
 ---
 

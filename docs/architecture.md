@@ -174,17 +174,23 @@ every step is saved before the next one starts and can be repeated. [ADR 0019](a
 Checkout [Online] ──► order AwaitingPayment + Payment Started, stock taken   (one transaction)
    └► PaymentService.StartAsync ──► IPaymentGateway.StartAsync ──► save reference + approval address ──► browser to PayPal
 customer approves ──► /Payments/Approved/{order} ─┐
-customer never comes back ──► PaymentSweepTask ───┴► PaymentCollector: ask ► capture ► compare amount ► Order.ConfirmPayment
+PayPal sends a message ──► /webhooks/paypal ──────┤
+nobody reports it (1 h) ──► PaymentSweepTask ─────┴► PaymentCollector: ask ► capture ► compare amount ► Order.ConfirmPayment
                                                        paid ──► Placed, e-mail      not paid after 1 h ──► Cancelled, stock back
 Cancel of a paid order ──► Payment RefundPending (same transaction) ──► PaymentRefunder, repeated by the sweep ──► Refunded
 ```
 - **Port**: `IPaymentGateway`. `PayPalGateway` (Orders v2 and Payments v2 over `HttpClient`) is the only class that knows
   PayPal; without the keys in `PayPalUs` it is `DisabledPaymentGateway`, and checkout offers payment on delivery only.
+- **PayPal's message** (`Web/Webhooks/PaymentWebhook` → `PaymentNotificationService`): public address, no cookie, no anti-forgery
+  token. `IPaymentNotificationReader` asks PayPal whether it sent the message, byte by byte as it came, *before* the database is
+  touched, so a stranger cannot wake it. Then the message only names a payment. Answers: 200 (done, or nothing to do – also for a
+  payment this shop does not know), 400 (not from PayPal), 413 (over 64 KB), 429, 503 (PayPal or the database does not answer: PayPal
+  sends it again). It can contain the buyer's name and e-mail, so it is never stored or logged. Without `PayPalUs:WebhookId` a 404.
 - **Unknown is not "no"**: no answer (`ProviderUnavailable`) ends a sweep's round, an answer that does not help
   (`ProviderRejected`) skips one payment. Neither cancels anything. A state PayPal adds one day is not guessed.
 - **Once, however often asked**: every changing request carries a `PayPal-Request-Id`. PayPal remembers it only for hours, so
   a refund first asks whether the money is already back.
-- **Crossing**: the return page, a second tab, a cancel and the sweep may meet. The row versions of `Order` and `Payment`
+- **Crossing**: the return page, a second tab, PayPal's message, a cancel and the sweep may meet. The row versions of `Order` and `Payment`
   let one win; the others read again (`PaymentCollector`, 3 attempts). Money for an order cancelled meanwhile goes back.
 - **`Payment`** belongs to `Order` (1:1, own table and `RowVersion`, FK *Restrict*). It keeps nothing about the payer, so it
   stays when the account is deleted. An `AwaitingPayment` order cannot be shipped, is not in the sales figures, and blocks
@@ -472,7 +478,8 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
   header; they cannot check the browser's behaviour.
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429) – only through the status-code-pages middleware; called
-  directly the page answers 404, so nobody can produce fake 500s with `?code=500`.
+  directly the page answers 404, so nobody can produce fake 500s with `?code=500`. Addresses that a program calls (`/mcp`,
+  `/webhooks/paypal`) answer bare status codes, and 404 when switched off (`UseProgramAddress`).
 - **Cookies** (Phase 12, `AuthCookieExtensions`): sign-in, anti-forgery and TempData are `Secure` outside Development
   (the anti-forgery cookie had no `Secure` flag before – its default is "never"); `HttpOnly`; sign-in `SameSite=Lax`.
   The security stamp is checked every **5 minutes** (default 30): a blocked customer or a changed password ends
@@ -496,7 +503,7 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
   `/health/ready` answers only a caller with `X-Health-Key` (constant-time comparison, `SecretComparer`); everybody
   else gets a bare 404 and no check runs – an open probe would let anyone keep the serverless database awake (Phase 19).
 - Rate limiting: `auth` (login and registration, per IP), `reviews`, `orders` and `assistant` (per customer), `mcp` (the MCP
-  endpoint, per IP), `search` (per customer, otherwise per IP; only a request with a search text counts, so browsing and
+  endpoint, per IP), `webhook` (PayPal's messages, per IP), `search` (per customer, otherwise per IP; only a request with a search text counts, so browsing and
   the way back from the 429 page stay free).
   A POST without a valid anti-forgery token is refused (400) before the limiter, so it does not count.
 - Customer pages (`Profile`, `Reviews`) require the `Customer` role; someone else's review is "not found".

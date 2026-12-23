@@ -50,8 +50,8 @@ Still only the PayPal **Sandbox**: test money, no real payment is possible.
 ## Build
 Tests come first. Each step ends with 0 warnings and the fast tests.
 
-1. **Application** – `IPaymentProcessor.FinishAsync(providerReference)`: finds the payment and runs the collector. A small
-   port `IPaymentNotifications` that turns a raw message into "this payment", "nothing for us", "not genuine" or "do not
+1. **Application** – the use case `IPaymentNotificationService.HandleAsync`: finds the payment and runs the collector. A small
+   port, `IPaymentNotificationReader`, turns a raw message into "this payment", "nothing for us", "not genuine" or "do not
    know". Orders and checkout do not change, and cPay could implement it later.
 2. **Infrastructure** – the PayPal class for it, `PayPalOptions.WebhookId` (refused at start-up without the two keys);
    `FakePayPal` learns to confirm a message.
@@ -81,7 +81,7 @@ After the merge and its deployment Azure still offers payment on delivery only. 
 
 ### Switching it off
 Without the keys the shop no longer asks PayPal, so an open payment would stay open and hold its stock. So: first see in the
-admin that no order awaits payment and no refund is open, then delete the secrets and restart.
+admin that no order awaits payment and no refund is open, then disable the secrets and restart. (Disabled, not deleted: the app skips them too, and they can be switched on again.)
 
 ## Not in this phase
 - Real payments. The sandbox address stays a constant.
@@ -93,14 +93,25 @@ admin that no order awaits payment and no refund is open, then delete the secret
 - cPay.
 
 ## To check while building
-- Where the message about a capture carries PayPal's order id. If not reliably: our own payment id, which the shop sends
-  with every purchase (`custom_id`).
+- The daily e-mail "the shop failed" (Phase 43) counts every 503, so also one of this address, although no customer saw it. As
+  with the assistant (A6 there): if it turns out to be noise, the query leaves it out. `troubleshooting.md` explains it.
+- ~~Where the message about a capture carries PayPal's order id~~ `supplementary_data.related_ids.order_id`. If it is missing
+  one day, the shop logs a warning and the sweep finishes the payment.
 - How long PayPal waits for an answer. Its documentation does not say; a cold start plus a paused database can take a
   minute. Even if PayPal hangs up, its next attempt succeeds.
 - Whether a message can be confirmed only once, or again when it is repeated.
 
 ## Status
-- [ ] Plan approved
-- [ ] Built (branch `feature/paypal-azure`)
+- [x] Plan approved (2026-12-23), with the keys shared by both places for now
+- [ ] Built (branch `feature/paypal-azure`), step by step; the owner looks at each step before the next one
+  - [x] Step 1, the use case. It runs against fakes; nothing calls it yet
+  - [x] Step 2, the connection to PayPal, against a fake PayPal that checks every byte of a message. Two questions of this plan
+    are answered by PayPal's published specification: a message about money carries the order id
+    (`supplementary_data.related_ids.order_id`), and the check answers only `SUCCESS` or `FAILURE`. Still nothing calls it
+  - [x] Step 3, the public address `POST /webhooks/paypal` and the sentence under the button. Tried with a fake PayPal, and its
+    limits also on the real web server. A message over 64 KB is a 413, and more than 60 a minute from one address a 429
+  - [x] Step 4, the smoke test. Its script was tried with pretended answers; the first real run is the deployment
+  - [x] Step 5, the docs. The commands of `azure-setup.md` were run with a pretended Azure. All five test projects passed, the
+    integration and browser tests twice; a click in `LayoutTests` that sometimes came before the menu was open now waits
 - [ ] Merged and deployed
 - [ ] Switched on and tried in Azure

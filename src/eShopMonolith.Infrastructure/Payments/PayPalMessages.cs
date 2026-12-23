@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace eShopMonolith.Infrastructure.Payments;
 
 // Only what the shop needs from PayPal's answers. They also contain the payer's name, e-mail and address: those are not
@@ -33,3 +35,26 @@ internal sealed record PayPalProblem(string? Name, string? DebugId, IReadOnlyLis
 }
 
 internal sealed record PayPalProblemDetail(string? Issue);
+
+/// <summary>A message PayPal sends by itself (webhook).</summary>
+internal sealed record PayPalEvent(string? EventType, PayPalEventResource? Resource)
+{
+    public override string ToString() => EventType ?? nameof(PayPalEvent);
+}
+
+/// <param name="Id">Of the order or of the money, depending on the message.</param>
+internal sealed record PayPalEventResource(string? Id, PayPalSupplementaryData? SupplementaryData);
+
+internal sealed record PayPalSupplementaryData(PayPalRelatedIds? RelatedIds);
+
+internal sealed record PayPalRelatedIds(string? OrderId);
+
+/// <param name="WebhookEvent">The message itself.</param>
+internal sealed record PayPalSignatureCheck(
+    string AuthAlgo, string CertUrl, string TransmissionId, string TransmissionSig, string TransmissionTime, string WebhookId,
+    [property: JsonConverter(typeof(RawJsonConverter))] ReadOnlyMemory<byte> WebhookEvent)
+{
+    public override string ToString() => nameof(PayPalSignatureCheck);
+}
+
+internal sealed record PayPalSignatureAnswer(string? VerificationStatus);

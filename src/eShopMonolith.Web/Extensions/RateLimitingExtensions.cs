@@ -30,6 +30,9 @@ public static class RateLimitingExtensions
             // Per client IP, after authorization: it limits calls that carry a valid token.
             options.AddPolicy(RateLimitPolicies.Mcp, context => FixedWindow(ByIp(context), limits.McpPermitLimit));
 
+            // Per client IP: anybody can call it. PayPal sends a refused message again.
+            options.AddPolicy(RateLimitPolicies.Webhook, context => FixedWindow(ByIp(context), limits.WebhookPermitLimit));
+
             // Only a search: browsing calls no model, and "Back to the shop" on the 429 page must always work.
             options.AddPolicy(RateLimitPolicies.Search, context => string.IsNullOrWhiteSpace(context.Request.Query["search"])
                 ? RateLimitPartition.GetNoLimiter("browsing")

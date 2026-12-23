@@ -70,6 +70,7 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
         builder.UseSetting("RateLimiting:ReviewPermitLimit", "10000");
         builder.UseSetting("RateLimiting:OrderPermitLimit", "10000");
         builder.UseSetting("RateLimiting:McpPermitLimit", "10000");
+        builder.UseSetting("RateLimiting:WebhookPermitLimit", "10000");
         builder.UseSetting("RateLimiting:AssistantPermitLimit", "10000");
         builder.UseSetting("RateLimiting:SearchPermitLimit", "10000");
         // Low, so AssistantTests reaches it quickly; every test uses a customer of its own.

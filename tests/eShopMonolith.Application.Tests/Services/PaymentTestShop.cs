@@ -44,6 +44,10 @@ internal sealed class PaymentTestShop : IDisposable
         new(Orders, Bank, Collector, Refunder, Events, UnitOfWork, new PaymentSettings(TimeSpan.FromHours(1)), Clock,
             Meters.Metrics, Logger<PaymentProcessor>());
 
+    public FakePaymentNotificationReader Reader { get; } = new();
+
+    public PaymentNotificationService Notifications => new(Reader, Orders, Bank, Collector, Logger<PaymentNotificationService>());
+
     public OrderEventRecorder Events => new(Outbox, Directory, Clock);
 
     private PaymentCollector Collector => new(Orders, Bank, Refunder, Events, UnitOfWork, Clock, Meters.Metrics, Logger<PaymentCollector>());
@@ -52,11 +56,13 @@ internal sealed class PaymentTestShop : IDisposable
 
     public IEnumerable<FakeLogRecord> LoggedErrors => _log.GetSnapshot().Where(r => r.Level == LogLevel.Error);
 
+    public IEnumerable<FakeLogRecord> LoggedWarnings => _log.GetSnapshot().Where(r => r.Level == LogLevel.Warning);
+
     /// <summary>An order of 2 icons (60.00) that waits for its payment.</summary>
-    public Order PlaceOnline(DateTime? placedAtUtc = null)
+    public Order PlaceOnline(DateTime? placedAtUtc = null, string? provider = null)
     {
         var order = Order.PlaceForOnlinePayment(
-            $"2026-{Orders.Items.Count:D6}", Ana, Address(), [(Icon, 2, PriceQuote.Regular(30m))], Bank.Provider);
+            $"2026-{Orders.Items.Count:D6}", Ana, Address(), [(Icon, 2, PriceQuote.Regular(30m))], provider ?? Bank.Provider);
         order.CreatedAt(placedAtUtc ?? Now);
         order.Payment!.CreatedAt(placedAtUtc ?? Now);
         Orders.Items.Add(order);
