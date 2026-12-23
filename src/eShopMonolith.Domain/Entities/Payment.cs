@@ -13,6 +13,7 @@ namespace eShopMonolith.Domain.Entities;
 ///    │                                                   ▲
 ///    ├──money for an order cancelled meanwhile────────────┤
 ///    └──► Expired ──money after all──────────────────────┘
+/// Started or Expired ──another amount──► NeedsReview: a person decides
 /// </code>
 /// </summary>
 public sealed class Payment : Entity
@@ -38,7 +39,7 @@ public sealed class Payment : Entity
     /// <summary>Where the customer approves the payment. Whoever has it can pay: never log it.</summary>
     public string? ApprovalUrl { get; private set; }
 
-    /// <summary>The provider's id of the money taken; a refund needs it.</summary>
+    /// <summary>The provider's id of the money taken, also of the wrong amount; a refund needs it.</summary>
     public string? CaptureReference { get; private set; }
 
     public DateTime? CompletedAtUtc { get; private set; }
@@ -78,7 +79,7 @@ public sealed class Payment : Entity
 
     public void MarkRefundFailed() => EndRefund(PaymentStatus.RefundFailed);
 
-    /// <summary><c>false</c> if this money was recorded before.</summary>
+    /// <summary><c>false</c> if this money was recorded before, or is not the amount of the order.</summary>
     internal bool Complete(string captureReference, decimal amount, string currency, DateTime utcNow)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(captureReference);
@@ -86,11 +87,14 @@ public sealed class Payment : Entity
         if (Status is not (PaymentStatus.Started or PaymentStatus.Expired))
             return false;
 
+        CaptureReference = captureReference;
         if (amount != Amount || currency != Currency)
-            throw new DomainException(DomainErrorCodes.PaymentAmountMismatch, "The amount paid is not the amount of the order.");
+        {
+            Status = PaymentStatus.NeedsReview;
+            return false;
+        }
 
         Status = PaymentStatus.Completed;
-        CaptureReference = captureReference;
         CompletedAtUtc = utcNow;
         return true;
     }

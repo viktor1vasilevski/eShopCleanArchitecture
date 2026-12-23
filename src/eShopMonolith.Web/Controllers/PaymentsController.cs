@@ -43,8 +43,8 @@ public sealed class PaymentsController(IPaymentService paymentService, IOrderSer
         if (order.IsFailure)
             return NotFound();
 
-        // An old link, opened after the order was paid another way, must not say that nothing was charged.
-        if (order.Value.Status == OrderStatus.AwaitingPayment)
+        // An old link, opened after money was taken another way, must not say that nothing was charged.
+        if (order.Value is { Status: OrderStatus.AwaitingPayment, Payment.Status: PaymentStatus.Started })
             TempData.SetErrorMessage(PaymentErrors.NotPaid.Message);
         return RedirectToOrder(id);
     }

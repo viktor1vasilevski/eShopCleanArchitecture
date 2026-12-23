@@ -88,6 +88,10 @@ internal sealed class CredentialService(
         SignInResult result;
         if (request.IsRecoveryCode)
         {
+            // Identity checks the lockout before an authenticator code, but not before a recovery code.
+            if (await userManager.IsLockedOutAsync(user))
+                return Result.Failure(AccountErrors.LockedOut);
+
             result = await signInManager.TwoFactorRecoveryCodeSignInAsync(TwoFactorCodeRules.NormalizeRecoveryCode(request.Code));
             // Identity does not count wrong recovery codes; here they count, so the lockout limits guessing them too.
             if (!result.Succeeded && !result.IsLockedOut)

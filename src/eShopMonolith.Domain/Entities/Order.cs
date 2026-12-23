@@ -145,7 +145,8 @@ public sealed class Order : Entity
 
     /// <summary>
     /// The provider told the shop's server that it took the money. Money for an order that was cancelled or expired
-    /// meanwhile is recorded too, to be refunded: a cancel and a payment can always cross.
+    /// meanwhile is recorded too, to be refunded: a cancel and a payment can always cross. Another amount than the order's
+    /// changes only the payment (<see cref="PaymentStatus.NeedsReview"/>).
     /// </summary>
     /// <returns><c>true</c> if this made it a placed order; <c>false</c> if it did not, or was reported before.</returns>
     public bool ConfirmPayment(string captureReference, decimal amount, string currency, DateTime utcNow)
@@ -170,11 +171,10 @@ public sealed class Order : Entity
     /// </summary>
     public void ExpirePayment()
     {
-        var payment = RequiredPayment();
+        // First, because it can refuse: then the order is untouched.
+        RequiredPayment().Expire();
         if (Status == OrderStatus.AwaitingPayment)
             Cancel();
-
-        payment.Expire();
     }
 
     public void Ship() => MoveTo(OrderStatus.Shipped, "Only a placed order can be shipped.", OrderStatus.Placed);

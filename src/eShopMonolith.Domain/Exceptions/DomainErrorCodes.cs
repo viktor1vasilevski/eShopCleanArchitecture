@@ -65,7 +65,6 @@ public static class DomainErrorCodes
     public const string OrderStillOpen = "Order.StillOpen";
 
     public const string PaymentInvalidTransition = "Payment.InvalidTransition";
-    public const string PaymentAmountMismatch = "Payment.AmountMismatch";
 
     public const string DiscountNameRequired = "Discount.NameRequired";
     public const string DiscountNameTooLong = "Discount.NameTooLong";

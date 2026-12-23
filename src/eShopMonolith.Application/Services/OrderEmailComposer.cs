@@ -28,7 +28,9 @@ public static class OrderEmailComposer
                     : $"Please have {total} ready: you pay on delivery.")),
             OrderEventType.Cancelled => (
                 $"Your order {message.OrderNumber} was cancelled",
-                $"Your order {message.OrderNumber} was cancelled. " + (message.Paid ? moneyBack : "Nothing will be charged.")),
+                $"Your order {message.OrderNumber} was cancelled. " + (message.PaymentInReview
+                    ? "The amount you paid does not match the order. We are looking into it and will send your money back."
+                    : message.Paid ? moneyBack : "Nothing will be charged.")),
             OrderEventType.PaymentExpired => (
                 $"Your order {message.OrderNumber} was cancelled",
                 $"Your order {message.OrderNumber} was cancelled because it was not paid in time. Nothing was charged.\n\n" +

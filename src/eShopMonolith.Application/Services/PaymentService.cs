@@ -8,8 +8,8 @@ using eShopMonolith.Domain.Enums;
 namespace eShopMonolith.Application.Services;
 
 /// <summary>
-/// Whether an order can still be paid is decided by its status alone, never by the clock: otherwise the customer could
-/// read "nothing was charged" just before the background work takes the money.
+/// Whether an order can still be paid is decided by its status and its payment's, never by the clock: otherwise the
+/// customer could read "nothing was charged" just before the background work takes the money.
 /// </summary>
 internal sealed class PaymentService(
     IOrderRepository orders, IPaymentGateway gateway, PaymentCollector collector, IUnitOfWork unitOfWork) : IPaymentService
@@ -29,7 +29,7 @@ internal sealed class PaymentService(
         var order = await FindAsync(userId, orderId, cancellationToken);
         if (order is null)
             return Result.Failure<string>(OrderErrors.NotFound);
-        if (WhyNotPayable(order.Status) is { } reason)
+        if (WhyNotPayable(order.Status, order.PaymentStatus) is { } reason)
             return Result.Failure<string>(reason);
         if (order.ApprovalUrl is { } known)
             return Result.Success(known);
@@ -46,7 +46,7 @@ internal sealed class PaymentService(
 
         // A second tab may have saved the same purchase first.
         var current = await FindAsync(userId, orderId, cancellationToken);
-        if (current is not null && WhyNotPayable(current.Status) is { } changed)
+        if (current is not null && WhyNotPayable(current.Status, current.PaymentStatus) is { } changed)
             return Result.Failure<string>(changed);
 
         return current?.ApprovalUrl is { } theirs ? Result.Success(theirs) : Result.Failure<string>(saved.Error);
@@ -60,7 +60,7 @@ internal sealed class PaymentService(
         var order = await FindAsync(userId, orderId, cancellationToken);
         if (order is null)
             return Result.Failure(OrderErrors.NotFound);
-        if (WhyNotPayable(order.Status) is { } reason)
+        if (WhyNotPayable(order.Status, order.PaymentStatus) is { } reason)
             return reason == PaymentErrors.AlreadyPaid ? Result.Success() : Result.Failure(reason);
         if (order.ProviderReference is null)
             return Result.Failure(PaymentErrors.NotPaid);
@@ -74,28 +74,31 @@ internal sealed class PaymentService(
         var order = await orders.GetWithPaymentAsync(orderId, cancellationToken);
         if (order?.Payment is not { } payment)
             return Result.Failure(OrderErrors.NotFound);
-        if (WhyNotPayable(order.Status) is { } reason)
+        if (WhyNotPayable(order.Status, payment.Status) is { } reason)
             return Result.Failure(reason);
 
         var recorded = DomainResult.Try(() => payment.RecordStart(providerReference, approvalUrl));
         return recorded.IsSuccess ? await unitOfWork.SaveChangesAsync(cancellationToken) : recorded;
     }
 
-    private static Error? WhyNotPayable(OrderStatus status) => status switch
+    private static Error? WhyNotPayable(OrderStatus status, PaymentStatus payment) => (status, payment) switch
     {
-        OrderStatus.AwaitingPayment => null,
-        OrderStatus.Cancelled => PaymentErrors.OrderCancelled,
+        // First: whatever became of the order, no refund is on its way by itself.
+        (_, PaymentStatus.NeedsReview) => PaymentErrors.AmountMismatch,
+        (OrderStatus.AwaitingPayment, _) => null,
+        (OrderStatus.Cancelled, _) => PaymentErrors.OrderCancelled,
         _ => PaymentErrors.AlreadyPaid,
     };
 
     private Task<PayableOrder?> FindAsync(string userId, Guid orderId, CancellationToken cancellationToken) =>
         orders.FirstOrDefaultAsync(
             o => new PayableOrder(
-                o.Status, o.Number, o.Payment!.Id, o.Payment.Amount, o.Payment.Currency, o.Payment.ProviderReference, o.Payment.ApprovalUrl),
+                o.Status, o.Payment!.Status, o.Number, o.Payment.Id, o.Payment.Amount, o.Payment.Currency, o.Payment.ProviderReference, o.Payment.ApprovalUrl),
             o => o.Id == orderId && o.Customer != null && o.Customer.UserId == userId
                 && o.Payment != null && o.Payment.Provider == gateway.Provider,
             cancellationToken);
 
     private sealed record PayableOrder(
-        OrderStatus Status, string Number, Guid PaymentId, decimal Amount, string Currency, string? ProviderReference, string? ApprovalUrl);
+        OrderStatus Status, PaymentStatus PaymentStatus, string Number, Guid PaymentId, decimal Amount, string Currency,
+        string? ProviderReference, string? ApprovalUrl);
 }

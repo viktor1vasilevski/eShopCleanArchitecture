@@ -41,7 +41,9 @@ public sealed class OrderTools(IOrderAdminService orderService)
 
     [McpServerTool(Name = "GetOrder", Title = "Get order", ReadOnly = true, OpenWorld = false)]
     [Description("Returns one order with its delivery address and its lines (product, quantity, price paid, discount), "
-        + "and how it is paid: paymentMethod OnDelivery, or Online with the payment's provider, status and transaction id. Amounts are in USD.")]
+        + "and how it is paid: paymentMethod OnDelivery, or Online with the payment's provider, status and transaction id. "
+        + "Payment status NeedsReview: the provider took another amount than the order's, and the admin must solve it there by hand. "
+        + "Amounts are in USD.")]
     public async Task<CallToolResult> GetOrderAsync(
         [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
         CancellationToken cancellationToken = default) =>
@@ -59,7 +61,7 @@ public sealed class OrderTools(IOrderAdminService orderService)
 
     [McpServerTool(Name = "CancelOrder", Title = "Cancel order", Destructive = true, OpenWorld = false)]
     [Description("Cancels an order in status Placed or AwaitingPayment and gives its stock back (not a shipped or delivered one). "
-        + "This cannot be undone, the customer gets an e-mail, and an order paid online is refunded automatically.")]
+        + "This cannot be undone, the customer gets an e-mail, and an order paid online is refunded automatically - except when its payment status is NeedsReview.")]
     public async Task<CallToolResult> CancelOrderAsync(
         [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
         CancellationToken cancellationToken = default) =>

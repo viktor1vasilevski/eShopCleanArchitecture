@@ -56,6 +56,17 @@
                         @payment.Provider refused the refund. Send the money back by hand: find the transaction in your @payment.Provider account.
                     </div>
                 }
+                else if (payment.Status == PaymentStatus.NeedsReview)
+                {
+                    <div class="alert alert-danger mt-3 mb-0" role="alert">
+                        @payment.Provider took another amount than the order's. Nothing happens by itself: find the transaction in your
+                        @payment.Provider account and send the money back by hand.
+                        @if (Model.Status == OrderStatus.AwaitingPayment)
+                        {
+                            <text>Then cancel this order, to give its stock back.</text>
+                        }
+                    </div>
+                }
             </div>
         }
         <div class="admin-card">
@@ -63,7 +74,11 @@
             @switch (Model.Status)
             {
                 case OrderStatus.AwaitingPayment:
-                    <p class="admin-card-text">Waiting for the customer to pay. An order that is not paid in time is cancelled by itself.</p>
+                    <p class="admin-card-text">
+                        @(Model.Payment is { Status: PaymentStatus.NeedsReview }
+                            ? "The payment needs your attention: see above."
+                            : "Waiting for the customer to pay. An order that is not paid in time is cancelled by itself.")
+                    </p>
                     <form method="post" asp-action="Cancel" asp-route-id="@Model.Id" data-confirm="Cancel this order and give its stock back?">
                         <button type="submit" class="btn btn-outline-danger w-100">Cancel order</button>
                     </form>

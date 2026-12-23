@@ -1,12 +1,10 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Diagnostics;
-using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Responses.Payment;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Enums;
-using eShopMonolith.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace eShopMonolith.Application.Services;
@@ -63,17 +61,13 @@ internal sealed partial class PaymentCollector(
 
         if (saved.IsFailure)
         {
-            if (saved.Error.Code != DomainErrorCodes.PaymentAmountMismatch)
-            {
-                LogNotRecorded(orderId, saved.Error.Code);
-                return saved;
-            }
-
-            LogAmountMismatch(orderId, money.Amount, money.Currency);
-            return Result.Failure(PaymentErrors.AmountMismatch);
+            LogNotRecorded(orderId, saved.Error.Code);
+            return saved;
         }
 
-        // Only once committed: a metric must not count what was rolled back.
+        // Only once committed: a metric must not count what was rolled back, nor an alarm be raised twice.
+        if (change == MoneyChange.WrongAmount)
+            LogAmountMismatch(orderId, money.Amount, money.Currency);
         if (change is MoneyChange.OrderPlaced or MoneyChange.TooLate)
             metrics.PaymentFinished(PaymentOutcomes.Completed);
         if (change == MoneyChange.OrderPlaced)
@@ -84,9 +78,12 @@ internal sealed partial class PaymentCollector(
             await refunder.RefundAsync(orderId, CancellationToken.None);
         }
 
-        return change is MoneyChange.OrderPlaced or MoneyChange.PaidBefore
-            ? Result.Success()
-            : Result.Failure(PaymentErrors.OrderCancelled);
+        return change switch
+        {
+            MoneyChange.OrderPlaced or MoneyChange.PaidBefore => Result.Success(),
+            MoneyChange.WrongAmount or MoneyChange.InReviewBefore => Result.Failure(PaymentErrors.AmountMismatch),
+            _ => Result.Failure(PaymentErrors.OrderCancelled),
+        };
     }
 
     private async Task<(Result Saved, MoneyChange Change)> TryRecordAsync(Guid orderId, ProviderPayment money)
@@ -98,26 +95,26 @@ internal sealed partial class PaymentCollector(
             if (order?.Payment is not { } payment)
                 return Result.Failure(OrderErrors.NotFound);
 
-            var isNews = payment.CompletedAtUtc is null;
-            var confirmed = DomainResult.Try(() => order.ConfirmPayment(
-                money.CaptureReference!, money.Amount, money.Currency, timeProvider.GetUtcNow().UtcDateTime));
-            if (confirmed.IsFailure)
-                return Result.Failure(confirmed.Error);
+            var isNews = payment.CaptureReference is null;
+            order.ConfirmPayment(money.CaptureReference!, money.Amount, money.Currency, timeProvider.GetUtcNow().UtcDateTime);
 
             var isCancelled = order.Status == OrderStatus.Cancelled;
-            change = (isNews, isCancelled) switch
+            change = (isNews, payment.Status == PaymentStatus.NeedsReview, isCancelled) switch
             {
-                (true, false) => MoneyChange.OrderPlaced,
-                (true, true) => MoneyChange.TooLate,
-                (false, false) => MoneyChange.PaidBefore,
-                (false, true) => MoneyChange.ReturnedBefore,
+                (true, true, _) => MoneyChange.WrongAmount,
+                (false, true, _) => MoneyChange.InReviewBefore,
+                (true, _, false) => MoneyChange.OrderPlaced,
+                (true, _, true) => MoneyChange.TooLate,
+                (false, _, false) => MoneyChange.PaidBefore,
+                (false, _, true) => MoneyChange.ReturnedBefore,
             };
             if (!isNews)
                 return Result.Success();
 
-            await events.RecordAsync(order, isCancelled ? OrderEventType.PaymentReturned : OrderEventType.Placed, ct);
+            if (change != MoneyChange.WrongAmount)
+                await events.RecordAsync(order, isCancelled ? OrderEventType.PaymentReturned : OrderEventType.Placed, ct);
             return await unitOfWork.SaveChangesAsync(ct);
-        }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Payment!.CompletedAtUtc != null, ct), cancellationToken: CancellationToken.None);
+        }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Payment!.CaptureReference != null, ct), cancellationToken: CancellationToken.None);
 
         return (saved, change);
     }
@@ -130,6 +127,10 @@ internal sealed partial class PaymentCollector(
         /// <summary>The order was cancelled meanwhile: the money goes back.</summary>
         TooLate = 3,
         ReturnedBefore = 4,
+
+        /// <summary>Not the order's amount: a person decides.</summary>
+        WrongAmount = 5,
+        InReviewBefore = 6,
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The provider gave no usable answer about the payment of order {OrderId} ({Error}).")]
