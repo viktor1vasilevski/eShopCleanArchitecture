@@ -66,4 +66,4 @@ No migration, no new setting, no Azure resource, no cost.
   - The first browser test clicked twice at full speed and passed without the guard, because the browser merges such
     clicks. The test now keeps the page open with a "204 No Content" answer and checks that the button is disabled.
   - Not tested: the button is usable again when the browser's Back button restores the page (`pageshow`)
-- [ ] Merged and deployed
+- [x] Merged (PR #23) and deployed (2026-12-23, run 20261223.11), smoke test passed
