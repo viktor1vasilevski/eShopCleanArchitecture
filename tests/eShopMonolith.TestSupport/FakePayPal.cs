@@ -1,14 +1,16 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using eShopMonolith.Application.Requests.Payment;
 
 namespace eShopMonolith.TestSupport;
 
 /// <summary>
-/// PayPal's server in memory, speaking the messages of its published specification (Orders v2, Payments v2). It signs
+/// PayPal's server in memory, speaking the messages of its published specification (Orders v2, Payments v2, Webhooks v1). It signs
 /// its callers in, remembers <c>PayPal-Request-Id</c>, and answers with the payer's personal data, as the real one does.
 /// </summary>
 public sealed class FakePayPal
@@ -23,6 +25,7 @@ public sealed class FakePayPal
     /// <summary>New for every run, so nothing in the repository looks like a key.</summary>
     public string ClientId { get; } = $"client-{Guid.NewGuid():N}";
     public string ClientSecret { get; } = $"secret-{Guid.NewGuid():N}";
+    public string WebhookId { get; } = $"{Guid.NewGuid():N}"[..17].ToUpperInvariant();
 
     public int TokenLifetimeSeconds { get; set; } = 32_400;
 
@@ -47,6 +50,23 @@ public sealed class FakePayPal
 
     public static string Problem(string name, string issue) =>
         $$"""{"name":"{{name}}","debug_id":"b1d1f06c7246c","message":"The request failed.","details":[{"issue":"{{issue}}","description":"Why."}]}""";
+
+    /// <summary>The message PayPal sends when an order was approved or its money arrived.</summary>
+    public PaymentNotification Message(string eventType, FakePayPalOrder order) => Sign(order.MessageJson(eventType));
+
+    /// <summary>Any text, really sent by PayPal.</summary>
+    public PaymentNotification Sign(string body)
+    {
+        var (id, time) = (Guid.NewGuid().ToString(), "2026-12-23T20:00:00Z");
+        return new PaymentNotification(new Dictionary<string, string>
+        {
+            ["Paypal-Transmission-Id"] = id,
+            ["Paypal-Transmission-Time"] = time,
+            ["Paypal-Transmission-Sig"] = Signature(id, time, WebhookId, body),
+            ["Paypal-Cert-Url"] = "https://api.sandbox.paypal.com/v1/notifications/certs/CERT-1",
+            ["Paypal-Auth-Algo"] = "SHA256withRSA",
+        }, Encoding.UTF8.GetBytes(body));
+    }
 
     public HttpMessageHandler CreateHandler() => new Handler(this);
 
@@ -73,6 +93,7 @@ public sealed class FakePayPal
             ("POST", ["v2", "checkout", "orders", var id, "capture"]) => WithOrder(id, Capture),
             ("GET", ["v2", "payments", "captures", var id]) => WithCapture(id, o => Json(HttpStatusCode.OK, o.CaptureJson().ToJsonString())),
             ("POST", ["v2", "payments", "captures", var id, "refund"]) => WithCapture(id, o => Refund(o, body)),
+            ("POST", ["v1", "notifications", "verify-webhook-signature"]) => Verify(body),
             _ => Json(HttpStatusCode.NotFound, Problem("RESOURCE_NOT_FOUND", "INVALID_URI")),
         };
     }
@@ -115,6 +136,21 @@ public sealed class FakePayPal
             order.CaptureStatus = "REFUNDED";
         return Json(HttpStatusCode.Created, JsonSerializer.Serialize(new { id = "1JU08902781691411", status = order.RefundStatus }));
     }
+
+    /// <summary>Over the text as it was sent: a message that was read and written again is no longer the same.</summary>
+    private HttpResponseMessage Verify(string body)
+    {
+        using var json = JsonDocument.Parse(body);
+        string Text(string name) => json.RootElement.GetProperty(name).GetString()!;
+        var expected = Signature(
+            Text("transmission_id"), Text("transmission_time"), WebhookId, json.RootElement.GetProperty("webhook_event").GetRawText());
+        var isGenuine = Text("webhook_id") == WebhookId && Text("transmission_sig") == expected
+            && Text("auth_algo") == "SHA256withRSA" && Text("cert_url").StartsWith("https://api.sandbox.paypal.com/", StringComparison.Ordinal);
+        return Json(HttpStatusCode.OK, $$"""{"verification_status":"{{(isGenuine ? "SUCCESS" : "FAILURE")}}"}""");
+    }
+
+    private string Signature(string id, string time, string webhookId, string body) => Convert.ToBase64String(
+        HMACSHA256.HashData(Encoding.UTF8.GetBytes(ClientSecret), Encoding.UTF8.GetBytes($"{id}|{time}|{webhookId}|{body}")));
 
     private HttpResponseMessage WithOrder(string id, Func<FakePayPalOrder, HttpResponseMessage> answer) =>
         _orders.TryGetValue(id, out var order) ? answer(order) : Json(HttpStatusCode.NotFound, Problem("RESOURCE_NOT_FOUND", "INVALID_RESOURCE_ID"));
@@ -166,6 +202,22 @@ public sealed class FakePayPalOrder(string id, string amount, string currency)
                 new JsonObject { ["href"] = $"https://api-m.sandbox.paypal.com/v2/checkout/orders/{Id}", ["rel"] = "self", ["method"] = "GET" },
                 new JsonObject { ["href"] = ApprovalUrl, ["rel"] = "payer-action", ["method"] = "GET" }),
         }.ToJsonString();
+    }
+
+    internal string MessageJson(string eventType)
+    {
+        var isAboutMoney = eventType.StartsWith("PAYMENT.", StringComparison.Ordinal);
+        var resource = isAboutMoney ? CaptureJson() : JsonNode.Parse(ToJson())!;
+        if (isAboutMoney)
+            resource["supplementary_data"] = new JsonObject { ["related_ids"] = new JsonObject { ["order_id"] = Id } };
+
+        return new JsonObject
+        {
+            ["id"] = "WH-1",
+            ["event_type"] = eventType,
+            ["resource_type"] = isAboutMoney ? "capture" : "checkout-order",
+            ["resource"] = resource,
+        }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
     internal JsonObject CaptureJson() => new()

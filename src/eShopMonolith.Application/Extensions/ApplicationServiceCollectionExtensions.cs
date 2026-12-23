@@ -40,6 +40,7 @@ public static class ApplicationServiceCollectionExtensions
 
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPaymentProcessor, PaymentProcessor>();
+        services.AddScoped<IPaymentNotificationService, PaymentNotificationService>();
         services.AddScoped<PaymentCollector>();
         services.AddScoped<PaymentRefunder>();
 

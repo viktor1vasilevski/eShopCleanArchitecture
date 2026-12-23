@@ -2,7 +2,6 @@ using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Security;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 
@@ -46,8 +45,7 @@ public static class HealthCheckExtensions
             return checks(context);
 
         // A probe answers a program: no HTML status page. And "not found" tells a scanner nothing.
-        if (context.Features.Get<IStatusCodePagesFeature>() is { } statusCodePages)
-            statusCodePages.Enabled = false;
+        context.SkipStatusPage();
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return Task.CompletedTask;
     };

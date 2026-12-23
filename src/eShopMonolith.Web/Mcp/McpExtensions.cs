@@ -3,11 +3,11 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Domain.Constants;
+using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Mcp.OAuth;
 using eShopMonolith.Web.Mcp.Tools;
 using eShopMonolith.Web.Options;
 using eShopMonolith.Web.Services;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -82,28 +82,11 @@ public static class McpExtensions
         return services;
     }
 
-    /// <summary>
-    /// After <c>UseStatusCodePages…</c>: for <see cref="Path"/> a 401/429 stays a status code, not an HTML page. Off, it
-    /// answers a plain <b>404</b> itself: routing would say 405 for a POST, and the re-run status page a 400.
-    /// </summary>
+    /// <summary>After <c>UseStatusCodePages…</c>: a 401/429 stays a status code. Off, <see cref="Path"/> is a 404.</summary>
     public static IApplicationBuilder UseShopMcp(this WebApplication app)
     {
         var enabled = app.Services.GetRequiredService<IOptions<McpOptions>>().Value.Enabled;
-
-        return app.Use((context, next) =>
-        {
-            if (!context.Request.Path.StartsWithSegments(Path))
-                return next(context);
-
-            if (context.Features.Get<IStatusCodePagesFeature>() is { } statusCodePages)
-                statusCodePages.Enabled = false;
-
-            if (enabled)
-                return next(context);
-
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            return Task.CompletedTask;
-        });
+        return app.UseProgramAddress(Path, _ => enabled);
     }
 
     /// <summary>Only when switched on.</summary>

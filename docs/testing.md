@@ -122,6 +122,11 @@ work leaves payments alone in the tests; call `IPaymentProcessor.FinishOpenAsync
 own against `FakePayPal`, which answers with the messages of PayPal's published specification. No test reaches PayPal, and no
 test loads User Secrets (environment `Testing`), so none can use your keys.
 
+**PayPal's messages**: `FakePayPal.Message(eventType, order)` is a message as PayPal sends it, `Sign(body)` signs any text; one
+changed letter and `FakePayPal` no longer confirms it. `new PayPalShop(factory)` starts the whole shop with `FakePayPal`
+instead of the bank: `ApprovedAsync()` is a customer who approved and has not come back, `PostAsync(message)` sends a message over
+HTTP (`PayPalWebhookTests`). Real messages were only tried by hand, in Azure: PayPal cannot reach a test.
+
 Blob storage: resolve `BlobServiceClient` from `factory.Services` to check which blobs exist (see `ProductImageTests`).
 Fake images only need the right first bytes (the app checks the header, it does not decode the picture).
 

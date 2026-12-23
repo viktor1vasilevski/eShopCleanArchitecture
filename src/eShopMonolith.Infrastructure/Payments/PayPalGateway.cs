@@ -1,14 +1,10 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text.Json;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Payment;
 using eShopMonolith.Application.Responses.Payment;
 using eShopMonolith.Application.Responses.Shared;
-using eShopMonolith.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
 
 namespace eShopMonolith.Infrastructure.Payments;
@@ -18,8 +14,7 @@ namespace eShopMonolith.Infrastructure.Payments;
 /// something carries a <c>PayPal-Request-Id</c>, so PayPal does it once – but it remembers the id only for hours (6 for an
 /// order), so whatever may be repeated later asks for the state first.
 /// </summary>
-internal sealed partial class PayPalGateway(
-    IHttpClientFactory clients, PayPalAccessTokens tokens, ILogger<PayPalGateway> logger) : IPaymentGateway
+internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalGateway> logger) : IPaymentGateway
 {
     private const string BrandName = "eShopMonolith";
 
@@ -62,7 +57,7 @@ internal sealed partial class PayPalGateway(
             },
         };
 
-        var answer = await SendAsync<PayPalOrder>(
+        var answer = await client.SendAsync<PayPalOrder>(
             HttpMethod.Post, "v2/checkout/orders", start.PaymentId.ToString("N"), body, cancellationToken);
         if (answer.IsFailure)
             return Result.Failure<StartedPayment>(answer.Error);
@@ -77,7 +72,7 @@ internal sealed partial class PayPalGateway(
 
     public async Task<Result<ProviderPayment>> GetAsync(string providerReference, CancellationToken cancellationToken = default)
     {
-        var answer = await SendAsync<PayPalOrder>(HttpMethod.Get, OrderPath(providerReference), null, null, cancellationToken);
+        var answer = await client.SendAsync<PayPalOrder>(HttpMethod.Get, OrderPath(providerReference), null, null, cancellationToken);
         if (answer.IsFailure)
             return Result.Failure<ProviderPayment>(answer.Error);
 
@@ -89,7 +84,7 @@ internal sealed partial class PayPalGateway(
 
     public async Task<Result<ProviderPayment>> CaptureAsync(string providerReference, CancellationToken cancellationToken = default)
     {
-        var answer = await SendAsync<PayPalOrder>(
+        var answer = await client.SendAsync<PayPalOrder>(
             HttpMethod.Post, $"{OrderPath(providerReference)}/capture", $"capture-{providerReference}", new { }, cancellationToken);
         if (answer.IsFailure)
             return Result.Failure<ProviderPayment>(answer.Error);
@@ -114,7 +109,7 @@ internal sealed partial class PayPalGateway(
     public async Task<Result<RefundOutcome>> RefundAsync(PaymentRefund refund, CancellationToken cancellationToken = default)
     {
         var path = $"v2/payments/captures/{Uri.EscapeDataString(refund.CaptureReference)}";
-        var capture = await SendAsync<PayPalCapture>(HttpMethod.Get, path, null, null, cancellationToken);
+        var capture = await client.SendAsync<PayPalCapture>(HttpMethod.Get, path, null, null, cancellationToken);
         if (capture.IsFailure)
             return Result.Failure<RefundOutcome>(capture.Error);
         if (capture.Value.Body?.Status is not { } status)
@@ -122,7 +117,7 @@ internal sealed partial class PayPalGateway(
         if (status == "REFUNDED")
             return Result.Success(RefundOutcome.Refunded);
 
-        var answer = await SendAsync<PayPalRefund>(
+        var answer = await client.SendAsync<PayPalRefund>(
             HttpMethod.Post, $"{path}/refund", $"refund-{refund.PaymentId:N}",
             new { Amount = Money(refund.Amount, refund.Currency) }, cancellationToken);
         if (answer.IsFailure)
@@ -144,7 +139,7 @@ internal sealed partial class PayPalGateway(
     }
 
     /// <summary>A state PayPal adds one day must not be guessed: it is a rejected answer until somebody maps it.</summary>
-    private Result<ProviderPayment> Read(string operation, Answer<PayPalOrder> answer)
+    private Result<ProviderPayment> Read(string operation, PayPalAnswer<PayPalOrder> answer)
     {
         switch (answer.Body?.Status)
         {
@@ -182,86 +177,11 @@ internal sealed partial class PayPalGateway(
     private static bool IsPayPalPage(string? link) =>
         Uri.TryCreate(link, UriKind.Absolute, out var url) && url.GetLeftPart(UriPartial.Authority) == PayPalSandbox.Pages.GetLeftPart(UriPartial.Authority);
 
-    private Result<T> Rejected<T, TBody>(string operation, Answer<TBody> answer)
+    private Result<T> Rejected<T, TBody>(string operation, PayPalAnswer<TBody> answer)
     {
         LogRejected(operation, (int)answer.Status, answer.Problem?.Issue, answer.Problem?.DebugId);
         return Result.Failure<T>(PaymentErrors.ProviderRejected);
     }
-
-    /// <summary>Succeeds with whatever PayPal says about this request; fails when it says nothing.</summary>
-    private async Task<Result<Answer<T>>> SendAsync<T>(
-        HttpMethod method, string path, string? requestId, object? body, CancellationToken cancellationToken)
-        where T : class
-    {
-        var operation = $"{method} {path}";
-        try
-        {
-            using var client = clients.CreateClient(PayPalOptions.HttpClientName);
-            var token = await tokens.GetAsync(refused: null, cancellationToken);
-            var response = await SendOnceAsync(client, method, path, requestId, body, token, cancellationToken);
-            if (response.StatusCode == HttpStatusCode.Unauthorized)
-            {
-                response.Dispose();
-                token = await tokens.GetAsync(refused: token, cancellationToken);
-                response = await SendOnceAsync(client, method, path, requestId, body, token, cancellationToken);
-            }
-
-            using (response)
-            {
-                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500)
-                {
-                    LogUnavailable(null, operation, (int)response.StatusCode);
-                    return Result.Failure<Answer<T>>(PaymentErrors.ProviderUnavailable);
-                }
-
-                return Result.Success(response.IsSuccessStatusCode
-                    ? new Answer<T>(response.StatusCode, await ReadJsonAsync<T>(response, cancellationToken), null)
-                    : new Answer<T>(response.StatusCode, null, await ReadJsonAsync<PayPalProblem>(response, cancellationToken)));
-            }
-        }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            LogUnavailable(ex, operation, null);
-            return Result.Failure<Answer<T>>(PaymentErrors.ProviderUnavailable);
-        }
-        catch (HttpRequestException ex)
-        {
-            LogUnavailable(ex, operation, (int?)ex.StatusCode);
-            return Result.Failure<Answer<T>>(PaymentErrors.ProviderUnavailable);
-        }
-    }
-
-    private static async Task<HttpResponseMessage> SendOnceAsync(
-        HttpClient client, HttpMethod method, string path, string? requestId, object? body, string token, CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (requestId is not null)
-            request.Headers.Add("PayPal-Request-Id", requestId);
-        if (body is not null)
-            request.Content = JsonContent.Create(body, options: PayPalJson.Options);
-
-        return await client.SendAsync(request, cancellationToken);
-    }
-
-    /// <summary><c>null</c> if it is not JSON, e.g. a maintenance page: the callers treat that as a useless answer.</summary>
-    private static async Task<T?> ReadJsonAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
-        where T : class
-    {
-        try
-        {
-            return await response.Content.ReadFromJsonAsync<T>(PayPalJson.Options, cancellationToken);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private sealed record Answer<T>(HttpStatusCode Status, T? Body, PayPalProblem? Problem);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "PayPal did not answer {Operation} (status {Status}).")]
-    private partial void LogUnavailable(Exception? exception, string operation, int? status);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "PayPal's answer to \"{Operation}\" does not help: status {Status}, issue {Issue}, debug id {DebugId}.")]
     private partial void LogRejected(string operation, int status, string? issue, string? debugId);

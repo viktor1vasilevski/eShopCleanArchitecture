@@ -28,4 +28,8 @@ public static class PaymentErrors
 
     public static readonly Error AmountMismatch = new(
         "Payment.AmountMismatch", "The amount paid does not match the order. We are looking into it.");
+
+    /// <summary>For the caller of the webhook, not for a customer.</summary>
+    public static readonly Error NotificationNotGenuine = new(
+        "Payment.NotificationNotGenuine", "The message was not sent by the payment service.");
 }

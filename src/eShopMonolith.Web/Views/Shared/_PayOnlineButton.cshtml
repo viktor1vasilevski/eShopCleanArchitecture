@@ -1,7 +1,14 @@
 @using eShopMonolith.Domain.Enums
 @model string
+@{
+    var isPayPal = Model == "PayPal";
+}
 @* The button is the choice of the payment method: checkout has no other field for it. *@
 <button type="submit" name="PaymentMethod" value="@PaymentMethod.Online" aria-label="Pay with @Model"
-        class="btn pay-online @(Model == "PayPal" ? "pay-online-paypal" : "btn-primary") w-100">
+        class="btn pay-online @(isPayPal ? "pay-online-paypal" : "btn-primary") w-100">
     <span>Pay with</span> <partial name="_ProviderLogo" model="Model" />
 </button>
+@if (isPayPal)
+{
+    <p class="small text-center mt-2 mb-0">Test shop: use a PayPal sandbox account. No real money is charged.</p>
+}
