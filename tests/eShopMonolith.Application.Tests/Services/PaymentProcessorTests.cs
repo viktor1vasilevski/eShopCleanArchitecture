@@ -124,6 +124,39 @@ public sealed class PaymentProcessorTests : IDisposable
         Assert.Equal(OrderStatus.Cancelled, other.Status);
     }
 
+    [Fact]
+    public async Task The_wrong_amount_raises_one_alarm_not_one_every_round()
+    {
+        var (order, purchase) = await _shop.StartAsync(LongAgo);
+        purchase.Amount = 1m;
+        purchase.Approve();
+
+        await _shop.Processor.FinishOpenAsync();
+        await _shop.Processor.FinishOpenAsync();
+
+        Assert.Equal((OrderStatus.AwaitingPayment, PaymentStatus.NeedsReview), StateOf(order));
+        Assert.Single(_shop.LoggedErrors);
+    }
+
+    [Fact]
+    public async Task The_wrong_amount_found_after_a_cancel_is_left_to_a_person()
+    {
+        var (order, purchase) = await _shop.StartAsync(LongAgo);
+        purchase.Amount = 1m;
+        purchase.Approve();
+        purchase.LosesCaptureAnswer = true;
+        await _shop.Payments.ConfirmAsync(UserId, order.Id);
+        order.Cancel();
+
+        await _shop.Processor.FinishOpenAsync();
+        await _shop.Processor.FinishOpenAsync();
+
+        Assert.Equal((OrderStatus.Cancelled, PaymentStatus.NeedsReview), StateOf(order));
+        Assert.Equal(0m, purchase.Refunded);
+        Assert.Empty(_shop.Emails);
+        Assert.Single(_shop.LoggedErrors);
+    }
+
     // ---- The customer cancelled an order that was not paid ----
 
     [Fact]

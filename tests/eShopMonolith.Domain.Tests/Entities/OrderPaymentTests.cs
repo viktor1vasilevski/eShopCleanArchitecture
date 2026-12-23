@@ -95,14 +95,54 @@ public sealed class OrderPaymentTests
     [Theory]
     [InlineData(59.99, "USD")]
     [InlineData(60, "EUR")]
-    public void Another_amount_or_currency_does_not_pay_the_order(decimal amount, string currency)
+    public void Another_amount_or_currency_does_not_pay_the_order_and_needs_a_person(decimal amount, string currency)
     {
         var order = PlaceOnline();
 
-        AssertRefused(DomainErrorCodes.PaymentAmountMismatch, () => Confirm(order, amount, currency));
+        Assert.False(Confirm(order, amount, currency));
 
         Assert.Equal(OrderStatus.AwaitingPayment, order.Status);
-        Assert.Equal(PaymentStatus.Started, order.Payment!.Status);
+        Assert.Equal(PaymentStatus.NeedsReview, order.Payment!.Status);
+        // The admin finds the money at the provider by it.
+        Assert.Equal("CAPTURE-1", order.Payment.CaptureReference);
+        Assert.Null(order.Payment.CompletedAtUtc);
+    }
+
+    [Fact]
+    public void A_payment_that_needs_a_person_is_not_completed_or_expired_by_the_program()
+    {
+        var order = PlaceOnline();
+        Confirm(order, amount: 1m);
+
+        Assert.False(Confirm(order));
+        AssertRefused(DomainErrorCodes.PaymentInvalidTransition, order.ExpirePayment);
+
+        // Refused before anything changed.
+        Assert.Equal((OrderStatus.AwaitingPayment, PaymentStatus.NeedsReview), (order.Status, order.Payment!.Status));
+        Assert.Equal(3, _icon.Stock.Value);
+    }
+
+    [Fact]
+    public void Cancelling_an_order_with_the_wrong_amount_gives_the_stock_back_and_asks_for_no_refund()
+    {
+        var order = PlaceOnline();
+        Confirm(order, amount: 1m);
+
+        order.Cancel();
+
+        Assert.Equal((OrderStatus.Cancelled, PaymentStatus.NeedsReview), (order.Status, order.Payment!.Status));
+        Assert.Equal(5, _icon.Stock.Value);
+    }
+
+    [Fact]
+    public void The_wrong_amount_for_an_order_cancelled_meanwhile_needs_a_person_too()
+    {
+        var order = PlaceOnline();
+        order.Cancel();
+
+        Assert.False(Confirm(order, amount: 1m));
+
+        Assert.Equal((OrderStatus.Cancelled, PaymentStatus.NeedsReview), (order.Status, order.Payment!.Status));
     }
 
     [Fact]

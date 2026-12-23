@@ -1,6 +1,6 @@
 # 0019 – Online payment behind a port: order first, the provider asked, never the browser
 
-**Status:** Accepted, Phase 47. Phase 48 added the provider's messages (webhooks).
+**Status:** Accepted, Phase 47. Phase 48 added the provider's messages (webhooks), Phase 49 the payment that needs a person.
 
 ## Context
 Customers could only pay on delivery. Online payment brings a second system that shares no transaction with the shop's
@@ -25,6 +25,8 @@ with another interface.
   the message, before the database is touched. The message then only *names* a payment; what happened to it is asked and
   recorded as when the customer comes back.
 - **No queue for these messages.** What could not be handled gets a 503, and PayPal sends it again, for three days.
+- **Another amount than the order's is for a person** (`NeedsReview`, final). It should never happen, so the shop does not know
+  why it did, and does not send money back on a guess.
 - **The sandbox address is a constant.** No setting can charge real money.
 
 ## Consequences
@@ -49,5 +51,6 @@ with another interface.
 ## Links
 [`architecture.md` → Online payment](../architecture.md#online-payment-phase-47),
 [Phase 47 plan](../prompts/47-paypal-payment.md), [Phase 48 plan](../prompts/48-paypal-in-azure.md),
+[Phase 49 plan](../prompts/49-lockout-and-wrong-amount.md),
 [ADR 0007](0007-transactional-outbox-in-the-web-app.md),
 [ADR 0008](0008-signal-driven-background-work.md).

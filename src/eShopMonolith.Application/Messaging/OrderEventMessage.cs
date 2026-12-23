@@ -5,6 +5,7 @@ namespace eShopMonolith.Application.Messaging;
 
 /// <summary>Contains the e-mail address and name: <see cref="ToString"/> leaves them out, so no log line prints them.</summary>
 /// <param name="Paid">The money arrived online. Missing in messages written before online payments: <c>false</c>.</param>
+/// <param name="PaymentInReview">Another amount arrived than the order's. Missing in older messages: <c>false</c>.</param>
 public sealed record OrderEventMessage(
     OrderEventType Type,
     Guid OrderId,
@@ -13,7 +14,8 @@ public sealed record OrderEventMessage(
     string CustomerName,
     decimal Total,
     DateTime OccurredAtUtc,
-    bool Paid = false)
+    bool Paid = false,
+    bool PaymentInReview = false)
 {
     public const string MessageType = "OrderEvent";
 

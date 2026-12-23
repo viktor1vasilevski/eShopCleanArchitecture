@@ -118,6 +118,26 @@ public sealed partial class AdminTwoFactorTests(EShopWebApplicationFactory facto
     }
 
     [Fact]
+    public async Task While_locked_out_even_a_right_recovery_code_does_not_help()
+    {
+        var (email, password, _) = await factory.CreateAdminAsync();
+        var codes = await factory.WithServiceAsync<UserManager<AppUser>, List<string>>(async users =>
+            [.. (await users.GenerateNewTwoFactorRecoveryCodesAsync((await users.FindByEmailAsync(email))!, 10))!]);
+        using var client = factory.CreateClientWithoutRedirects();
+        await client.LoginAsync(email, password);
+        for (var i = 0; i < 5; i++)
+            await client.SubmitFormAsync("/Account/LoginWithRecoveryCode", new Dictionary<string, string> { ["Code"] = "WRONG-CODE1" });
+
+        var right = await client.SubmitFormAsync("/Account/LoginWithRecoveryCode", new Dictionary<string, string> { ["Code"] = codes[0] });
+
+        Assert.Equal(HttpStatusCode.OK, right.StatusCode);
+        Assert.Contains("temporarily locked", await right.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        // Not used up: it works once the lockout is over.
+        Assert.Equal(10, await factory.WithServiceAsync<UserManager<AppUser>, int>(async users =>
+            await users.CountRecoveryCodesAsync((await users.FindByEmailAsync(email))!)));
+    }
+
+    [Fact]
     public async Task The_second_factor_survives_the_security_stamp_check()
     {
         // The check runs on every request here (default: every 5 minutes) and builds the principal anew; without

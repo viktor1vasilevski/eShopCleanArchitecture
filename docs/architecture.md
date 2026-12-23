@@ -110,7 +110,7 @@ IUnitOfWork             ◄────────── AppDbContext
     nothing is queued for them. Login takes the same time for both: an unknown address is checked against a dummy
     password hash, so the response time does not tell (Phase 20). At most one account e-mail of a kind per customer every 2 minutes
     (`AccountEmailMessage.MinInterval`), on top of the `auth` rate limit per IP. Known gap: registration still says
-    "e-mail taken".
+    "e-mail taken", and the sign-in says when an account is locked.
   - Tokens in URLs: the OpenTelemetry ASP.NET Core instrumentation records `url.query=?userId=Redacted&token=Redacted`
     (measured, kept by a test); request logging is at *Warning*; the pages load nothing from other origins.
   - Links are built by `IAccountLinks` (Web, `LinkGenerator`) from **`Shop:PublicBaseUrl`** – the background sender has
@@ -197,6 +197,10 @@ Cancel of a paid order ──► Payment RefundPending (same transaction) ──
   deleting the account like a placed one.
 - **The approval address can pay**: it is in no log, page, audit value or MCP answer.
 - **For a person** (`LogError`, so the daily alert): another amount than ordered, a refused refund, refused keys.
+- **Another amount than ordered** is saved as `NeedsReview` with the transaction id, so it is reported once and the sweep leaves
+  it alone. The order stays `AwaitingPayment` and cannot be paid again. The admin's order page says what to do: find the
+  transaction at the provider, send the money back by hand, cancel the order. Nothing is refunded by itself: a refund would send
+  the order's amount, and that is the number that is wrong.
 - **The button is the choice**: checkout has one submit button per payment method (`_PayOnlineButton`). `_ProviderLogo` holds the
   provider's own logo files, unchanged and served by the shop (CSP); a provider without a logo is shown by its name.
 
@@ -447,7 +451,8 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
     a cookie older than the validation interval (5 minutes); `ShopSignInManager.IsTwoFactorClientRememberedAsync`
     compares it on every password sign-in, so "forget" works at once.
   - Wrong codes count towards the lockout (5 / 15 minutes) – also wrong recovery codes, which Identity itself does not
-    count. Recovery codes keep their dash (`ABCDE-FGHIJ`; Identity compares them exactly).
+    count. Identity does not ask for the lockout before a recovery code either; `CredentialService` does, so a right code does
+    not help while locked, and is not used up. Recovery codes keep their dash (`ABCDE-FGHIJ`; Identity compares them exactly).
   - The security stamp check (every 5 minutes) builds the principal anew and would drop `amr`:
     `SecurityStampValidatorOptions.OnRefreshingPrincipal` carries it over (a test fails without it).
   - `/mcp` needs an admin with 2FA on (`AdminLookup`, on every call): a token is no way around it.

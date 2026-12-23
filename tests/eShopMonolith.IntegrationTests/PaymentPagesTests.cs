@@ -292,6 +292,34 @@ public sealed class PaymentPagesTests(EShopWebApplicationFactory factory)
         Assert.Contains("Send the money back by hand", await PageAsync(admin, $"/Admin{PathOf(order)}"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_wrong_amount_tells_the_admin_what_to_do_and_the_customer_not_to_pay_again()
+    {
+        var (customer, order, purchase) = await SentToBankAsync();
+        purchase.Amount = 1m;
+        purchase.Approve();
+        await customer.Client.GetAsync(purchase.Links.Approved);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var customerPage = await PageAsync(customer.Client, PathOf(order));
+        Assert.Contains(PaymentErrors.AmountMismatch.Message, customerPage, StringComparison.Ordinal);
+        Assert.DoesNotContain(PayNow, customerPage, StringComparison.Ordinal);
+        // The bank's "back to the shop" link must not say that nothing was charged.
+        await customer.Client.GetAsync(purchase.Links.Cancelled);
+        Assert.DoesNotContain("nothing was charged", await PageAsync(customer.Client, PathOf(order)), StringComparison.Ordinal);
+
+        var adminPage = await PageAsync(admin, $"/Admin{PathOf(order)}");
+        Assert.Contains("took another amount", adminPage, StringComparison.Ordinal);
+        Assert.Contains(purchase.CaptureReference!, adminPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("cancelled by itself", adminPage, StringComparison.Ordinal);
+
+        await admin.SubmitFormAsync($"/Admin{PathOf(order)}", $"/Admin/Orders/Cancel/{order.Id}", new Dictionary<string, string>());
+
+        Assert.Equal(OrderStatus.Cancelled, (await OrderOfAsync(customer)).Status);
+        Assert.Equal(0m, purchase.Refunded);
+        Assert.Contains("took another amount", await PageAsync(admin, $"/Admin{PathOf(order)}"), StringComparison.Ordinal);
+    }
+
     // ---- What leaves the shop ----
 
     [Fact]

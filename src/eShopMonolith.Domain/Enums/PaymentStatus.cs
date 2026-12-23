@@ -20,4 +20,7 @@ public enum PaymentStatus
 
     /// <summary>Never paid.</summary>
     Expired = 6,
+
+    /// <summary>The provider took another amount than the order's. Final for the program: a person must look at it.</summary>
+    NeedsReview = 7,
 }

@@ -23,7 +23,8 @@ internal sealed class OrderEventRecorder(
 
         var occurredAtUtc = timeProvider.GetUtcNow().UtcDateTime;
         var message = new OrderEventMessage(
-            type, order.Id, order.Number, contact.Email, contact.DisplayName, order.Total, occurredAtUtc, IsPaid(order));
+            type, order.Id, order.Number, contact.Email, contact.DisplayName, order.Total, occurredAtUtc, IsPaid(order),
+            PaymentInReview: order.Payment is { Status: PaymentStatus.NeedsReview });
 
         outbox.Add(OutboxMessage.Create(OrderEventMessage.MessageType, message.Serialize(), customerId, occurredAtUtc));
     }

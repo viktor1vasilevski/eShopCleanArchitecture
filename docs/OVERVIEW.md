@@ -162,6 +162,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     [ADR 0019](adr/0019-online-payment-behind-a-port.md)).
 48. PayPal in Azure – the sandbox keys come from Key Vault, and PayPal tells the shop about a payment when the customer never
     comes back; the message is checked, and only names the payment ([`48-paypal-in-azure.md`](prompts/48-paypal-in-azure.md)).
+49. Two fixes from a code review – a recovery code no longer passes the lockout, and a payment of the wrong amount is saved
+    for a person to solve instead of being found again every round
+    ([`49-lockout-and-wrong-amount.md`](prompts/49-lockout-and-wrong-amount.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

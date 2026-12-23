@@ -201,8 +201,26 @@ public sealed class PaymentServiceTests : IDisposable
         var confirmed = await _shop.Payments.ConfirmAsync(UserId, order.Id);
 
         Assert.Equal(PaymentErrors.AmountMismatch, confirmed.Error);
-        Assert.Equal((OrderStatus.AwaitingPayment, PaymentStatus.Started), StateOf(order));
+        Assert.Equal((OrderStatus.AwaitingPayment, PaymentStatus.NeedsReview), StateOf(order));
+        Assert.Equal(purchase.CaptureReference, order.Payment!.CaptureReference);
+        Assert.Empty(_shop.Emails);
         Assert.Contains(order.Id.ToString(), Assert.Single(_shop.LoggedErrors).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task After_the_wrong_amount_the_customer_cannot_pay_again_and_the_alarm_is_not_repeated()
+    {
+        var (order, purchase) = await _shop.StartAsync();
+        purchase.Amount = 1m;
+        purchase.Approve();
+        await _shop.Payments.ConfirmAsync(UserId, order.Id);
+
+        var confirmed = await _shop.Payments.ConfirmAsync(UserId, order.Id);
+        var started = await _shop.Payments.StartAsync(UserId, order.Id, Links);
+
+        Assert.Equal(PaymentErrors.AmountMismatch, confirmed.Error);
+        Assert.Equal(PaymentErrors.AmountMismatch, started.Error);
+        Assert.Single(_shop.LoggedErrors);
     }
 
     // ---- The order was cancelled meanwhile ----

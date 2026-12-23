@@ -79,6 +79,24 @@ public sealed class OrderCancelRefundTests : IDisposable
         Assert.False(LastEmail.Paid);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelling_after_the_wrong_amount_does_not_say_that_nothing_was_charged(bool byAdmin)
+    {
+        var (order, purchase) = await _shop.StartAsync();
+        purchase.Amount = 1m;
+        purchase.Approve();
+        await _shop.Payments.ConfirmAsync(PaymentTestShop.UserId, order.Id);
+
+        Assert.True((await CancelAsync(order, byAdmin)).IsSuccess);
+
+        Assert.Equal(0m, purchase.Refunded);
+        var text = OrderEmailComposer.Compose(LastEmail).Body;
+        Assert.Contains("does not match the order", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing will be charged", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_shipping_email_of_a_paid_order_does_not_ask_for_money()
     {
