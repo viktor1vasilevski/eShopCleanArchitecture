@@ -191,6 +191,8 @@ Cancel of a paid order ──► Payment RefundPending (same transaction) ──
   deleting the account like a placed one.
 - **The approval address can pay**: it is in no log, page, audit value or MCP answer.
 - **For a person** (`LogError`, so the daily alert): another amount than ordered, a refused refund, refused keys.
+- **The button is the choice**: checkout has one submit button per payment method (`_PayOnlineButton`). `_ProviderLogo` holds the
+  provider's own logo files, unchanged and served by the shop (CSP); a provider without a logo is shown by its name.
 
 ### Pricing and discounts
 - Every shown or charged price goes through `IProductPricing`: one query for the discounts active now for a page of

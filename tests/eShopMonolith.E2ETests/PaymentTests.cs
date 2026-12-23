@@ -19,8 +19,7 @@ public sealed class PaymentTests(ShopInBrowser shop)
         await page.GetByLabel("Postal code").FillAsync("1000");
         await page.GetByLabel("Country").FillAsync("North Macedonia");
         await page.GetByLabel("Phone").FillAsync("+389 70 000 000");
-        await page.GetByLabel("Pay online with Bank").CheckAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Place order" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Pay with Bank" }).ClickAsync();
 
         // From checkout to the bank, and back without paying.
         await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Pay 30.00" })).ToBeVisibleAsync();
@@ -28,7 +27,7 @@ public sealed class PaymentTests(ShopInBrowser shop)
         await Expect(page.Locator(".order-status")).ToHaveTextAsync("Awaiting payment");
 
         // From the order page to the bank, and back with a payment. Still signed in.
-        await page.GetByRole(AriaRole.Button, new() { Name = "Pay now" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Pay with Bank" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Approve" }).ClickAsync();
         await Expect(page.GetByText("Your payment arrived")).ToBeVisibleAsync();
         await Expect(page.Locator(".order-status")).ToHaveTextAsync("Placed");

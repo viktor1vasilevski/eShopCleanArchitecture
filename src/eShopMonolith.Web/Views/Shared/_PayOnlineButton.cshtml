@@ -1,0 +1,7 @@
+@using eShopMonolith.Domain.Enums
+@model string
+@* The button is the choice of the payment method: checkout has no other field for it. *@
+<button type="submit" name="PaymentMethod" value="@PaymentMethod.Online" aria-label="Pay with @Model"
+        class="btn pay-online @(Model == "PayPal" ? "pay-online-paypal" : "btn-primary") w-100">
+    <span>Pay with</span> <partial name="_ProviderLogo" model="Model" />
+</button>

@@ -78,6 +78,23 @@ public sealed class PayPalShopTests(EShopWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Everybody_sees_that_PayPal_is_accepted_and_checkout_has_its_button()
+    {
+        await using var shop = CreateShop();
+        using var client = shop.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = EShopWebApplicationFactory.BaseAddress });
+        Assert.Contains("alt=\"PayPal\"", await client.GetStringAsync("/"), StringComparison.Ordinal);
+
+        var customer = await factory.RegisterCustomerAsync();
+        await customer.AddToBasketAsync(await factory.CreateProductAsync(await factory.CreateCategoryAsync()));
+        await client.LoginAsync(customer.Email, customer.Password);
+        Assert.Contains("aria-label=\"Pay with PayPal\"", await client.GetStringAsync("/Checkout"), StringComparison.Ordinal);
+
+        // Our own copies: the CSP allows no picture from PayPal's site.
+        foreach (var file in new[] { "paypal-mark.svg", "paypal-wordmark.svg" })
+            Assert.Equal("image/svg+xml", (await client.GetAsync($"/img/paypal/{file}")).Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
     public async Task A_customer_pays_cancels_and_gets_the_money_back()
     {
         await using var shop = CreateShop();

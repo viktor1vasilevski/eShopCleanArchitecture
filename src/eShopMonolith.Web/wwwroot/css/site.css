@@ -781,3 +781,59 @@ body.shop .btn-primary {
   color: var(--shop-text-muted);
   font-size: 0.875rem;
 }
+
+/* ---------- Online payment ---------- */
+.provider-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* The wordmark's file has room below for the "y"; the letters should stand on the line of the text beside them. */
+.provider-logo img:last-child {
+  margin-top: 0.25rem;
+}
+
+.pay-online {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  font-weight: 600;
+}
+
+/* Gold is the colour PayPal recommends for its button, and the one customers know. */
+body.shop .pay-online-paypal {
+  --bs-btn-bg: #ffc439;
+  --bs-btn-border-color: #ffc439;
+  --bs-btn-color: #000;
+  --bs-btn-hover-bg: #f2ba36;
+  --bs-btn-hover-border-color: #f2ba36;
+  --bs-btn-hover-color: #000;
+  --bs-btn-active-bg: #e6b033;
+  --bs-btn-active-border-color: #e6b033;
+  --bs-btn-active-color: #000;
+}
+
+.pay-or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  color: var(--shop-text-muted);
+  font-size: 0.85rem;
+}
+
+.pay-or::before,
+.pay-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--shop-border);
+}
+
+.shop-accepted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}

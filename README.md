@@ -146,7 +146,7 @@ money (a US one works, one from North Macedonia did not). Then store the app's k
 dotnet user-secrets set "PayPalUs:ClientId" "<client id>" --project src/eShopMonolith.Web
 dotnet user-secrets set "PayPalUs:ClientSecret" "<secret>" --project src/eShopMonolith.Web
 ```
-Checkout then offers *Pay online with PayPal*. An order that is not paid within an hour is cancelled while somebody uses the
+Checkout then shows the *Pay with PayPal* button. An order that is not paid within an hour is cancelled while somebody uses the
 shop.
 
 ### Telemetry locally (optional)

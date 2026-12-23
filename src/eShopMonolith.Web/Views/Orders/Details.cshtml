@@ -26,7 +26,7 @@
                     We keep your products until @Model.PayBeforeUtc.ToString("HH:mm") UTC. After that, an unpaid order may be cancelled.
                 </p>
                 <form asp-controller="Payments" asp-action="Pay" asp-route-id="@order.Id" method="post">
-                    <button type="submit" class="btn btn-primary w-100">Pay now</button>
+                    <partial name="_PayOnlineButton" model="order.Payment!.Provider" />
                 </form>
             </div>
         }

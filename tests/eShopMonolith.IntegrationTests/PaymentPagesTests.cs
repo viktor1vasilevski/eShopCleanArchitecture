@@ -15,7 +15,7 @@ namespace eShopMonolith.IntegrationTests;
 [Collection(WebAppCollection.Name)]
 public sealed class PaymentPagesTests(EShopWebApplicationFactory factory)
 {
-    private const string PayNow = "Pay now";
+    private const string PayNow = "Pay with Bank";
 
     private async Task<TestCustomer> CustomerWithBasketAsync()
     {
@@ -65,7 +65,7 @@ public sealed class PaymentPagesTests(EShopWebApplicationFactory factory)
     public async Task Paying_online_leads_from_checkout_to_the_bank()
     {
         var customer = await CustomerWithBasketAsync();
-        Assert.Contains("Pay online with Bank", await PageAsync(customer.Client, "/Checkout"), StringComparison.Ordinal);
+        Assert.Contains(PayNow, await PageAsync(customer.Client, "/Checkout"), StringComparison.Ordinal);
 
         var response = await customer.CheckoutAsync(PaymentMethod.Online);
 
@@ -85,7 +85,7 @@ public sealed class PaymentPagesTests(EShopWebApplicationFactory factory)
         try
         {
             var page = await PageAsync(customer.Client, "/Checkout");
-            Assert.DoesNotContain("Pay online", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("Pay with", page, StringComparison.Ordinal);
             Assert.Contains("on delivery", page, StringComparison.Ordinal);
 
             // Somebody sends the choice anyway.
