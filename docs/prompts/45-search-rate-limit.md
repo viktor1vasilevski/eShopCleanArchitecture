@@ -51,4 +51,4 @@ No migration, no Azure resource, no Bicep change (the default is used), no cost.
 - [x] Plan approved (2026-12-23)
 - [x] Built (branch `feature/search-rate-limit`): both new tests failed before the change; 0 warnings, all five test projects
   pass, integration and browser tests twice
-- [ ] Merged and deployed
+- [x] Merged (PR #20) and deployed (2026-12-23, run 20261223.6), smoke test passed
