@@ -147,4 +147,6 @@ Orders, checkout and the sweep stay as they are. Nothing of this is built now.
   - [x] Step 7, docs, new pictures for the README, and three small corrections: EF Core no longer warns at every start about
     the default of `Orders.PaymentMethod`; the Privacy page says what the shop really keeps (it said "no personal data");
     the sales chart says that unpaid online orders are left out
-- [ ] Merged and deployed
+- [x] Merged and deployed (PR #25, 2026-12-23). Azure offers payment on delivery only, until Phase 48
+- [x] Afterwards (branch `feature/paypal-button`): a *Pay with PayPal* button with PayPal's logo instead of the radio buttons, and
+  "We accept PayPal" in the footer. No Visa or Mastercard logos: whether PayPal takes a card without an account is not confirmed

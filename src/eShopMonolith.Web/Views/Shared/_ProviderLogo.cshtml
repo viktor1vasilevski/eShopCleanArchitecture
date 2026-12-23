@@ -1,0 +1,13 @@
+@model string
+@* PayPal's own files, not to be changed (its brand rules). A provider without a logo here is shown by its name. *@
+@if (Model == "PayPal")
+{
+    <span class="provider-logo">
+        <img src="~/img/paypal/paypal-mark.svg" alt="" width="24" height="24" asp-append-version="true" />
+        <img src="~/img/paypal/paypal-wordmark.svg" alt="PayPal" width="68" height="24" asp-append-version="true" />
+    </span>
+}
+else
+{
+    @Model
+}

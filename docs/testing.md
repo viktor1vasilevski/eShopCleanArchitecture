@@ -176,7 +176,7 @@ to the server, so a missing script changes nothing for it.
 | `LayoutTests.The_menus_open_on_a_phone` | on a phone, the shop's menu (Bootstrap collapse) and the admin sidebar (offcanvas) open and their links work |
 | `AdminTests` (4) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip; `site.js` sends a form that adds something only once (`data-submit-once`) |
 | `McpConsentTests` | "Allow" on the consent page reaches Claude: the CSP's `form-action` and the redirect |
-| `PaymentTests` | to a bank on **another site** (`bank.test`) and back: the CSP lets checkout and *Pay now* lead there, and the `SameSite` cookie still signs the customer in on the way back |
+| `PaymentTests` | to a bank on **another site** (`bank.test`) and back: the CSP lets checkout and the button on the order page lead there, and the `SameSite` cookie still signs the customer in on the way back |
 | `AssistantTests` | the side panel (`assistant.js`): a question brings a card and its link works, the model's markup is shown as text, the conversation survives another page and is gone after signing out |
 
 Each script was switched off once, and its test failed. For the form check that needs the request
