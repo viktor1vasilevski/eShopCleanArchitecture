@@ -43,7 +43,9 @@ In the pipeline they run as steps of one job (unit, integration, then browser te
 ### One app, two containers
 `EShopWebApplicationFactory` (in `tests/eShopMonolith.TestSupport`, a `WebApplicationFactory<Program>`):
 1. starts a **SQL Server 2025** container (`Testcontainers.MsSql`; 2025 is the first with the `vector` type) and an
-   **Azurite** container (`Testcontainers.Azurite`, with `--skipApiVersionCheck`) in parallel;
+   **Azurite** container (`Testcontainers.Azurite`, with `--skipApiVersionCheck`) in parallel. SQL Server sometimes
+   crashes in its first seconds: then a new container is started, once (`ContainerStart`). Only the start is repeated,
+   never a test;
 2. boots the real app in environment **`Testing`** with settings injected via `UseSetting`: the connection string,
    the blob connection string, a generated admin e-mail/password (`Aa1!<guid>`) and a very high login rate limit
    (all tests share one IP);
