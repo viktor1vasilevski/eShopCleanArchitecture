@@ -552,6 +552,7 @@ body.shop .btn-primary {
 .order-status-shipped { background: #fef3c7; color: #92400e; }
 .order-status-delivered { background: #dcfce7; color: #166534; }
 .order-status-cancelled { background: #f1f5f9; color: #475569; }
+.order-status-awaiting { background: #fce7f3; color: #9d174d; }
 
 /* ---------- Basket, checkout, orders ---------- */
 .shop-basket-link {

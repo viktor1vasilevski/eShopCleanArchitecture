@@ -14,10 +14,11 @@
         [OrderStatus.Shipped] = "admin-chart-fill-2",
         [OrderStatus.Delivered] = "admin-chart-fill-3",
         [OrderStatus.Cancelled] = "admin-chart-fill-4",
+        [OrderStatus.AwaitingPayment] = "admin-chart-fill-5",
     };
     var orders = new DonutChartViewModel("Orders by status", "orders", "No orders yet.",
         statistics.OrdersByStatus
-            .Select(s => new DonutSegment(s.Status.ToString(), s.Count, statusColors[s.Status],
+            .Select(s => new DonutSegment(s.Status == OrderStatus.AwaitingPayment ? "Awaiting payment" : s.Status.ToString(), s.Count, statusColors[s.Status],
                 Url.Action("Index", "Orders", new { status = s.Status })))
             .ToList());
 
@@ -39,7 +40,7 @@
     <div class="col-12 col-sm-6 col-xl-3">
         <a class="admin-card admin-card-link" asp-controller="Orders" asp-action="Index">
             <div class="admin-card-text">Sales, last @ShopStatisticsResponse.SalesDays days</div>
-            <div class="admin-stat-value">@statistics.SalesRevenue.ToString("N2")</div>
+            <div class="admin-stat-value">@ShopCurrency.Format(statistics.SalesRevenue)</div>
             <div class="admin-stat-note">@statistics.SalesOrderCount @(statistics.SalesOrderCount == 1 ? "order" : "orders")</div>
         </a>
     </div>
@@ -67,7 +68,7 @@
     <div class="col-12 col-xl-8">
         <section class="admin-card h-100" aria-labelledby="sales-title">
             <h2 id="sales-title" class="admin-card-title">Sales, last @ShopStatisticsResponse.SalesDays days</h2>
-            <p class="admin-card-text mb-3">Revenue per day (UTC); cancelled orders are left out.</p>
+            <p class="admin-card-text mb-3">Revenue per day (UTC); cancelled and unpaid online orders are left out.</p>
             <partial name="_SalesChart" model="SalesChartViewModel.From(statistics.Sales)" />
         </section>
     </div>

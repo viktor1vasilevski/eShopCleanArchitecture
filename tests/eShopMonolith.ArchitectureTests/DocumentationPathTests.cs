@@ -13,7 +13,7 @@ namespace eShopMonolith.ArchitectureTests;
 /// </summary>
 public sealed partial class DocumentationPathTests
 {
-    private static readonly string Root = FindRepositoryRoot();
+    internal static readonly string Root = FindRepositoryRoot();
 
     [Fact]
     public void There_are_documents_to_check()

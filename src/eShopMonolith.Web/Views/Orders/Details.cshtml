@@ -1,25 +1,40 @@
-@model eShopMonolith.Application.Responses.Order.OrderDetailsResponse
+@model eShopMonolith.Web.Models.Orders.OrderPageViewModel
 @{
-    ViewData["Title"] = $"Order {Model.Number}";
+    var order = Model.Order;
+    ViewData["Title"] = $"Order {order.Number}";
 }
 
 <a class="shop-back" asp-action="Index">&lsaquo; My orders</a>
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <h1 class="shop-page-title mb-0">Order @Model.Number</h1>
-    <partial name="_OrderStatus" model="Model.Status" />
+    <h1 class="shop-page-title mb-0">Order @order.Number</h1>
+    <partial name="_OrderStatus" model="order.Status" />
 </div>
-<p class="text-muted">Placed on @Model.PlacedAtUtc.ToString("d MMM yyyy, HH:mm") UTC · Pay on delivery</p>
+<p class="text-muted">
+    Placed on @order.PlacedAtUtc.ToString("d MMM yyyy, HH:mm") UTC · <partial name="_OrderPayment" model="order" />
+</p>
 
 <div class="row g-4">
     <div class="col-12 col-lg-8">
-        <partial name="_OrderItems" model="Model" />
+        <partial name="_OrderItems" model="order" />
     </div>
     <div class="col-12 col-lg-4">
+        @if (Model.CanPay)
+        {
+            <div class="shop-card mb-4">
+                <h2 class="h6 text-uppercase text-muted mb-2">Payment</h2>
+                <p class="small">
+                    We keep your products until @Model.PayBeforeUtc.ToString("HH:mm") UTC. After that, an unpaid order may be cancelled.
+                </p>
+                <form asp-controller="Payments" asp-action="Pay" asp-route-id="@order.Id" method="post">
+                    <button type="submit" class="btn btn-primary w-100">Pay now</button>
+                </form>
+            </div>
+        }
         <div class="shop-card">
-            <partial name="_DeliveryAddress" model="Model.DeliveryAddress" />
-            @if (Model.CanBeCancelled)
+            <partial name="_DeliveryAddress" model="order.DeliveryAddress" />
+            @if (order.CanBeCancelled)
             {
-                <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="mt-3"
+                <form asp-action="Cancel" asp-route-id="@order.Id" method="post" class="mt-3"
                       data-confirm="Cancel this order?">
                     <button type="submit" class="btn btn-outline-danger w-100">Cancel order</button>
                 </form>

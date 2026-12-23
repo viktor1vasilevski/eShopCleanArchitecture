@@ -1,5 +1,6 @@
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Validations.Order;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.ValueObjects;
 using FluentValidation.TestHelper;
 
@@ -7,7 +8,7 @@ namespace eShopMonolith.Application.Tests.Validations;
 
 public sealed class CheckoutRequestValidatorTests
 {
-    private static readonly CheckoutRequest Valid = new("Ana Petrovska", "Partizanska 1", "Skopje", "1000", "North Macedonia", "+389 70 123 456");
+    private static readonly CheckoutRequest Valid = new("Ana Petrovska", "Partizanska 1", "Skopje", "1000", "North Macedonia", "+389 70 123 456", PaymentMethod.OnDelivery);
 
     private readonly CheckoutRequestValidator _validator = new();
 
@@ -18,7 +19,7 @@ public sealed class CheckoutRequestValidatorTests
     [Fact]
     public void Every_field_is_required()
     {
-        var result = _validator.TestValidate(new CheckoutRequest("", "", "", "", "", ""));
+        var result = _validator.TestValidate(new CheckoutRequest("", "", "", "", "", "", default));
 
         result.ShouldHaveValidationErrorFor(x => x.FullName).WithErrorMessage("Full name is required.");
         result.ShouldHaveValidationErrorFor(x => x.Street).WithErrorMessage("Street is required.");
@@ -81,4 +82,12 @@ public sealed class CheckoutRequestValidatorTests
         nameof(CheckoutRequest.Country) => Valid with { Country = value },
         _ => throw new ArgumentOutOfRangeException(nameof(field), field, "Not a text field of the address."),
     };
+
+    [Theory]
+    [InlineData(PaymentMethod.OnDelivery, true)]
+    [InlineData(PaymentMethod.Online, true)]
+    [InlineData((PaymentMethod)0, false)]
+    [InlineData((PaymentMethod)99, false)]
+    public void The_payment_method_must_be_a_known_one(PaymentMethod method, bool valid) =>
+        Assert.Equal(valid, _validator.TestValidate(Valid with { PaymentMethod = method }).IsValid);
 }

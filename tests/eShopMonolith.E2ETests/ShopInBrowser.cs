@@ -27,6 +27,8 @@ public sealed class ShopInBrowser : IAsyncLifetime
 {
     private IPlaywright? _playwright;
     private IBrowser? _browser;
+    private BankPage? _bankPage;
+    private X509Certificate2? _bankCertificate;
 
     /// <summary>The host behind the browser: its services, captured e-mails and helpers (catalog, admins).</summary>
     public EShopWebApplicationFactory App { get; } = new();
@@ -51,6 +53,8 @@ public sealed class ShopInBrowser : IAsyncLifetime
             listen.UseHttps(X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null));
         }));
         await App.InitializeAsync();
+        _bankCertificate = X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), password: null);
+        _bankPage = await BankPage.StartAsync(App.Bank, _bankCertificate);
 
         var address = new Uri(App.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
         BaseUrl = $"https://localhost:{address.Port}";
@@ -74,7 +78,7 @@ public sealed class ShopInBrowser : IAsyncLifetime
             SlowMo = headed ? 500 : 0,
             // The browser cannot reach the real Claude: claude.ai does not resolve. Page.RouteAsync is not enough – it does
             // not see a navigation that follows a redirect (the consent's "Allow"), which went to the real site.
-            Args = [$"--host-resolver-rules=MAP {ClaudeHost} ~NOTFOUND"],
+            Args = [$"--host-resolver-rules=MAP {ClaudeHost} ~NOTFOUND, MAP {BankPage.Host} 127.0.0.1"],
         });
 
         // A slow build agent: assertions wait up to 10 s for the page to get there (auto-waiting, never a sleep).
@@ -126,6 +130,9 @@ public sealed class ShopInBrowser : IAsyncLifetime
         if (_browser is not null)
             await _browser.DisposeAsync();
         _playwright?.Dispose();
+        if (_bankPage is not null)
+            await _bankPage.DisposeAsync();
+        _bankCertificate?.Dispose();
         await App.DisposeAsync();
     }
 

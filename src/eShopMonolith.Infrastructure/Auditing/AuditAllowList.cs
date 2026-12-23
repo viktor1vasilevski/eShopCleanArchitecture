@@ -16,6 +16,7 @@ internal static class AuditAllowList
         (typeof(Product), nameof(Product.Stock)),
         (typeof(Product), nameof(Product.IsActive)),
         (typeof(Order), nameof(Order.Status)),
+        (typeof(Payment), nameof(Payment.Status)),
         (typeof(Discount), nameof(Discount.Value)),
         (typeof(Discount), nameof(Discount.StartsAtUtc)),
         (typeof(Discount), nameof(Discount.EndsAtUtc)),

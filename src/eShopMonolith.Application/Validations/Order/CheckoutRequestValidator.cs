@@ -17,5 +17,6 @@ public sealed class CheckoutRequestValidator : AbstractValidator<CheckoutRequest
             .NotEmpty().WithMessage("Phone is required.")
             .MaximumLength(DeliveryAddress.PhoneMaxLength)
             .Matches(@"^\+?[0-9 ()\-/]{6,}$").WithMessage("Enter a phone number the courier can call.");
+        RuleFor(x => x.PaymentMethod).IsInEnum().WithMessage("Choose how you want to pay.");
     }
 }

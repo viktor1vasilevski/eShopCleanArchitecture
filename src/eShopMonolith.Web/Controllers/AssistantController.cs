@@ -1,4 +1,3 @@
-using System.Globalization;
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Responses.Assistant;
@@ -33,8 +32,8 @@ public sealed class AssistantController(IShoppingAssistant assistant) : Controll
                 p.Name,
                 Url.Action(nameof(ProductsController.Details), "Products", new { area = "", id = p.Id })!,
                 Url.ProductImage(p.Id, p.ImageId),
-                p.Price.FinalPrice.ToString("N2", CultureInfo.CurrentCulture),
-                p.Price.HasDiscount ? p.Price.ListPrice.ToString("N2", CultureInfo.CurrentCulture) : null,
+                ShopCurrency.Format(p.Price.FinalPrice),
+                p.Price.HasDiscount ? ShopCurrency.Format(p.Price.ListPrice) : null,
                 p.IsInStock))
             .ToList(),
         reply.RemainingToday);

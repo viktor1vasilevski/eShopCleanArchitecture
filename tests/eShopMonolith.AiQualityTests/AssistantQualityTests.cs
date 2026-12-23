@@ -28,8 +28,8 @@ public sealed class AssistantQualityTests(ITestOutputHelper output)
 
     public static TheoryData<string, decimal> BudgetQuestions => new()
     {
-        { "a present for my grandmother, she loves churches, not more than 30 euros", 30m },
-        { "подарок за баба што сака цркви, до 30 евра", 30m },
+        { "a present for my grandmother, she loves churches, not more than 30 dollars", 30m },
+        { "подарок за баба што сака цркви, до 30 долари", 30m },
         { "a stained glass gift under 100", 100m },
     };
 

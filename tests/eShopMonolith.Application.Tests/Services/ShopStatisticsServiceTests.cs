@@ -57,6 +57,17 @@ public sealed class ShopStatisticsServiceTests
     }
 
     [Fact]
+    public async Task An_order_that_waits_for_its_payment_is_not_a_sale_yet()
+    {
+        var order = Order.PlaceForOnlinePayment(
+            "2026-000001", _ana, DeliveryAddress.Create("Ana", "Main 1", "Skopje", "1000", "MK", "+389 70 000 000"),
+            [(AddProduct(), 1, PriceQuote.Regular(10m))], "Bank");
+        _orders.Items.Add(order.CreatedAt(Now));
+
+        Assert.All((await CreateService().GetAsync()).Sales, day => Assert.Equal(0, day.OrderCount));
+    }
+
+    [Fact]
     public async Task Orders_by_status_list_every_status_in_order_with_zeros()
     {
         PlaceOrder(Now);
@@ -68,7 +79,7 @@ public sealed class ShopStatisticsServiceTests
         Assert.Equal(
             [
                 new(OrderStatus.Placed, 1), new(OrderStatus.Shipped, 1),
-                new(OrderStatus.Delivered, 0), new(OrderStatus.Cancelled, 1),
+                new(OrderStatus.Delivered, 0), new(OrderStatus.Cancelled, 1), new(OrderStatus.AwaitingPayment, 0),
             ],
             statistics.OrdersByStatus);
         Assert.Equal(3, statistics.OrderCount);

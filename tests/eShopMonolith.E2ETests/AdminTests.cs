@@ -73,7 +73,7 @@ public sealed class AdminTests(ShopInBrowser shop)
         var discountName = CatalogTestData.Unique("Winter sale");
         await page.GotoAsync("/Admin/Discounts/Create");
         await page.GetByLabel("Name").FillAsync(discountName);
-        await page.GetByLabel("Type").SelectOptionAsync(new SelectOptionValue { Label = "Fixed amount per unit" });
+        await page.GetByLabel("Type").SelectOptionAsync(new SelectOptionValue { Label = "Fixed amount per unit (USD)" });
         await Expect(page.GetByText("Taken off each unit.")).ToBeVisibleAsync();
         await Expect(page.GetByText("Whole number from 1 to")).ToBeHiddenAsync();
         await page.GetByLabel("Value").FillAsync("2");

@@ -10,6 +10,6 @@ public interface IOrderService
 
     Task<Result<OrderDetailsResponse>> GetMyOrderAsync(string userId, Guid orderId, CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a placed order and gives its stock back (one transaction).</summary>
+    /// <summary>Cancels an order that has not shipped and gives its stock back (one transaction), then refunds what was paid.</summary>
     Task<Result> CancelAsync(string userId, Guid orderId, CancellationToken cancellationToken = default);
 }

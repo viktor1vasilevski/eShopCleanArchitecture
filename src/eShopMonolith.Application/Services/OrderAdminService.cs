@@ -11,7 +11,12 @@ using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
 
-internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecorder events, IUnitOfWork unitOfWork, ShopMetrics metrics) : IOrderAdminService
+internal sealed class OrderAdminService(
+    IOrderRepository orders,
+    OrderEventRecorder events,
+    PaymentRefunder refunder,
+    IUnitOfWork unitOfWork,
+    ShopMetrics metrics) : IOrderAdminService
 {
     public Task<PagedResult<OrderSummaryResponse>> GetPagedAsync(OrderListRequest request, CancellationToken cancellationToken = default)
     {
@@ -48,13 +53,29 @@ internal sealed class OrderAdminService(IOrderRepository orders, OrderEventRecor
     /// One transaction with the products locked until the save: a checkout of the same product waits instead of making
     /// this save fail.
     /// </summary>
-    public async Task<Result> CancelAsync(Guid orderId, CancellationToken cancellationToken = default) =>
-        Counted(
+    public async Task<Result> CancelAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var refund = false;
+        var saved = Counted(
             await unitOfWork.ExecuteInTransactionAsync(
-                ct => ChangeAsync(orderId, orders.GetForCancelAsync, o => o.Cancel(), OrderEventType.Cancelled, ct),
+                ct => ChangeAsync(
+                    orderId, orders.GetForCancelAsync,
+                    o =>
+                    {
+                        o.Cancel();
+                        refund = o.Payment?.Status == PaymentStatus.RefundPending;
+                    },
+                    OrderEventType.Cancelled, ct),
                 isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Status == OrderStatus.Cancelled, ct),
                 cancellationToken: cancellationToken),
             OrderStatus.Cancelled);
+
+        // The order is cancelled whatever the provider answers; the background work repeats a refund that failed.
+        if (saved.IsSuccess && refund)
+            await refunder.RefundAsync(orderId, cancellationToken);
+
+        return saved;
+    }
 
     public Task<int> CountPlacedAsync(CancellationToken cancellationToken = default) =>
         orders.CountAsync(o => o.Status == OrderStatus.Placed, cancellationToken);

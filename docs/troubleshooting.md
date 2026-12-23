@@ -20,6 +20,11 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
   fails). → Move it to `wwwroot/js` / `wwwroot/css`; a confirm dialog is `<form data-confirm="…">`.
 - **The assistant is "not available right now", or the log shows 401 from Azure OpenAI** → Visual Studio asks for a token
   from the wrong tenant: set `AZURE_TENANT_ID` ([`configuration.md`](configuration.md), below the settings table).
+- **"PayPal isn't available at this time" after the buyer signs in** → the sandbox seller's country: with one from North
+  Macedonia every payment stopped there, with a US one it works. → Create a US Business account and an app for it (README,
+  Online payment).
+- **Checkout does not offer PayPal** → the keys are missing. → README, Online payment. The log shows an Error if PayPal
+  refuses them.
 
 ## Admin sign-in and two-factor
 - **Every admin page sends me to *Set up two-factor sign-in*** → the admin area requires the second factor; this is the

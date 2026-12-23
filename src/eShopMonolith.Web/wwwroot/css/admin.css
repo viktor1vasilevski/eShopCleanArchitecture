@@ -653,12 +653,13 @@ body.admin .btn-primary {
 
 /* ---------- Dashboard charts ---------- */
 
-/* Categorical slots in a fixed order and the status colours, checked for colour blindness as sets (docs/prompts/37).
+/* Categorical slots in a fixed order and the status colours, checked for colour blindness as sets, also around a ring (docs/prompts/37).
    Three of them are below 3:1 against white, so every chart also shows its names and numbers as text. */
 .admin-chart-fill-1 { --admin-chart-color: #257de0; }
 .admin-chart-fill-2 { --admin-chart-color: #f47230; }
 .admin-chart-fill-3 { --admin-chart-color: #00b894; }
 .admin-chart-fill-4 { --admin-chart-color: #f2a600; }
+.admin-chart-fill-5 { --admin-chart-color: #c2307f; }
 .admin-chart-good { --admin-chart-color: #0aac23; }
 .admin-chart-warning { --admin-chart-color: #fbb315; }
 .admin-chart-critical { --admin-chart-color: #dc3c3d; }
@@ -1051,6 +1052,7 @@ a.admin-legend-name:focus-visible {
 .order-status-shipped { background: #fef3c7; color: #92400e; }
 .order-status-delivered { background: #dcfce7; color: #166534; }
 .order-status-cancelled { background: #f1f5f9; color: #475569; }
+.order-status-awaiting { background: #fce7f3; color: #9d174d; }
 .review-status-pending { background: #fef3c7; color: #92400e; }
 .review-status-approved { background: #dcfce7; color: #166534; }
 .review-status-rejected { background: #fee2e2; color: #991b1b; }

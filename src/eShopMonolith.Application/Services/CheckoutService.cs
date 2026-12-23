@@ -27,6 +27,7 @@ internal sealed class CheckoutService(
     IProductPricing pricing,
     OrderEventRecorder events,
     ICustomerDirectory customerDirectory,
+    IPaymentGateway payments,
     IUnitOfWork unitOfWork,
     ShopMetrics metrics,
     IValidator<CheckoutRequest> validator) : ICheckoutService
@@ -40,7 +41,9 @@ internal sealed class CheckoutService(
         if (result.IsSuccess)
         {
             activity?.SetTag(ShopTelemetry.Tags.OrderId, result.Value);
-            metrics.OrderPlaced();
+            // An online order is placed when it is paid (PaymentCollector).
+            if (request.PaymentMethod == PaymentMethod.OnDelivery)
+                metrics.OrderPlaced();
         }
         else
         {
@@ -55,6 +58,8 @@ internal sealed class CheckoutService(
     {
         if (await validator.CheckAsync(request, cancellationToken) is { } invalid)
             return Result.Failure<Guid>(invalid);
+        if (request.PaymentMethod == PaymentMethod.Online && !payments.IsEnabled)
+            return Result.Failure<Guid>(PaymentErrors.NotAvailable);
 
         var address = DomainResult.Try(() => DeliveryAddress.Create(
             request.FullName, request.Street, request.City, request.PostalCode, request.Country, request.Phone));
@@ -69,7 +74,7 @@ internal sealed class CheckoutService(
         Guid orderId = default;
         var placed = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var result = await PlaceInTransactionAsync(userId, address.Value, activity, ct);
+            var result = await PlaceInTransactionAsync(userId, address.Value, request.PaymentMethod, activity, ct);
             if (result.IsSuccess)
                 orderId = result.Value;
 
@@ -80,7 +85,7 @@ internal sealed class CheckoutService(
     }
 
     private async Task<Result<Guid>> PlaceInTransactionAsync(
-        string userId, DeliveryAddress address, Activity? activity, CancellationToken cancellationToken)
+        string userId, DeliveryAddress address, PaymentMethod paymentMethod, Activity? activity, CancellationToken cancellationToken)
     {
         var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
         if (customer is null)
@@ -88,9 +93,9 @@ internal sealed class CheckoutService(
 
         // Two checkouts at once could both pass this count; the rate limit keeps that to a handful – a brake on abuse,
         // not an accounting invariant.
-        var placedCount = await orders.CountAsync(
-            o => o.CustomerId == customer.Id && o.Status == OrderStatus.Placed, cancellationToken);
-        if (placedCount >= Order.MaxPlacedOrdersPerCustomer)
+        var waitingCount = await orders.CountAsync(
+            o => o.CustomerId == customer.Id && (o.Status == OrderStatus.Placed || o.Status == OrderStatus.AwaitingPayment), cancellationToken);
+        if (waitingCount >= Order.MaxPlacedOrdersPerCustomer)
             return Result.Failure<Guid>(OrderErrors.TooManyPlacedOrders);
 
         // A parallel checkout, cancel or admin save of these products waits, so the stock read here stays true.
@@ -111,13 +116,17 @@ internal sealed class CheckoutService(
         var number = await orders.NextNumberAsync(cancellationToken);
         var lines = basket.Items.Select(i => (i.Product, i.Quantity.Value, prices[i.ProductId])).ToList();
 
-        var placed = DomainResult.Try(() => Order.Place(number, customer, address, lines));
+        var placed = DomainResult.Try(() => paymentMethod == PaymentMethod.Online
+            ? Order.PlaceForOnlinePayment(number, customer, address, lines, payments.Provider)
+            : Order.Place(number, customer, address, lines));
         if (placed.IsFailure)
             return Result.Failure<Guid>(OrderErrors.CannotPlace(placed.Error.Message));
 
         orders.Add(placed.Value);
         basket.Clear();
-        await events.RecordAsync(placed.Value, OrderEventType.Placed, cancellationToken);
+        // "We received your order" waits for the money.
+        if (paymentMethod == PaymentMethod.OnDelivery)
+            await events.RecordAsync(placed.Value, OrderEventType.Placed, cancellationToken);
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);
         if (saved.IsFailure)

@@ -330,7 +330,7 @@ public sealed class McpTests(EShopWebApplicationFactory factory)
 
         Assert.NotEqual(true, result.IsError);
         using var visitor = factory.CreateClient();
-        Assert.Contains("18.00", await visitor.GetStringAsync($"/Products/Details/{productId}"), StringComparison.Ordinal);
+        Assert.Contains("$18.00", await visitor.GetStringAsync($"/Products/Details/{productId}"), StringComparison.Ordinal);
     }
 
     [Fact]

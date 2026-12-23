@@ -109,6 +109,12 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
             services.RemoveAll<IAssistantModel>();
             services.AddSingleton<IAssistantModel>(Assistant);
 
+            // Online payment is on in every test, with a bank that needs no network.
+            services.RemoveAll<IPaymentGateway>();
+            services.AddSingleton<IPaymentGateway>(Bank);
+            // The payment tests decide themselves when the background work comes along; one test puts it back.
+            services.Remove(services.Single(d => d.ImplementationType?.Name == "PaymentSweepTask"));
+
             // Breaks the database only for the test that asks for it (FailurePathTests).
             services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(DatabaseFaults));
         });
@@ -122,6 +128,9 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
     /// <summary>The chat model of the test run.</summary>
     public FakeAssistantModel Assistant { get; } = new();
+
+    /// <summary>The payment provider of the test run.</summary>
+    public FakePaymentGateway Bank { get; } = new();
 
     public const int AssistantDailyMessageLimit = 5;
 

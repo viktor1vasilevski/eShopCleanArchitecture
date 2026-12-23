@@ -1,0 +1,16 @@
+@using eShopMonolith.Domain.Enums
+@model eShopMonolith.Application.Responses.Order.OrderDetailsResponse
+@* How the order is paid and where the money is, in a few words (shop and admin). *@
+@{
+    var text = Model.Payment switch
+    {
+        null => "Pay on delivery",
+        { Status: PaymentStatus.Completed } p => $"Paid with {p.Provider} on {p.CompletedAtUtc:d MMM yyyy, HH:mm} UTC",
+        { Status: PaymentStatus.RefundPending } p => $"Refund on its way through {p.Provider}",
+        { Status: PaymentStatus.Refunded } p => $"Refunded through {p.Provider} on {p.RefundedAtUtc:d MMM yyyy, HH:mm} UTC",
+        { Status: PaymentStatus.RefundFailed } p => $"The refund through {p.Provider} did not go through yet",
+        { Status: PaymentStatus.Started } p when Model.Status == OrderStatus.AwaitingPayment => $"Not paid yet ({p.Provider})",
+        { } p => $"Not paid ({p.Provider})",
+    };
+}
+<span>@text</span>

@@ -24,6 +24,12 @@ public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterce
     public Fault FailUpdateOf(string table, int occurrence = 1) =>
         _next.Value = new Fault(FaultMoment.Update, table) { Skip = occurrence - 1 };
 
+    /// <summary>
+    /// Somebody else is faster: runs this after the use case read its rows and before its first UPDATE of this table.
+    /// </summary>
+    public Fault RunBeforeUpdateOf(string table, Func<Task> work) =>
+        _next.Value = new Fault(FaultMoment.Update, table) { Work = work };
+
     public ValueTask<InterceptionResult> TransactionCommittingAsync(
         DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
     {
@@ -42,29 +48,32 @@ public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterce
         return Task.CompletedTask;
     }
 
-    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+    public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
         DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
     {
-        FailIfAsked(command);
-        return ValueTask.FromResult(result);
+        await ActIfAskedAsync(command);
+        return result;
     }
 
     // SaveChanges reads its row counts, so its UPDATE is a reader; ExecuteUpdate is a non-query.
-    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+    public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
         DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
     {
-        FailIfAsked(command);
-        return ValueTask.FromResult(result);
+        await ActIfAskedAsync(command);
+        return result;
     }
 
-    private void FailIfAsked(DbCommand command)
+    private async Task ActIfAskedAsync(DbCommand command)
     {
-        if (_next.Value is { Table: { } table }
+        if (_next.Value is { Table: { } table } fault
             && command.CommandText.Contains("UPDATE", StringComparison.Ordinal)
             && command.CommandText.Contains($"[{table}]", StringComparison.Ordinal)
             && Fires(FaultMoment.Update))
         {
-            throw new InvalidOperationException($"Test: the update of {table} failed.");
+            if (fault.Work is null)
+                throw new InvalidOperationException($"Test: the update of {table} failed.");
+
+            await fault.Work();
         }
     }
 
@@ -84,6 +93,8 @@ public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterce
         internal FaultMoment Moment { get; }
 
         internal string? Table { get; }
+
+        internal Func<Task>? Work { get; init; }
 
         internal int Skip { get; set; }
 

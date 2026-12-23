@@ -22,14 +22,14 @@
                         }
                     </td>
                     <td class="text-end text-nowrap">
-                        @line.UnitPrice.ToString("N2")
+                        @ShopCurrency.Format(line.UnitPrice)
                         @if (line.HasDiscount)
                         {
-                            <div><del class="small text-muted"><span class="visually-hidden">was </span>@line.ListUnitPrice.ToString("N2")</del></div>
+                            <div><del class="small text-muted"><span class="visually-hidden">was </span>@ShopCurrency.Format(line.ListUnitPrice)</del></div>
                         }
                     </td>
                     <td class="text-end">@line.Quantity</td>
-                    <td class="text-end text-nowrap">@line.LineTotal.ToString("N2")</td>
+                    <td class="text-end text-nowrap">@ShopCurrency.Format(line.LineTotal)</td>
                 </tr>
             }
         </tbody>
@@ -38,16 +38,16 @@
             {
                 <tr>
                     <th scope="row" colspan="3" class="text-end fw-normal">Subtotal</th>
-                    <td class="text-end text-nowrap">@Model.Subtotal.ToString("N2")</td>
+                    <td class="text-end text-nowrap">@ShopCurrency.Format(Model.Subtotal)</td>
                 </tr>
                 <tr>
                     <th scope="row" colspan="3" class="text-end fw-normal">Discount</th>
-                    <td class="text-end text-nowrap shop-savings">-@Model.DiscountTotal.ToString("N2")</td>
+                    <td class="text-end text-nowrap shop-savings">-@ShopCurrency.Format(Model.DiscountTotal)</td>
                 </tr>
             }
             <tr>
                 <th scope="row" colspan="3" class="text-end">Total</th>
-                <td class="text-end fw-bold text-nowrap">@Model.Total.ToString("N2")</td>
+                <td class="text-end fw-bold text-nowrap">@ShopCurrency.Format(Model.Total)</td>
             </tr>
         </tfoot>
     </table>

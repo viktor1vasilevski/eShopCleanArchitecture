@@ -10,7 +10,12 @@ using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
 
-internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder events, IUnitOfWork unitOfWork, ShopMetrics metrics) : IOrderService
+internal sealed class OrderService(
+    IOrderRepository orders,
+    OrderEventRecorder events,
+    PaymentRefunder refunder,
+    IUnitOfWork unitOfWork,
+    ShopMetrics metrics) : IOrderService
 {
     public const int OrdersPerPage = 10;
 
@@ -33,6 +38,7 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
 
     public async Task<Result> CancelAsync(string userId, Guid orderId, CancellationToken cancellationToken = default)
     {
+        var refund = false;
         // The row locks last until the stock is given back: a checkout of the same product waits instead of failing.
         var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -45,13 +51,20 @@ internal sealed class OrderService(IOrderRepository orders, OrderEventRecorder e
             if (cancelled.IsFailure)
                 return cancelled;
 
+            refund = order.Payment?.Status == PaymentStatus.RefundPending;
             await events.RecordAsync(order, OrderEventType.Cancelled, ct);
             return await unitOfWork.SaveChangesAsync(ct);
         }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Status == OrderStatus.Cancelled, ct), cancellationToken: cancellationToken);
 
         // Only once committed: a metric must not count what was rolled back.
-        if (saved.IsSuccess)
-            metrics.OrderStatusChanged(OrderStatus.Cancelled, OrderChangedBy.Customer);
+        if (saved.IsFailure)
+            return saved;
+
+        metrics.OrderStatusChanged(OrderStatus.Cancelled, OrderChangedBy.Customer);
+
+        // The order is cancelled whatever the provider answers; the background work repeats a refund that failed.
+        if (refund)
+            await refunder.RefundAsync(orderId, cancellationToken);
 
         return saved;
     }

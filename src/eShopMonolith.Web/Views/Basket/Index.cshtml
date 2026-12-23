@@ -34,13 +34,13 @@ else
                                 {
                                     <span class="fw-semibold text-muted">@line.Name</span>
                                 }
-                                <span class="fw-semibold text-nowrap">@line.LineTotal.ToString("N2")</span>
+                                <span class="fw-semibold text-nowrap">@ShopCurrency.Format(line.LineTotal)</span>
                             </div>
                             <div class="text-muted small">
-                                @line.UnitPrice.ToString("N2") each
+                                @ShopCurrency.Format(line.UnitPrice) each
                                 @if (line.HasDiscount)
                                 {
-                                    <del class="shop-price-old ms-1"><span class="visually-hidden">was </span>@line.ListUnitPrice.ToString("N2")</del>
+                                    <del class="shop-price-old ms-1"><span class="visually-hidden">was </span>@ShopCurrency.Format(line.ListUnitPrice)</del>
                                     <span class="shop-discount-badge ms-1" title="@line.DiscountName">@line.DiscountLabel</span>
                                 }
                             </div>
@@ -74,7 +74,7 @@ else
                 </div>
                 <partial name="_Savings" model="(Model.Subtotal, Model.Savings)" />
                 <div class="d-flex justify-content-between fs-5 fw-bold mb-3">
-                    <span>Total</span><span>@Model.Total.ToString("N2")</span>
+                    <span>Total</span><span>@ShopCurrency.Format(Model.Total)</span>
                 </div>
                 <p class="text-muted small">You pay when the order is delivered.</p>
                 @if (Model.CanCheckout)

@@ -39,7 +39,7 @@ public sealed class AssistantTests(EShopWebApplicationFactory factory)
         var card = Assert.Single(answer.Products);
         Assert.Equal(name, card.Name);
         Assert.Equal($"/Products/Details/{productId}", card.Url);
-        Assert.Equal(85m.ToString("N2", System.Globalization.CultureInfo.CurrentCulture), card.Price);
+        Assert.Equal("$85.00", card.Price);
         Assert.False(card.IsInStock);
         Assert.Equal(Limit - 1, answer.RemainingToday);
     }

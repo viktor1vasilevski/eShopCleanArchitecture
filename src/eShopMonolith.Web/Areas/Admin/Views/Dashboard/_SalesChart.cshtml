@@ -13,7 +13,7 @@ else
         <div class="admin-sales-axis" aria-hidden="true">
             <span class="admin-sales-axis-top">@Model.AxisLabel(Model.AxisMax)</span>
             <span class="admin-sales-axis-middle">@Model.AxisLabel(Model.AxisMax / 2)</span>
-            <span class="admin-sales-axis-bottom">0</span>
+            <span class="admin-sales-axis-bottom">@Model.AxisLabel(0)</span>
         </div>
         @* Stretched to the card (preserveAspectRatio="none"); the lines keep 1px with non-scaling-stroke. *@
         <svg class="admin-sales-plot" viewBox="0 0 @SalesChartViewModel.PlotWidth @SalesChartViewModel.PlotHeight"
@@ -52,7 +52,7 @@ else
                         <tr>
                             <td>@bar.Day.Date.ToString("d MMM yyyy")</td>
                             <td class="text-end">@bar.Day.OrderCount</td>
-                            <td class="text-end">@bar.Day.Revenue.ToString("N2")</td>
+                            <td class="text-end">@ShopCurrency.Format(bar.Day.Revenue)</td>
                         </tr>
                     }
                 </tbody>

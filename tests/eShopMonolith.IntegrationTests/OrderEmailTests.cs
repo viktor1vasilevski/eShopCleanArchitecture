@@ -30,7 +30,7 @@ public sealed class OrderEmailTests(EShopWebApplicationFactory factory)
         var email = await factory.Emails.WaitForAsync($"We received your order {number}");
 
         Assert.Equal(customer.Email, email.To);
-        Assert.Contains("50.00", email.Body);
+        Assert.Contains("$50.00", email.Body);
         Assert.Contains(customer.DisplayName, email.Body);
     }
 

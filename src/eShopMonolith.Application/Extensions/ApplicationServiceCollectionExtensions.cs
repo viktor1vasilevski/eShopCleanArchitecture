@@ -38,6 +38,11 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IOrderAdminService, OrderAdminService>();
         services.AddScoped<ICustomerAdminService, CustomerAdminService>();
 
+        services.AddScoped<IPaymentService, PaymentService>();
+        services.AddScoped<IPaymentProcessor, PaymentProcessor>();
+        services.AddScoped<PaymentCollector>();
+        services.AddScoped<PaymentRefunder>();
+
         services.AddScoped<OrderEventRecorder>();
         services.AddScoped<AccountEmailComposer>();
         services.AddScoped<IOutboxProcessor, OutboxProcessor>();

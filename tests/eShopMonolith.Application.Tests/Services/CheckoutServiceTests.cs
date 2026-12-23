@@ -12,6 +12,7 @@ using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Services;
 using eShopMonolith.Domain.ValueObjects;
+using eShopMonolith.TestSupport;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 
 namespace eShopMonolith.Application.Tests.Services;
@@ -19,7 +20,7 @@ namespace eShopMonolith.Application.Tests.Services;
 public sealed class CheckoutServiceTests : IDisposable
 {
     private const string UserId = "user-ana";
-    private static readonly CheckoutRequest Address = new("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
+    private static readonly CheckoutRequest Address = new("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000", PaymentMethod.OnDelivery);
 
     private readonly FakeBasketRepository _baskets = new();
     private readonly FakeOrderRepository _orders = new();
@@ -31,6 +32,7 @@ public sealed class CheckoutServiceTests : IDisposable
 
     private readonly FakeOutboxRepository _outbox = new();
     private readonly FakeCustomerDirectory _directory = new();
+    private readonly FakePaymentGateway _bank = new();
 
     public CheckoutServiceTests()
     {
@@ -44,7 +46,7 @@ public sealed class CheckoutServiceTests : IDisposable
 
     private CheckoutService CreateService(bool validate = true) =>
         new(_baskets, _orders, _customers, new ProductPricing(_discounts, TimeProvider.System),
-            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _directory, _unitOfWork, _meters.Metrics,
+            new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _directory, _bank, _unitOfWork, _meters.Metrics,
             TestValidation.Use(new CheckoutRequestValidator(), validate));
 
     [Fact]
@@ -252,5 +254,58 @@ public sealed class CheckoutServiceTests : IDisposable
 
         Assert.Equal("Address.FieldRequired", result.Error.Code);
         Assert.Equal(5, _lamp.Stock.Value);
+    }
+
+    // ---- Paid online ----
+
+    private static readonly CheckoutRequest Online = Address with { PaymentMethod = PaymentMethod.Online };
+
+    [Fact]
+    public async Task An_online_order_takes_the_stock_and_says_nothing_until_it_is_paid()
+    {
+        using var placed = new MetricCollector<long>(_meters, ShopTelemetry.Name, "shop.orders.placed");
+        var basket = BasketWith(2);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Online);
+
+        Assert.True(result.IsSuccess);
+        var order = Assert.Single(_orders.Items);
+        Assert.Equal((OrderStatus.AwaitingPayment, PaymentMethod.Online), (order.Status, order.PaymentMethod));
+        Assert.Equal((_bank.Provider, 20m), (order.Payment!.Provider, order.Payment.Amount));
+        Assert.Equal(3, _lamp.Stock.Value);
+        Assert.True(basket.IsEmpty);
+        Assert.Empty(_outbox.Items);
+        Assert.Empty(placed.GetMeasurementSnapshot());
+        // The bank is asked after the transaction: a slow one must not hold the products' locks.
+        Assert.Equal(0, _bank.PurchaseCount);
+    }
+
+    [Fact]
+    public async Task Without_a_bank_an_online_order_is_refused_and_nothing_changes()
+    {
+        _bank.IsEnabled = false;
+        var basket = BasketWith(1);
+
+        var result = await CreateService().PlaceOrderAsync(UserId, Online);
+
+        Assert.Equal(PaymentErrors.NotAvailable, result.Error);
+        Assert.False(basket.IsEmpty);
+        Assert.Empty(_orders.Items);
+    }
+
+    [Fact]
+    public async Task Orders_waiting_for_their_payment_count_towards_the_limit()
+    {
+        // They hold stock like the others; without the limit one account could block it all without paying.
+        for (var i = 0; i < Order.MaxPlacedOrdersPerCustomer; i++)
+        {
+            BasketWith(1);
+            Assert.True((await CreateService().PlaceOrderAsync(UserId, Online)).IsSuccess);
+            _baskets.Items.Clear();
+        }
+
+        BasketWith(1);
+
+        Assert.Equal(OrderErrors.TooManyPlacedOrders, (await CreateService().PlaceOrderAsync(UserId, Online)).Error);
     }
 }

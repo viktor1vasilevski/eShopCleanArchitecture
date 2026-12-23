@@ -1,5 +1,5 @@
-using System.Globalization;
 using eShopMonolith.Application.Responses.Statistics;
+using eShopMonolith.Domain.Constants;
 
 namespace eShopMonolith.Web.Areas.Admin.Models.Dashboard;
 
@@ -31,7 +31,7 @@ public sealed class SalesChartViewModel
 
     public bool HasSales => AxisMax > 0;
 
-    public string AxisLabel(decimal value) => value.ToString(AxisMax >= 10 ? "N0" : "N2", CultureInfo.CurrentCulture);
+    public string AxisLabel(decimal value) => ShopCurrency.Format(value, decimals: AxisMax >= 10 ? 0 : 2);
 
     public static SalesChartViewModel From(IReadOnlyList<DailySalesResponse> days)
     {

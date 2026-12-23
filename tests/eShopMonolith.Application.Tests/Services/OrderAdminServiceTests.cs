@@ -11,7 +11,9 @@ using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Exceptions;
 using eShopMonolith.Domain.Services;
 using eShopMonolith.Domain.ValueObjects;
+using eShopMonolith.TestSupport;
 using Microsoft.Extensions.Diagnostics.Metrics.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace eShopMonolith.Application.Tests.Services;
 
@@ -32,7 +34,9 @@ public sealed class OrderAdminServiceTests : IDisposable
     public void Dispose() => _meters.Dispose();
 
     private OrderAdminService CreateService() =>
-        new(_orders, new OrderEventRecorder(_outbox, _directory, TimeProvider.System), _unitOfWork, _meters.Metrics);
+        new(_orders, new OrderEventRecorder(_outbox, _directory, TimeProvider.System),
+            new PaymentRefunder(_orders, new FakePaymentGateway(), _unitOfWork, TimeProvider.System, _meters.Metrics, NullLogger<PaymentRefunder>.Instance),
+            _unitOfWork, _meters.Metrics);
 
     private Order PlaceOrder(string recipient = "Ana", DateTime? placedAtUtc = null)
     {

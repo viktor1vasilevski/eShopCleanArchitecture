@@ -110,7 +110,7 @@ public sealed class CatalogPagesTests(EShopWebApplicationFactory factory)
 
         var list = await client.GetStringAsync($"/Admin/Products?search={Uri.EscapeDataString(productName)}");
         Assert.Contains(productName, list);
-        Assert.Contains("19.99", list);
+        Assert.Contains("$19.99", list);
     }
 
     [Fact]

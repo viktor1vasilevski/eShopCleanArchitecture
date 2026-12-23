@@ -19,7 +19,7 @@ public sealed class ProductTools(
     [McpServerTool(Name = "ListProducts", Title = "List products", ReadOnly = true, OpenWorld = false)]
     [Description("Lists products (also hidden ones) with id, name, category name, list price, stock, whether "
         + "customers can see them, and imageUrl (the shop's copy of the picture; null = no picture yet). The price is "
-        + "the catalog price before discounts.")]
+        + "the catalog price in USD before discounts.")]
     public async Task<CallToolResult> ListProductsAsync(
         [Description("Optional: only products of this category. The category's id (a GUID) from ListCategories.")] Guid? categoryId = null,
         [Description("Optional text the product name must contain.")] string? search = null,
@@ -52,7 +52,7 @@ public sealed class ProductTools(
         + "It has no picture yet: add one with SetProductImage.")]
     public async Task<CallToolResult> CreateProductAsync(
         [Description("The product name, shown to customers.")] string name,
-        [Description("The catalog price per unit, e.g. 12.50. Greater than zero, at most 2 decimals.")] decimal price,
+        [Description("The catalog price per unit in USD, e.g. 12.50. Greater than zero, at most 2 decimals.")] decimal price,
         [Description("Units in stock. Not negative.")] int stock,
         [Description("The id (a GUID) of the category it belongs to, from ListCategories.")] Guid categoryId,
         [Description("Optional description.")] string? description = null,
@@ -73,7 +73,7 @@ public sealed class ProductTools(
     public async Task<CallToolResult> UpdateProductAsync(
         [Description("The product's id (a GUID), as returned by ListProducts or GetProduct.")] Guid productId,
         [Description("The product name.")] string name,
-        [Description("The catalog price per unit. Greater than zero, at most 2 decimals.")] decimal price,
+        [Description("The catalog price per unit in USD. Greater than zero, at most 2 decimals.")] decimal price,
         [Description("Units in stock. Not negative.")] int stock,
         [Description("The id (a GUID) of the product's category.")] Guid categoryId,
         [Description("The concurrencyToken returned by GetProduct for this product.")] string concurrencyToken,

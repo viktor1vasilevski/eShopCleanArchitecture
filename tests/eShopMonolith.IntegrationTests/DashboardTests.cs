@@ -50,6 +50,7 @@ public sealed class DashboardTests(EShopWebApplicationFactory factory)
         var html = await admin.GetStringAsync("/Admin");
 
         Assert.Contains("Orders by status", html, StringComparison.Ordinal);
+        Assert.Contains("Awaiting payment", html, StringComparison.Ordinal);
         Assert.Contains("Stock of visible products", html, StringComparison.Ordinal);
         Assert.Contains("Ratings", html, StringComparison.Ordinal);
         Assert.Contains("/js/admin/dashboard-charts.js", html, StringComparison.Ordinal);

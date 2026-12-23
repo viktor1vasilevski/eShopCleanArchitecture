@@ -32,7 +32,12 @@ internal static class OrderProjections
             .OrderBy(l => l.Id)
             .Select(l => new OrderLineResponse(
                 l.ProductId, l.ProductName, l.UnitPrice.Value, l.Quantity.Value, l.ListUnitPrice.Value, l.DiscountName))
-            .ToList());
+            .ToList(),
+        o.PaymentMethod,
+        o.Payment != null
+            ? new OrderPaymentResponse(
+                o.Payment.Id, o.Payment.Provider, o.Payment.Status, o.Payment.CaptureReference, o.Payment.CompletedAtUtc, o.Payment.RefundedAtUtc)
+            : null);
 
     public static IOrderedQueryable<Order> NewestFirst(IQueryable<Order> query) =>
         query.OrderByDescending(o => o.CreatedAtUtc).ThenByDescending(o => o.Id);

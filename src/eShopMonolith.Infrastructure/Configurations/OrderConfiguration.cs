@@ -1,4 +1,5 @@
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -37,6 +38,9 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Navigation(o => o.DeliveryAddress).IsRequired();
 
         builder.Property(o => o.Status).IsRequired();
+        // A default in the database too: during a deployment the version before writes orders without this column.
+        // The sentinel tells EF Core that 0, which is no payment method, is the only value it leaves to that default.
+        builder.Property(o => o.PaymentMethod).HasDefaultValue(PaymentMethod.OnDelivery).HasSentinel((PaymentMethod)0);
         builder.Property(o => o.Total).HasPrecision(18, UnitPrice.DecimalPlaces);
         builder.HasIndex(o => o.Status);
         // The admin list and the MCP tool ListOrders sort by the order date and filter a date range.

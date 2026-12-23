@@ -83,7 +83,7 @@ public sealed class OutboxProcessorTests : IDisposable
         var email = Assert.Single(_sender.Sent);
         Assert.Equal("ana@test.local", email.To);
         Assert.Equal("We received your order 2026-001000", email.Subject);
-        Assert.Contains("42.50", email.Body);
+        Assert.Contains("$42.50", email.Body);
         Assert.True(message.IsSent);
         Assert.Equal(1, _unitOfWork.SaveCount);
     }

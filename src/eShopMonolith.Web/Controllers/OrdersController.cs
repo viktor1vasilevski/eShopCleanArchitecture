@@ -1,6 +1,8 @@
 using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Settings;
 using eShopMonolith.Domain.Constants;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Orders;
 using Microsoft.AspNetCore.Authorization;
@@ -10,7 +12,8 @@ namespace eShopMonolith.Web.Controllers;
 
 /// <summary>The signed-in customer's own orders. The Admin area has its own OrdersController.</summary>
 [Authorize(Roles = Roles.Customer)]
-public sealed class OrdersController(IOrderService orderService) : Controller
+public sealed class OrdersController(
+    IOrderService orderService, IPaymentService paymentService, PaymentSettings paymentSettings) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(int page = 1, CancellationToken cancellationToken = default) =>
@@ -21,7 +24,22 @@ public sealed class OrdersController(IOrderService orderService) : Controller
     {
         // Someone else's order is "not found", exactly like an order that does not exist.
         var result = await orderService.GetMyOrderAsync(UserId, id, cancellationToken);
-        return result.IsFailure ? NotFound() : View(result.Value);
+        if (result.IsFailure)
+            return NotFound();
+
+        var order = result.Value;
+        // A payment started with another provider cannot be continued with this one.
+        var canPay = order.Status == OrderStatus.AwaitingPayment
+            && paymentService.IsAvailable && order.Payment?.Provider == paymentService.Provider;
+        if (canPay)
+            this.AllowPaymentRedirect(paymentService);
+
+        return View(new OrderPageViewModel
+        {
+            Order = order,
+            CanPay = canPay,
+            PayBeforeUtc = order.PlacedAtUtc + paymentSettings.HoldTime,
+        });
     }
 
     [HttpPost]
