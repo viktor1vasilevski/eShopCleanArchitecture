@@ -47,4 +47,4 @@ No migration, no new setting, no Azure resource.
 - [x] Approved by the owner (2026-12-23)
 - [x] Built (branch `fix/failure-paths`): 17 of the 18 new integration tests and one new unit test failed before the fix, for the
   expected reason; all five test projects pass, integration and browser tests twice
-- [ ] Merged and deployed
+- [x] Merged (PR #18) and deployed (2026-12-23, run 20261223.2), smoke test passed
