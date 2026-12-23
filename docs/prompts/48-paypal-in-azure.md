@@ -103,7 +103,7 @@ admin that no order awaits payment and no refund is open, then disable the secre
 
 ## Status
 - [x] Plan approved (2026-12-23), with the keys shared by both places for now
-- [ ] Built (branch `feature/paypal-azure`), step by step; the owner looks at each step before the next one
+- [x] Built (branch `feature/paypal-azure`), step by step; the owner looks at each step before the next one
   - [x] Step 1, the use case. It runs against fakes; nothing calls it yet
   - [x] Step 2, the connection to PayPal, against a fake PayPal that checks every byte of a message. Two questions of this plan
     are answered by PayPal's published specification: a message about money carries the order id
@@ -113,5 +113,11 @@ admin that no order awaits payment and no refund is open, then disable the secre
   - [x] Step 4, the smoke test. Its script was tried with pretended answers; the first real run is the deployment
   - [x] Step 5, the docs. The commands of `azure-setup.md` were run with a pretended Azure. All five test projects passed, the
     integration and browser tests twice; a click in `LayoutTests` that sometimes came before the menu was open now waits
-- [ ] Merged and deployed
-- [ ] Switched on and tried in Azure
+- [x] Merged (PR #27) and deployed (run 431) on 2026-12-23; the smoke test got 404, because PayPal was still off
+- [x] Switched on and tried in Azure on 2026-12-23, with real messages from the sandbox:
+  - The customer never came back (signed out before approving): PayPal's message arrived 8 s after the approval, was confirmed by
+    PayPal, and the order was *Placed* 3 s later. Without it: an hour.
+  - The customer came back at the same moment as the message: one capture, both messages 200.
+  - Cancelled: the money went back at once.
+  - The log of the trial has no warning, no e-mail address, no payer data and no token.
+- Still not known, because it did not happen: how long PayPal waits for an answer, and whether it confirms a repeated message.

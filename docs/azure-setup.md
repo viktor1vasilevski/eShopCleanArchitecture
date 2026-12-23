@@ -245,11 +245,13 @@ payments made locally; it does not know them and answers 200, but each such mess
    ```powershell
    az webapp restart -g rg-eshopmonolith -n $app
    ```
-4. **Check**: the address answers 400 (it is on and refuses a message without a signature); 404 means it is still off.
+4. **Check**: the address answers 400 (it is on and refuses a message without a signature); 404 means it is still off. The old
+   version answers for a minute or two after the restart, so try again before looking for a mistake.
    ```powershell
    curl.exe -s -o NUL -w "%{http_code}" -X POST -d "{}" "https://$app.azurewebsites.net/webhooks/paypal"
    ```
-   Then pay as the sandbox buyer and close the browser right after approving: the order becomes *Placed* by itself.
+   Then try it: go to checkout and on to PayPal, **sign out of the shop in a second tab**, and only then approve as the sandbox
+   buyer. The shop asks you to sign in, so your return proves nothing. Wait half a minute, sign in: the order is *Placed*.
 
 ### Change a key
 Add a second secret in PayPal's app, set it with `Set-PayPalSecret ClientSecret` (step 2 defines it), restart, pay once, and only
