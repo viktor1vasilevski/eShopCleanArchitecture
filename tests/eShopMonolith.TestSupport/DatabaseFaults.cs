@@ -1,0 +1,102 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace eShopMonolith.TestSupport;
+
+/// <summary>
+/// Breaks the database once, at a chosen moment. It flows with the async calls of the test that asked for it, so parallel
+/// tests and the background work never see it – call the use case directly, not through an HttpClient.
+/// </summary>
+public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterceptor
+{
+    private readonly AsyncLocal<Fault?> _next = new();
+
+    /// <summary>The commit does not happen; EF Core sees a transient error and retries.</summary>
+    public Fault FailBeforeCommit() => _next.Value = new Fault(FaultMoment.BeforeCommit, null);
+
+    /// <summary>The commit happens, but its answer is lost: EF Core sees the same transient error.</summary>
+    public Fault LoseCommitAnswer() => _next.Value = new Fault(FaultMoment.AfterCommit, null);
+
+    /// <summary>
+    /// One UPDATE of this table fails for good (not an error that is retried): the first, or a later one when a use case
+    /// saves the same table several times.
+    /// </summary>
+    public Fault FailUpdateOf(string table, int occurrence = 1) =>
+        _next.Value = new Fault(FaultMoment.Update, table) { Skip = occurrence - 1 };
+
+    public ValueTask<InterceptionResult> TransactionCommittingAsync(
+        DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
+    {
+        if (Fires(FaultMoment.BeforeCommit))
+            throw new TimeoutException("Test: the connection broke before the commit.");
+
+        return ValueTask.FromResult(result);
+    }
+
+    public Task TransactionCommittedAsync(
+        DbTransaction transaction, TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+    {
+        if (Fires(FaultMoment.AfterCommit))
+            throw new TimeoutException("Test: the connection broke after the commit.");
+
+        return Task.CompletedTask;
+    }
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        FailIfAsked(command);
+        return ValueTask.FromResult(result);
+    }
+
+    // SaveChanges reads its row counts, so its UPDATE is a reader; ExecuteUpdate is a non-query.
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        FailIfAsked(command);
+        return ValueTask.FromResult(result);
+    }
+
+    private void FailIfAsked(DbCommand command)
+    {
+        if (_next.Value is { Table: { } table }
+            && command.CommandText.Contains("UPDATE", StringComparison.Ordinal)
+            && command.CommandText.Contains($"[{table}]", StringComparison.Ordinal)
+            && Fires(FaultMoment.Update))
+        {
+            throw new InvalidOperationException($"Test: the update of {table} failed.");
+        }
+    }
+
+    private bool Fires(FaultMoment moment) => _next.Value is { } fault && fault.Moment == moment && fault.TryFire();
+
+    internal enum FaultMoment
+    {
+        BeforeCommit = 1,
+        AfterCommit = 2,
+        Update = 3,
+    }
+
+    public sealed class Fault
+    {
+        internal Fault(FaultMoment moment, string? table) => (Moment, Table) = (moment, table);
+
+        internal FaultMoment Moment { get; }
+
+        internal string? Table { get; }
+
+        internal int Skip { get; set; }
+
+        /// <summary>A test must check it: a fault that never happened proves nothing.</summary>
+        public bool Fired { get; private set; }
+
+        internal bool TryFire()
+        {
+            if (Fired || Skip-- > 0)
+                return false;
+
+            Fired = true;
+            return true;
+        }
+    }
+}

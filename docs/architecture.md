@@ -89,6 +89,14 @@ IUnitOfWork             ◄────────── AppDbContext
   deletion: `Serializable`; reset: password + confirmed address + event); `AppDbContext` knows *how* – the work runs
   inside the retrying execution strategy and a transaction, is committed only on a successful `Result`, and on a
   failure the change tracker is cleared (`UnitOfWorkTransactionTests`).
+  - **A commit without an answer** (Phase 44): when the connection breaks during the commit, EF Core runs the work again,
+    although it may be saved already – the customer read "Your basket is empty" after a successful order. The use case can
+    pass `isCommitted`, a question that only the database can answer ("does this order exist?"); a "yes" returns the first
+    result. Without it (password reset, the assistant's counter) such work runs twice.
+  - **Password change, authenticator reset, "forget devices"** end the OAuth connections in the same transaction: both or
+    neither. Block and unblock are one transaction too: a block that cannot end the sessions is no block. The cookie is
+    renewed after the commit, because a cookie cannot be rolled back. A change that Identity refuses because of another tab
+    is a `ConcurrencyConflict`, never a silent success (`FailurePathTests`).
 - **E-mail confirmation and password reset** (Phase 14): a confirmed address (`AspNetUsers.EmailConfirmed`) is needed
   for **checkout only** (`CheckoutService`, `ICustomerDirectory.IsEmailConfirmedAsync`) – an order sends e-mails to the
   address and takes stock. Sign-in, basket and reviews stay open. Links: `/Account/ConfirmEmail` (the page has a button;
@@ -151,7 +159,7 @@ CheckoutService (one transaction):
   (Phase 12): reading the customer's orders takes a key-range lock, so a checkout cannot add an order between the
   check and the delete.
 - The admin's customer list is one query over `Customers ⋈ AspNetUsers` with counts through `Customer.Orders` and
-  `Customer.Reviews` (`ICustomerDirectory`, Infrastructure). Block = Identity lockout.
+  `Customer.Reviews` (`ICustomerDirectory`, Infrastructure). Block = Identity lockout and a new security stamp, in one transaction.
 
 ### Pricing and discounts
 - Every shown or charged price goes through `IProductPricing`: one query for the discounts active now for a page of
@@ -206,6 +214,9 @@ BackgroundWorkService (signal | known retry | sweep) ──► OutboxProcessor �
 - At-least-once: the state is saved **after each message**, so a crash between "sent" and "saved as sent" repeats one
   e-mail, not the whole round. A failure waits longer each time (2, 4, 8 … s, max 5 min) and releases the lease; it is
   given up after 10 attempts (`FailedAtUtc`, logged as an error); it never blocks others.
+- A state that **cannot be saved** (the account, and with it the message, was deleted while the e-mail was sent) is
+  forgotten with `IOutboxRepository.Forget`: still tracked, it would make every later save of the round fail, and those
+  customers would get their e-mail twice. Only that message, not `ChangeTracker.Clear()`: the others still have to be saved.
 - **Retention**: at most once an hour, in a sweep, the background work deletes messages sent more than `Outbox:SentRetention` (30 days)
   and given up more than `Outbox:FailedRetention` (90 days) ago, 500 per statement (`ExecuteDeleteAsync`). Waiting
   messages are never deleted. Filtered indexes `IX_OutboxMessages_Sent` / `_Failed` keep it a seek.
@@ -461,7 +472,7 @@ matters for the architecture:
   Identity cookie. Only the `/mcp` endpoint's policy names it, so a token means nothing to MVC.
 - **The shop is its own authorization server** (OpenIddict, `Web/Mcp/OAuth/McpOAuthExtensions`); its stores live in
   `AppDbContext`, so connections are ordinary rows in the one database. Revocation on a password change, reset or
-  "forget devices" goes through `OAuthGrants`, in the same use case.
+  "forget devices" goes through `OAuthGrants`, in the same transaction.
 - **Runs as the admin who approved**, checked again on every call (`IAdminLookup`: `Admin`, not locked out, 2FA on);
   the principal's `auth_method = mcp` gives the audit trail its channel `Mcp`.
 - **Off unless switched on** (`Mcp:Enabled`): nothing of MCP is registered otherwise, and `/mcp` answers 404.

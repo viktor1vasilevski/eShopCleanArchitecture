@@ -34,6 +34,8 @@ internal sealed class OutboxRepository(AppDbContext db) : Repository<OutboxMessa
                 new SqlParameter("@lockedUntil", SqlDbType.DateTime2) { Value = utcNow + lease })
             .ToListAsync(cancellationToken);
 
+    public void Forget(OutboxMessage message) => Db.Entry(message).State = EntityState.Detached;
+
     public Task<int> DeleteFinishedAsync(
         DateTime sentBeforeUtc, DateTime failedBeforeUtc, int maxCount, CancellationToken cancellationToken = default) =>
         Set

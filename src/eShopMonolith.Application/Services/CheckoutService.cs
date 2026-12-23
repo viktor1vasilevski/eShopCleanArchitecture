@@ -74,7 +74,7 @@ internal sealed class CheckoutService(
                 orderId = result.Value;
 
             return result;
-        }, cancellationToken: cancellationToken);
+        }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId, ct), cancellationToken: cancellationToken);
 
         return placed.IsSuccess ? Result.Success(orderId) : Result.Failure<Guid>(placed.Error);
     }

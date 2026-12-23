@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Domain.Constants;
+using eShopMonolith.Infrastructure.Context;
 using eShopMonolith.Infrastructure.Extensions;
 using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.Infrastructure.Options;
@@ -104,8 +105,14 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
             // The shopping assistant is on in every test, with a model that needs no network.
             services.RemoveAll<IAssistantModel>();
             services.AddSingleton<IAssistantModel>(Assistant);
+
+            // Breaks the database only for the test that asks for it (FailurePathTests).
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(DatabaseFaults));
         });
     }
+
+    /// <summary>Lets a test break the database at a chosen moment.</summary>
+    public DatabaseFaults DatabaseFaults { get; } = new();
 
     /// <summary>The embedding model of the test run.</summary>
     public FakeTextEmbedder Embedder { get; } = new();

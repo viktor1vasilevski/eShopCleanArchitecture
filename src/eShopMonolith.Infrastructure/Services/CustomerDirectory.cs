@@ -19,6 +19,7 @@ namespace eShopMonolith.Infrastructure.Services;
 /// </summary>
 internal sealed class CustomerDirectory(
     AppDbContext db,
+    IUnitOfWork unitOfWork,
     UserManager<AppUser> userManager,
     ICurrentUser currentUser,
     TimeProvider timeProvider) : ICustomerDirectory
@@ -54,35 +55,39 @@ internal sealed class CustomerDirectory(
     public Task<bool> IsEmailConfirmedAsync(string userId, CancellationToken cancellationToken = default) =>
         db.Users.Where(u => u.Id == userId).Select(u => u.EmailConfirmed).SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>
+    /// One transaction, because Identity saves each step on its own: a customer must not be blocked while their sessions
+    /// stay open.
+    /// </summary>
     public async Task<Result> SetBlockedAsync(string userId, bool blocked, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Only customers: the admin has no Customer row and can never be blocked from this page.
-        var customerId = await db.Customers.Where(c => c.UserId == userId).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(cancellationToken);
-        if (customerId is null || await userManager.FindByIdAsync(userId) is not { } user)
-            return Result.Failure(CustomerErrors.NotFound);
-
-        await userManager.SetLockoutEnabledAsync(user, true);
-        // The audit interceptor cannot see Identity's lockout; UserManager saves this event with it.
-        db.Add(AuditEntry.Create(
-            blocked ? AuditAction.CustomerBlocked : AuditAction.CustomerUnblocked, nameof(Customer), customerId.Value, [],
-            currentUser, timeProvider.GetUtcNow().UtcDateTime));
-        var result = await userManager.SetLockoutEndDateAsync(user, blocked ? DateTimeOffset.MaxValue : null);
-        if (!result.Succeeded)
-            throw new InvalidOperationException(string.Join(" ", result.Errors.Select(e => e.Description)));
-
-        if (blocked)
+        return await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            // Ends the customer's sessions within SecurityStampInterval.
-            await userManager.UpdateSecurityStampAsync(user);
-        }
-        else
-        {
-            await userManager.ResetAccessFailedCountAsync(user);
-        }
+            // Only customers: the admin has no Customer row and can never be blocked from this page.
+            var customerId = await db.Customers.Where(c => c.UserId == userId).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(ct);
+            if (customerId is null || await userManager.FindByIdAsync(userId) is not { } user)
+                return Result.Failure(CustomerErrors.NotFound);
 
-        return Result.Success();
+            var canBeLockedOut = (await userManager.SetLockoutEnabledAsync(user, true)).ToResult();
+            if (canBeLockedOut.IsFailure)
+                return canBeLockedOut;
+
+            // The audit interceptor cannot see Identity's lockout; UserManager saves this event with it.
+            db.Add(AuditEntry.Create(
+                blocked ? AuditAction.CustomerBlocked : AuditAction.CustomerUnblocked, nameof(Customer), customerId.Value, [],
+                currentUser, timeProvider.GetUtcNow().UtcDateTime));
+            var lockout = (await userManager.SetLockoutEndDateAsync(user, blocked ? DateTimeOffset.MaxValue : null)).ToResult();
+            if (lockout.IsFailure)
+                return lockout;
+
+            // A new security stamp ends the customer's sessions within SecurityStampInterval.
+            var last = blocked
+                ? await userManager.UpdateSecurityStampAsync(user)
+                : await userManager.ResetAccessFailedCountAsync(user);
+            return last.ToResult();
+        }, cancellationToken: cancellationToken);
     }
 
     /// <summary>Filter and sort this, then project with <see cref="ToSummaries"/>.</summary>

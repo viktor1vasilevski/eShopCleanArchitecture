@@ -255,6 +255,27 @@ public sealed class OutboxProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task A_message_whose_state_could_not_be_saved_is_forgotten_so_the_next_save_does_not_fail_with_it()
+    {
+        var message = Add(OrderEventType.Placed, "2026-001076");
+        _unitOfWork.NextResult = Result.Failure(CommonErrors.ConcurrencyConflict);
+
+        await CreateProcessor().ProcessDueAsync();
+
+        Assert.Equal([message], _outbox.Forgotten);
+    }
+
+    [Fact]
+    public async Task A_saved_message_is_not_forgotten()
+    {
+        Add(OrderEventType.Placed, "2026-001077");
+
+        await CreateProcessor().ProcessDueAsync();
+
+        Assert.Empty(_outbox.Forgotten);
+    }
+
+    [Fact]
     public async Task Old_finished_messages_are_deleted_and_waiting_ones_are_kept()
     {
         var oldSent = Add(OrderEventType.Placed, "2026-001040");
