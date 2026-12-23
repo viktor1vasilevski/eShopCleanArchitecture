@@ -148,8 +148,8 @@ CheckoutService (one transaction):
   So a commit without an answer is checked by the row version that was just saved, and the form is sent once
   (`data-submit-once`). Left open: a lost answer **and** a sale of the same product before the retry; the message and the
   audit trail show it.
-- At most `Order.MaxPlacedOrdersPerCustomer` (3) orders per customer may wait to be shipped (Phase 13): pay on delivery
-  costs nothing until delivery, but an order takes the stock at once. Checked by `CheckoutService` with a count
+- At most `Order.MaxPlacedOrdersPerCustomer` (3) orders per customer may wait to be shipped (Phase 13): an order
+  takes the stock at once and costs nothing until delivery, or until it is paid online. Checked by `CheckoutService` with a count
   (a rule over many orders needs the database) – a brake on abuse, not a hard invariant (two simultaneous checkouts
   of one customer could both pass).
 - `Order.Cancel()` gives the stock back through `OrderLine.Product`, in the same save as the new status (and with the
@@ -166,6 +166,31 @@ CheckoutService (one transaction):
   check and the delete.
 - The admin's customer list is one query over `Customers ⋈ AspNetUsers` with counts through `Customer.Orders` and
   `Customer.Reviews` (`ICustomerDirectory`, Infrastructure). Block = Identity lockout and a new security stamp, in one transaction.
+
+### Online payment (Phase 47)
+The customer pays at PayPal (sandbox only) before the order is shipped. The database and PayPal share no transaction, so
+every step is saved before the next one starts and can be repeated. [ADR 0019](adr/0019-online-payment-behind-a-port.md).
+```
+Checkout [Online] ──► order AwaitingPayment + Payment Started, stock taken   (one transaction)
+   └► PaymentService.StartAsync ──► IPaymentGateway.StartAsync ──► save reference + approval address ──► browser to PayPal
+customer approves ──► /Payments/Approved/{order} ─┐
+customer never comes back ──► PaymentSweepTask ───┴► PaymentCollector: ask ► capture ► compare amount ► Order.ConfirmPayment
+                                                       paid ──► Placed, e-mail      not paid after 1 h ──► Cancelled, stock back
+Cancel of a paid order ──► Payment RefundPending (same transaction) ──► PaymentRefunder, repeated by the sweep ──► Refunded
+```
+- **Port**: `IPaymentGateway`. `PayPalGateway` (Orders v2 and Payments v2 over `HttpClient`) is the only class that knows
+  PayPal; without the keys in `PayPalUs` it is `DisabledPaymentGateway`, and checkout offers payment on delivery only.
+- **Unknown is not "no"**: no answer (`ProviderUnavailable`) ends a sweep's round, an answer that does not help
+  (`ProviderRejected`) skips one payment. Neither cancels anything. A state PayPal adds one day is not guessed.
+- **Once, however often asked**: every changing request carries a `PayPal-Request-Id`. PayPal remembers it only for hours, so
+  a refund first asks whether the money is already back.
+- **Crossing**: the return page, a second tab, a cancel and the sweep may meet. The row versions of `Order` and `Payment`
+  let one win; the others read again (`PaymentCollector`, 3 attempts). Money for an order cancelled meanwhile goes back.
+- **`Payment`** belongs to `Order` (1:1, own table and `RowVersion`, FK *Restrict*). It keeps nothing about the payer, so it
+  stays when the account is deleted. An `AwaitingPayment` order cannot be shipped, is not in the sales figures, and blocks
+  deleting the account like a placed one.
+- **The approval address can pay**: it is in no log, page, audit value or MCP answer.
+- **For a person** (`LogError`, so the daily alert): another amount than ordered, a refused refund, refused keys.
 
 ### Pricing and discounts
 - Every shown or charged price goes through `IProductPricing`: one query for the discounts active now for a page of
@@ -250,7 +275,7 @@ Admin ▸ Activity ──► IActivityLog (Infrastructure) ──► AuditEntrie
   (`Web` / `Mcp` / `Background` – from the MCP scheme's `auth_method` claim), action, entity type and id, the changed
   properties, the request's trace id (= `OperationId` in Application Insights).
 - **Values only from an allow-list** (`AuditAllowList`): product price, stock and active; order status; discount value,
-  dates and enabled; review status. Everything else by **name only** – names, addresses and review texts would
+  dates and enabled; review status; payment status. Everything else by **name only** – names, addresses and review texts would
   otherwise be copied into a table that account deletion does not clean.
 - Not audited: `OutboxMessage`, `Basket`, `BasketItem`, `AssistantUsage` (technical / high churn). A value object
   replaced by an equal one is no change; only the timestamps changed is no change.
@@ -376,6 +401,8 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
 - Broken rules throw `DomainException(code, message)`; codes are constants in `DomainErrorCodes`.
   `DomainResult.Try` turns one into a failed `Result` at the application boundary.
 - Enums never use `0` as a meaningful value.
+- **One currency, US dollars** (Phase 47): amounts are plain `decimal`s, never converted. `ShopCurrency.Format` is the only
+  place that turns one into text ("$1,234.50"), for pages, e-mails and the assistant alike.
 
 ## 5. Application layer
 - Services return **`Result` / `Result<T>`** with `Error(Code, Message)` for expected failures.
@@ -437,7 +464,8 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
 - **One CSP exception** (Phase 24): browsers apply `form-action` to the redirects that follow a form submission, too.
   The OAuth consent form posts to us, and we answer with a redirect to the app (`https://claude.ai/…`), which
   `form-action 'self'` would block. So **only the consent page** gets `form-action 'self' <origin>`, through
-  `HttpContext.AllowFormTarget`. The origin is the one of the request's `redirect_uri`, which OpenIddict has already
+  `HttpContext.AllowFormTarget` (since Phase 47 also checkout and an order waiting for payment, with PayPal's constant
+  origin). The origin is the one of the request's `redirect_uri`, which OpenIddict has already
   checked against the client's registered URIs. Every other response keeps `'self'`. Integration tests check the
   header; they cannot check the browser's behaviour.
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
@@ -489,7 +517,7 @@ matters for the architecture:
 ```
 Application  ShopTelemetry.ActivitySource ("Checkout", "Outbox.ProcessDue", "Outbox.Send")   System.Diagnostics only
              ShopMetrics (IMeterFactory): shop.orders.placed, shop.orders.status_changes{status,changed_by},
-                                          shop.outbox.messages{outcome}
+                                          shop.outbox.messages{outcome}, shop.payments{outcome}
 Web          AddObservability(): OpenTelemetry SDK – ASP.NET Core, HttpClient, SqlClient, Azure SDK, runtime
              └─ exporter by configuration: APPLICATIONINSIGHTS_CONNECTION_STRING → Azure Monitor (managed identity)
                                            OTEL_EXPORTER_OTLP_ENDPOINT → OTLP (Aspire Dashboard locally) | none
@@ -522,6 +550,7 @@ Since Phase 9 the rules of this document are **executable**: `tests/eShopMonolit
 | Implementations of `Application.Interfaces` are `internal` (DI only); validators end with `Validator` (5, 6) | `ImplementationVisibilityTests` |
 | Thin controllers: sealed, `*Controller` / `*ControllerBase`, no repositories, `IUnitOfWork` or Infrastructure types (7) | `WebConventionTests` |
 | Views have no inline `<script>`, `on…=` handlers or `style=` – the Content Security Policy would block them (7) | `RazorContentSecurityPolicyTests` |
+| An amount is shown only through `ShopCurrency.Format`, so no page shows a price without its currency (4) | `MoneyFormatTests` |
 | MCP tools: in `Web.Mcp.Tools`, sealed, Application services only (no Infrastructure, EF Core, repositories, `IUnitOfWork`); every tool and parameter described; every tool says read-only or destructive; the tool list is exactly the agreed one (7) | `McpConventionTests` |
 | Every link and every repository path (`src/…`, `tests/…`, `infra/…`, `scripts/…`) in `README.md`, `CLAUDE.md` and `docs/` exists – the phase plans in `docs/prompts/` excepted, they are a record of their time | `DocumentationPathTests` |
 

@@ -90,7 +90,7 @@
                                 </div>
                             </div>
                         </td>
-                        <td class="text-md-end admin-cell-inline" data-label="Price">@product.Price.ToString("N2")</td>
+                        <td class="text-md-end admin-cell-inline" data-label="Price">@ShopCurrency.Format(product.Price)</td>
                         <td class="text-md-end admin-cell-inline" data-label="Stock">
                             @if (product.Stock == 0)
                             {

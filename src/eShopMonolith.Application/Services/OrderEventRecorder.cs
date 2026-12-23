@@ -1,6 +1,7 @@
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Domain.Entities;
+using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
 
@@ -22,8 +23,16 @@ internal sealed class OrderEventRecorder(
 
         var occurredAtUtc = timeProvider.GetUtcNow().UtcDateTime;
         var message = new OrderEventMessage(
-            type, order.Id, order.Number, contact.Email, contact.DisplayName, order.Total, occurredAtUtc);
+            type, order.Id, order.Number, contact.Email, contact.DisplayName, order.Total, occurredAtUtc, IsPaid(order));
 
         outbox.Add(OutboxMessage.Create(OrderEventMessage.MessageType, message.Serialize(), customerId, occurredAtUtc));
     }
+
+    /// <summary>Only paid orders get past waiting, so just a cancelled one needs its payment loaded to know.</summary>
+    private static bool IsPaid(Order order) => order.PaymentMethod == PaymentMethod.Online && order.Status switch
+    {
+        OrderStatus.AwaitingPayment => false,
+        OrderStatus.Cancelled => order.Payment is { CompletedAtUtc: not null },
+        _ => true,
+    };
 }

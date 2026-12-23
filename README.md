@@ -7,7 +7,7 @@ Infrastructure and Web layers; in the code, the solution and its projects are na
 project started out as a plain (non-modular) monolith.
 
 The application is a web shop built with ASP.NET Core MVC (.NET 10), with one database and one transaction per use case.
-Customers browse, review and buy products (pay on delivery); the admin manages the shop in a separate admin area or by
+Customers browse, review and buy products (pay on delivery, or online in PayPal's sandbox); the admin manages the shop in a separate admin area or by
 talking to Claude through a remote MCP server. It runs locally on SQL Server and Azurite, and in Azure on free-tier
 resources.
 
@@ -16,6 +16,8 @@ resources.
 - **Clean Architecture** – four layers with dependencies pointing inwards, enforced by architecture tests
 - **Rich domain model** – entities with private setters, factories and intent-named methods that protect their own rules
 - **Transactional outbox** – an order and its e-mail are saved in one transaction; a background service sends the e-mail
+- **Online payment** – PayPal's sandbox behind a port: lost answers, crossing requests and refunds without a common
+  transaction
 - **Audit trail** – who changed what, when and how (browser, Claude, background), in the same transaction
 - **MCP server with OAuth 2.1** – the admin use cases as tools for Claude; access needs an admin with two-factor sign-in
 - **Search by meaning** – embeddings from Azure OpenAI in a `vector` column of the same SQL database, made in the
@@ -52,7 +54,7 @@ It is also a learning project, built to compare this style with eShopAzure, the 
 
 | Project | Purpose |
 |---|---|
-| `src/eShopMonolith.Domain` | `Entities/` (`Category`, `Product`, `Customer`, `Review`, `Basket`, `Order`, `Discount`, `OutboxMessage`), `Services/` (`PriceCalculator`), `ValueObjects/`, `Enums/`, `Primitives/` (`Entity`, `ValueObject`), `Exceptions/` (`DomainException` with codes), `Constants/Roles`. No dependencies. |
+| `src/eShopMonolith.Domain` | `Entities/` (`Category`, `Product`, `Customer`, `Review`, `Basket`, `Order`, `Payment`, `Discount`, `OutboxMessage`), `Services/` (`PriceCalculator`), `ValueObjects/`, `Enums/`, `Primitives/` (`Entity`, `ValueObject`), `Exceptions/` (`DomainException` with codes), `Constants/Roles`. No dependencies. |
 | `src/eShopMonolith.Application` | `Interfaces/` (`IRepository<T>`, specific repositories, `IUnitOfWork`, services), `Services/`, `Requests/`, `Responses/` (`Result`/`Error`/`PagedResult`), `Validations/` (FluentValidation), `Constants/` (errors), `Helpers/`. **No EF Core.** |
 | `src/eShopMonolith.Infrastructure` | `Context/AppDbContext` (the only context, also the unit of work), `Configurations/` (EF mappings), `Repositories/`, `Interceptors/` (audit, outbox signal), `Background/` (the background work: outbox rounds and sweeps), `Messaging/` (e-mail senders), `Storage/` (Blob Storage for images), `HealthChecks/`, `Identity/` (incl. `IdentityAccounts`, the port the account rules use), `Seed/`, `Services/` (`CredentialService`, `TwoFactorService`, …), `Migrations/`. |
 | `src/eShopMonolith.Web` | MVC app: the shop (catalog, product pages with reviews, basket, checkout, my orders), `/Account/*` (login, register), `/Profile` (name, password, my reviews, delete account), the `Admin` area (dashboard, categories, products, reviews, orders, customers, activity, two-factor sign-in, connected apps), `/mcp`, `/health`, `/health/ready`. |
@@ -124,7 +126,7 @@ remove them, open the container `product-images` in Azure Storage Explorer (*Emu
 
 ### E-mails
 
-Placing, shipping and cancelling an order writes an e-mail to the outbox (`OutboxMessages`) in the same transaction as
+Placing (an online order: paying), shipping and cancelling an order writes an e-mail to the outbox (`OutboxMessages`) in the same transaction as
 the order; the commit signals the app's background work, which sends it at once. Registration sends a link to confirm
 the address (needed before the first order), and "Forgot your password?" sends a reset link (valid 1 hour); the links
 start with `Shop:PublicBaseUrl`.
@@ -132,6 +134,20 @@ start with `Shop:PublicBaseUrl`.
 Locally `Email:Endpoint` is not set, so e-mails are only logged. **In Development only** the whole e-mail is logged,
 so you can open the links from the console: `[log-only e-mail, Development] "Reset your password"`. In any other
 environment only the subject is logged. In Azure the e-mails go out through Azure Communication Services.
+
+### Online payment with PayPal's sandbox (optional)
+
+Without keys the shop offers payment on delivery only. To try PayPal (test money, no real payment is possible), create a
+REST app with a **Business** sandbox account and a **Personal** one as the buyer at
+[developer.paypal.com](https://developer.paypal.com). The seller must be from a country where PayPal lets businesses receive
+money (a US one works, one from North Macedonia did not). Then store the app's keys in User Secrets:
+
+```powershell
+dotnet user-secrets set "PayPalUs:ClientId" "<client id>" --project src/eShopMonolith.Web
+dotnet user-secrets set "PayPalUs:ClientSecret" "<secret>" --project src/eShopMonolith.Web
+```
+Checkout then offers *Pay online with PayPal*. An order that is not paid within an hour is cancelled while somebody uses the
+shop.
 
 ### Telemetry locally (optional)
 

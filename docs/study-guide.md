@@ -37,6 +37,7 @@ dotnet test tests/eShopMonolith.IntegrationTests --filter "FullyQualifiedName~<T
 | 11 | [Azure](#11-azure-bicep-pipeline-managed-identity) | Bicep, pipeline, no secrets, cost | Bicep linter |
 | 12 | [Search by meaning](#12-search-by-meaning) | embeddings, vectors in SQL, an AI service that may fail | Integration tests |
 | 13 | [The shopping assistant](#13-the-shopping-assistant) | tools for a model, trust nothing it writes, limits and cost | Application tests |
+| 14 | [Online payment](#14-online-payment) | two systems without a common transaction, steps that can be repeated | Integration tests |
 
 ---
 
@@ -486,6 +487,44 @@ the database, and count only what was answered. Explained in
 **Try it.** In `AssistantTools.Show`, delete the line `_shown[product.Id] = product;`. Run `ShoppingAssistantTests` –
 four tests fail: without the memory of what the tools returned, no id from the model becomes a card. The shop never
 trusts an id only because the model wrote it.
+
+---
+
+## 14. Online payment
+
+**Why.** The shop's database and PayPal share no transaction: the shop can roll back, PayPal cannot. The answer to "take
+the money" may get lost, the customer may close the browser, a cancel may cross with the payment. The answer is not a
+cleverer transaction but steps that are saved one by one and can be repeated. Explained in
+[`architecture.md` → Online payment](architecture.md#online-payment-phase-47) and
+[ADR 0019](adr/0019-online-payment-behind-a-port.md).
+
+**Stops.**
+1. [`Payment`](../src/eShopMonolith.Domain/Entities/Payment.cs) and
+   [`Order`](../src/eShopMonolith.Domain/Entities/Order.cs) (`ConfirmPayment`, `ExpirePayment`, `Cancel`) – where the money
+   can be, and that late money is recorded instead of refused.
+2. [`IPaymentGateway`](../src/eShopMonolith.Application/Interfaces/IPaymentGateway.cs) – the port and its two rules: every
+   call may be repeated, and a failure means "we do not know".
+3. [`PaymentService`](../src/eShopMonolith.Application/Services/PaymentService.cs) and
+   [`PaymentCollector`](../src/eShopMonolith.Application/Services/PaymentCollector.cs) – ask, capture, record; what
+   happens when somebody else was faster.
+4. [`PaymentProcessor`](../src/eShopMonolith.Application/Services/PaymentProcessor.cs) and
+   [`PaymentRefunder`](../src/eShopMonolith.Application/Services/PaymentRefunder.cs) – what the background work finishes
+   when nobody comes back.
+5. [`PayPalGateway`](../src/eShopMonolith.Infrastructure/Payments/PayPalGateway.cs) and
+   [`PayPalMessages`](../src/eShopMonolith.Infrastructure/Payments/PayPalMessages.cs) – PayPal's words translated into
+   ours; the payer's personal data is not even read.
+6. [`PaymentsController`](../src/eShopMonolith.Web/Controllers/PaymentsController.cs) – there and back; the return page
+   believes the provider, not the browser.
+
+**Proof.** [`PaymentFlowTests`](../tests/eShopMonolith.IntegrationTests/PaymentFlowTests.cs) (crossings and lost answers),
+[`PayPalGatewayTests`](../tests/eShopMonolith.IntegrationTests/PayPalGatewayTests.cs) (with
+[`FakePayPal`](../tests/eShopMonolith.TestSupport/FakePayPal.cs)),
+[`PaymentServiceTests`](../tests/eShopMonolith.Application.Tests/Services/PaymentServiceTests.cs), and the browser's
+[`PaymentTests`](../tests/eShopMonolith.E2ETests/PaymentTests.cs), with a bank on another site.
+
+**Try it.** In `PayPalGateway.RefundAsync`, delete the two lines that return `Refunded` when the capture's status is already
+`"REFUNDED"`. Run `Money_that_is_already_back_is_not_sent_again` – it fails: PayPal forgets a request id after some hours,
+so a refund repeated the next day would be a second refund.
 
 ---
 

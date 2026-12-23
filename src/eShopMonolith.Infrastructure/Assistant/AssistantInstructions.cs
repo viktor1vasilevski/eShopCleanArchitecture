@@ -16,7 +16,7 @@ internal static class AssistantInstructions
         - When you are not sure which words fit, run two or three searches at once. When they find nothing or little,
           try once more with broader words before you say that nothing fits.
         - When the customer names a budget, pass it as maxPrice. The price a tool returns is what the customer pays today,
-          in the shop's currency.
+          in US dollars.
         - If nothing suitable is found, say so plainly and suggest what else the customer could look for. Do not offer
           products that do not fit.
 

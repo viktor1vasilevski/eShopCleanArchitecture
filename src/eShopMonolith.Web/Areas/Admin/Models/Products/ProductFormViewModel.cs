@@ -18,6 +18,7 @@ public sealed class ProductFormViewModel
 
     [Required(ErrorMessage = "Price is required.")]
     [Range(typeof(decimal), "0.01", "1000000", ErrorMessage = "Price must be between 0.01 and 1,000,000.")]
+    [Display(Name = "Price (USD)")]
     public decimal? Price { get; set; }
 
     [Required(ErrorMessage = "Stock is required.")]

@@ -70,7 +70,7 @@ internal sealed class AzureOpenAiAssistantModel(IChatClient chatClient) : IAssis
             async (
                 [Description("A kind of product, in a few English words.")] string query,
                 [Description("Only this category: a ref from list_categories (C1, C2…).")] string? category,
-                [Description("The most the customer will pay, in the shop's currency.")] decimal? maxPrice,
+                [Description("The most the customer will pay, in US dollars.")] decimal? maxPrice,
                 [Description("Only products in stock.")] bool inStockOnly,
                 CancellationToken cancellationToken) =>
             {

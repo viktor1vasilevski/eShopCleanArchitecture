@@ -28,7 +28,8 @@ internal sealed class ShopStatisticsService(
         // A month of a small shop's orders is little enough to sum here; SQL would need a date-only key per row.
         var placed = await orders.GetAsync(
             o => new { o.CreatedAtUtc, o.Total },
-            o => o.CreatedAtUtc >= fromUtc && o.Status != OrderStatus.Cancelled,
+            // An order that waits for its payment may never be paid.
+            o => o.CreatedAtUtc >= fromUtc && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.AwaitingPayment,
             cancellationToken: cancellationToken);
         var byDay = placed
             .GroupBy(o => DateOnly.FromDateTime(o.CreatedAtUtc))

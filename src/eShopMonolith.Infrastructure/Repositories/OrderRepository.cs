@@ -28,17 +28,21 @@ internal sealed class OrderRepository(AppDbContext db, TimeProvider timeProvider
 
         await ProductRowLocks.LockAsync(Db, productIds, cancellationToken);
 
-        return await WithLines().FirstOrDefaultAsync(filter, cancellationToken);
+        return await WithLinesAndPayment().FirstOrDefaultAsync(filter, cancellationToken);
     }
+
+    public Task<Order?> GetWithPaymentAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Set.Include(o => o.Payment).FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Order>> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default) =>
         // Inside a serializable transaction this read takes a key-range lock on IX_Orders_CustomerId: no order of this
         // customer can be added until the transaction ends.
         await Set.Where(o => o.Customer != null && o.Customer.UserId == userId).ToListAsync(cancellationToken);
 
-    private IQueryable<Order> WithLines() =>
+    private IQueryable<Order> WithLinesAndPayment() =>
         Set
             .Include(o => o.Customer)
+            .Include(o => o.Payment)
             .Include(o => o.Lines)
             .ThenInclude(l => l.Product);
 

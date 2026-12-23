@@ -15,11 +15,11 @@ namespace eShopMonolith.Web.Mcp.Tools;
 public sealed class OrderTools(IOrderAdminService orderService)
 {
     [McpServerTool(Name = "ListOrders", Title = "List orders", ReadOnly = true, OpenWorld = false)]
-    [Description("Lists orders, newest first, with id, order number, placedAtUtc, status, total and number of items. "
+    [Description("Lists orders, newest first, with id, order number, placedAtUtc, status, total in USD and number of items. "
         + "The result's totalCount is the number of ALL orders that match the filters (not only this page), so "
         + "\"how many orders this week\" needs one call with placedFrom/placedTo and pageSize=1.")]
     public async Task<CallToolResult> ListOrdersAsync(
-        [Description("Optional: only orders in this status.")] OrderStatus? status = null,
+        [Description("Optional: only orders in this status. AwaitingPayment = ordered but not paid online yet: it cannot be shipped, and is cancelled by itself when the payment does not come.")] OrderStatus? status = null,
         [Description("Optional: only orders placed at or after this moment. ISO 8601 WITH a UTC offset, e.g. 2026-11-09T00:00:00+01:00.")] DateTimeOffset? placedFrom = null,
         [Description("Optional: only orders placed BEFORE this moment (exclusive). ISO 8601 with a UTC offset.")] DateTimeOffset? placedTo = null,
         [Description("Optional text the order number or the recipient's name must contain.")] string? search = null,
@@ -40,7 +40,8 @@ public sealed class OrderTools(IOrderAdminService orderService)
     }
 
     [McpServerTool(Name = "GetOrder", Title = "Get order", ReadOnly = true, OpenWorld = false)]
-    [Description("Returns one order with its delivery address and its lines (product, quantity, price paid, discount).")]
+    [Description("Returns one order with its delivery address and its lines (product, quantity, price paid, discount), "
+        + "and how it is paid: paymentMethod OnDelivery, or Online with the payment's provider, status and transaction id. Amounts are in USD.")]
     public async Task<CallToolResult> GetOrderAsync(
         [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
         CancellationToken cancellationToken = default) =>
@@ -57,8 +58,8 @@ public sealed class OrderTools(IOrderAdminService orderService)
             "The order is marked as shipped. The customer will get an e-mail.");
 
     [McpServerTool(Name = "CancelOrder", Title = "Cancel order", Destructive = true, OpenWorld = false)]
-    [Description("Cancels a Placed order and gives its stock back. This cannot be undone, and the customer gets an "
-        + "e-mail. Only an order in status Placed can be cancelled (not a shipped or delivered one).")]
+    [Description("Cancels an order in status Placed or AwaitingPayment and gives its stock back (not a shipped or delivered one). "
+        + "This cannot be undone, the customer gets an e-mail, and an order paid online is refunded automatically.")]
     public async Task<CallToolResult> CancelOrderAsync(
         [Description("The order's id (a GUID) as returned by ListOrders - not the order number.")] Guid orderId,
         CancellationToken cancellationToken = default) =>

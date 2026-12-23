@@ -20,6 +20,8 @@ internal sealed class FakeOrderRepository : FakeRepository<Order>, IOrderReposit
         return Task.FromResult(Items.FirstOrDefault(o => o.Id == id && o.Customer?.UserId == userId));
     }
 
+    public Task<Order?> GetWithPaymentAsync(Guid id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
+
     public Task<IReadOnlyList<Order>> GetForCustomerAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Order>>([.. Items.Where(o => o.Customer?.UserId == userId)]);
 

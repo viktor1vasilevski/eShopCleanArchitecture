@@ -19,7 +19,7 @@ public sealed class DiscountTools(
         + "then type=Percentage, value=10, scope=Category, targetId=<categoryId>.")]
     public async Task<CallToolResult> CreateDiscountAsync(
         [Description("A name for the discount, shown to customers next to the price, e.g. \"Autumn sale\".")] string name,
-        [Description("Percentage = value is a whole percentage (10 = 10% off). FixedAmount = value is the amount taken off each unit's price.")] DiscountType type,
+        [Description("Percentage = value is a whole percentage (10 = 10% off). FixedAmount = value is the amount in USD taken off each unit's price.")] DiscountType type,
         [Description("The percentage (whole number, 1-100) or the amount per unit, depending on type.")] decimal value,
         [Description("Product = one product. Category = every product of one category.")] DiscountScope scope,
         [Description("The id (a GUID) of the product (scope=Product, from ListProducts) or of the category (scope=Category, from ListCategories).")] Guid targetId,

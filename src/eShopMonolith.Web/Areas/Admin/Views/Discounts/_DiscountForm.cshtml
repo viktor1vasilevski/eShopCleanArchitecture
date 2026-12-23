@@ -14,7 +14,7 @@
         <label asp-for="Type" class="form-label"></label>
         <select asp-for="Type" class="form-select">
             <option value="@DiscountType.Percentage">Percentage (%)</option>
-            <option value="@DiscountType.FixedAmount">Fixed amount per unit</option>
+            <option value="@DiscountType.FixedAmount">Fixed amount per unit (USD)</option>
         </select>
         <span asp-validation-for="Type" class="text-danger small"></span>
     </div>

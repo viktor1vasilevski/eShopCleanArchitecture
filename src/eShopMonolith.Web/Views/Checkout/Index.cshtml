@@ -1,3 +1,4 @@
+@using eShopMonolith.Domain.Enums
 @model eShopMonolith.Web.Models.Orders.CheckoutViewModel
 @{
     ViewData["Title"] = "Checkout";
@@ -67,7 +68,7 @@
                                     <span class="shop-discount-badge ms-1" title="@line.DiscountName">@line.DiscountLabel</span>
                                 }
                             </span>
-                            <span class="text-nowrap">@line.LineTotal.ToString("N2")</span>
+                            <span class="text-nowrap">@ShopCurrency.Format(line.LineTotal)</span>
                         </li>
                     }
                 </ul>
@@ -75,9 +76,27 @@
                     <partial name="_Savings" model="(Model.Basket.Subtotal, Model.Basket.Savings)" />
                 </div>
                 <div class="d-flex justify-content-between fs-5 fw-bold mb-2">
-                    <span>Total</span><span>@Model.Basket.Total.ToString("N2")</span>
+                    <span>Total</span><span>@ShopCurrency.Format(Model.Basket.Total)</span>
                 </div>
-                <p class="text-muted small"><strong>Payment:</strong> cash on delivery. No card needed.</p>
+                @if (Model.OnlineProvider is { } provider)
+                {
+                    <fieldset class="mt-3 mb-3">
+                        <legend class="h6">Payment</legend>
+                        <div class="form-check">
+                            <input asp-for="PaymentMethod" type="radio" value="@PaymentMethod.OnDelivery" id="pay-on-delivery" class="form-check-input" />
+                            <label for="pay-on-delivery" class="form-check-label">Cash on delivery</label>
+                        </div>
+                        <div class="form-check">
+                            <input asp-for="PaymentMethod" type="radio" value="@PaymentMethod.Online" id="pay-online" class="form-check-input" />
+                            <label for="pay-online" class="form-check-label">Pay online with @provider</label>
+                        </div>
+                        <p class="text-muted small mt-1 mb-0">Online, you pay on @provider's own page and then come back here.</p>
+                    </fieldset>
+                }
+                else
+                {
+                    <p class="text-muted small"><strong>Payment:</strong> cash on delivery. No card needed.</p>
+                }
                 <button type="submit" class="btn btn-primary w-100">Place order</button>
             </div>
         </div>

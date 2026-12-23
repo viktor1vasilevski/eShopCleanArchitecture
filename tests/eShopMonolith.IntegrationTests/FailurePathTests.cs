@@ -27,7 +27,7 @@ public sealed class FailurePathTests(EShopWebApplicationFactory factory)
 {
     private const string OAuthTable = "OpenIddictAuthorizations";
 
-    private static readonly CheckoutRequest Address = new("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
+    private static readonly CheckoutRequest Address = new("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000", PaymentMethod.OnDelivery);
 
     // ---- A commit without an answer ----
 

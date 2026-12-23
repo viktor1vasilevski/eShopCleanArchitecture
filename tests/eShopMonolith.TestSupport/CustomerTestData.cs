@@ -1,4 +1,5 @@
 using System.Net;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 
@@ -53,7 +54,7 @@ public static class CustomerTestData
         });
 
     /// <summary>Posts the checkout form with a valid address. On success the response redirects to the new order.</summary>
-    public static Task<HttpResponseMessage> CheckoutAsync(this TestCustomer customer) =>
+    public static Task<HttpResponseMessage> CheckoutAsync(this TestCustomer customer, PaymentMethod paymentMethod = PaymentMethod.OnDelivery) =>
         customer.Client.SubmitFormAsync("/Profile", "/Checkout", new Dictionary<string, string>
         {
             ["FullName"] = customer.DisplayName,
@@ -62,6 +63,7 @@ public static class CustomerTestData
             ["PostalCode"] = "1000",
             ["Country"] = "North Macedonia",
             ["Phone"] = "+389 70 000 000",
+            ["PaymentMethod"] = paymentMethod.ToString(),
         });
 
     /// <summary>Posts the review form for a product as the given customer.</summary>

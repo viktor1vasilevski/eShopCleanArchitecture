@@ -1,4 +1,5 @@
 using System.Globalization;
+using eShopMonolith.Domain.Constants;
 using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.Exceptions;
 using eShopMonolith.Domain.Primitives;
@@ -128,7 +129,7 @@ public sealed class Discount : Entity
     /// <summary>Same text as <see cref="Label"/>, for a type and value that are not (yet) a discount.</summary>
     public static string FormatLabel(DiscountType type, decimal value) => type == DiscountType.Percentage
         ? string.Create(CultureInfo.InvariantCulture, $"-{value:0}%")
-        : string.Create(CultureInfo.InvariantCulture, $"-{value:N2}");
+        : ShopCurrency.Format(-value);
 
     private static void ValidateValue(DiscountType type, decimal value)
     {

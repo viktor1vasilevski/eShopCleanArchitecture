@@ -5,4 +5,7 @@ public static class OrderChangedBy
 {
     public const string Customer = "customer";
     public const string Admin = "admin";
+
+    /// <summary>The background work, e.g. an order that was not paid in time.</summary>
+    public const string System = "system";
 }

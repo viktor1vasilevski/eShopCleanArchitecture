@@ -1,17 +1,17 @@
-using System.Globalization;
 using eShopMonolith.Application.Messaging;
+using eShopMonolith.Domain.Constants;
 
 namespace eShopMonolith.Application.Services;
 
-/// <summary>The text of the e-mail for each order event. Plain text, English, the shop's number format (en-US).</summary>
+/// <summary>The text of the e-mail for each order event. Plain text, English.</summary>
 public static class OrderEmailComposer
 {
     private const string ShopName = "eShopMonolith";
-    private static readonly CultureInfo ShopCulture = CultureInfo.GetCultureInfo("en-US");
 
     public static EmailMessage Compose(OrderEventMessage message)
     {
-        var total = message.Total.ToString("N2", ShopCulture);
+        var total = ShopCurrency.Format(message.Total);
+        var moneyBack = $"Your payment of {total} is on its way back to you. It can take a few days to arrive.";
         var greeting = string.IsNullOrWhiteSpace(message.CustomerName) ? "Hello," : $"Hello {message.CustomerName},";
 
         var (subject, text) = message.Type switch
@@ -19,14 +19,23 @@ public static class OrderEmailComposer
             OrderEventType.Placed => (
                 $"We received your order {message.OrderNumber}",
                 $"Thank you for your order {message.OrderNumber}. We received it and will let you know when it ships.\n\n" +
-                $"Total: {total} (you pay on delivery)."),
+                $"Total: {total} {(message.Paid ? "(already paid)" : "(you pay on delivery)")}."),
             OrderEventType.Shipped => (
                 $"Your order {message.OrderNumber} is on its way",
                 $"Your order {message.OrderNumber} has been shipped.\n\n" +
-                $"Please have {total} ready: you pay on delivery."),
+                (message.Paid
+                    ? "It is already paid: there is nothing to pay on delivery."
+                    : $"Please have {total} ready: you pay on delivery.")),
             OrderEventType.Cancelled => (
                 $"Your order {message.OrderNumber} was cancelled",
-                $"Your order {message.OrderNumber} was cancelled. Nothing will be charged."),
+                $"Your order {message.OrderNumber} was cancelled. " + (message.Paid ? moneyBack : "Nothing will be charged.")),
+            OrderEventType.PaymentExpired => (
+                $"Your order {message.OrderNumber} was cancelled",
+                $"Your order {message.OrderNumber} was cancelled because it was not paid in time. Nothing was charged.\n\n" +
+                "You are welcome to order again."),
+            OrderEventType.PaymentReturned => (
+                $"Your payment for order {message.OrderNumber} is on its way back",
+                $"Your payment for order {message.OrderNumber} arrived after the order was cancelled. {moneyBack}"),
             _ => throw new ArgumentOutOfRangeException(nameof(message), message.Type, "Unknown order event type."),
         };
 

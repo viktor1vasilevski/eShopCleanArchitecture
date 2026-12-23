@@ -1,0 +1,147 @@
+using eShopMonolith.Application.Constants;
+using eShopMonolith.Application.Diagnostics;
+using eShopMonolith.Application.Helpers;
+using eShopMonolith.Application.Interfaces;
+using eShopMonolith.Application.Messaging;
+using eShopMonolith.Application.Responses.Payment;
+using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Enums;
+using eShopMonolith.Domain.Exceptions;
+using Microsoft.Extensions.Logging;
+
+namespace eShopMonolith.Application.Services;
+
+/// <summary>
+/// Asks the provider, takes the money if the customer approved it, and writes it down – the same for a customer who came
+/// back and for the background work, also at the same time. The provider is asked outside a transaction: a slow one must
+/// not hold locks.
+/// </summary>
+internal sealed partial class PaymentCollector(
+    IOrderRepository orders,
+    IPaymentGateway gateway,
+    PaymentRefunder refunder,
+    OrderEventRecorder events,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider,
+    ShopMetrics metrics,
+    ILogger<PaymentCollector> logger)
+{
+    /// <summary>For a cancel, a second tab and the background work crossing with this one; the rest waits for the next round.</summary>
+    private const int MaxAttempts = 3;
+
+    /// <param name="mayTake"><c>false</c> for a cancelled order: only look whether money was taken before.</param>
+    /// <returns>Success = the order is paid.</returns>
+    public async Task<Result> CollectAsync(Guid orderId, string providerReference, bool mayTake, CancellationToken cancellationToken)
+    {
+        // Always ask first: an earlier capture may have worked although its answer never came.
+        var answer = await gateway.GetAsync(providerReference, cancellationToken);
+
+        // CancellationToken.None from here on: a closed browser must not stop us from writing down what was taken.
+        if (mayTake && answer is { IsSuccess: true, Value.Status: ProviderPaymentStatus.Approved })
+            answer = await gateway.CaptureAsync(providerReference, CancellationToken.None);
+
+        if (answer.IsFailure)
+        {
+            LogNoAnswer(orderId, answer.Error.Code);
+            return Result.Failure(answer.Error);
+        }
+
+        return answer.Value.Status switch
+        {
+            ProviderPaymentStatus.Completed => await RecordAsync(orderId, answer.Value),
+            ProviderPaymentStatus.Pending => Result.Failure(PaymentErrors.Pending),
+            _ => Result.Failure(PaymentErrors.NotPaid),
+        };
+    }
+
+    private async Task<Result> RecordAsync(Guid orderId, ProviderPayment money)
+    {
+        // The money is taken, so giving up on a conflict would be wrong: read again what the other one saved.
+        var (saved, change) = await TryRecordAsync(orderId, money);
+        for (var attempt = 2; attempt <= MaxAttempts && saved.Error == CommonErrors.ConcurrencyConflict; attempt++)
+            (saved, change) = await TryRecordAsync(orderId, money);
+
+        if (saved.IsFailure)
+        {
+            if (saved.Error.Code != DomainErrorCodes.PaymentAmountMismatch)
+            {
+                LogNotRecorded(orderId, saved.Error.Code);
+                return saved;
+            }
+
+            LogAmountMismatch(orderId, money.Amount, money.Currency);
+            return Result.Failure(PaymentErrors.AmountMismatch);
+        }
+
+        // Only once committed: a metric must not count what was rolled back.
+        if (change is MoneyChange.OrderPlaced or MoneyChange.TooLate)
+            metrics.PaymentFinished(PaymentOutcomes.Completed);
+        if (change == MoneyChange.OrderPlaced)
+            metrics.OrderPlaced();
+        if (change == MoneyChange.TooLate)
+        {
+            LogTooLate(orderId);
+            await refunder.RefundAsync(orderId, CancellationToken.None);
+        }
+
+        return change is MoneyChange.OrderPlaced or MoneyChange.PaidBefore
+            ? Result.Success()
+            : Result.Failure(PaymentErrors.OrderCancelled);
+    }
+
+    private async Task<(Result Saved, MoneyChange Change)> TryRecordAsync(Guid orderId, ProviderPayment money)
+    {
+        var change = MoneyChange.PaidBefore;
+        var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            var order = await orders.GetWithPaymentAsync(orderId, ct);
+            if (order?.Payment is not { } payment)
+                return Result.Failure(OrderErrors.NotFound);
+
+            var isNews = payment.CompletedAtUtc is null;
+            var confirmed = DomainResult.Try(() => order.ConfirmPayment(
+                money.CaptureReference!, money.Amount, money.Currency, timeProvider.GetUtcNow().UtcDateTime));
+            if (confirmed.IsFailure)
+                return Result.Failure(confirmed.Error);
+
+            var isCancelled = order.Status == OrderStatus.Cancelled;
+            change = (isNews, isCancelled) switch
+            {
+                (true, false) => MoneyChange.OrderPlaced,
+                (true, true) => MoneyChange.TooLate,
+                (false, false) => MoneyChange.PaidBefore,
+                (false, true) => MoneyChange.ReturnedBefore,
+            };
+            if (!isNews)
+                return Result.Success();
+
+            await events.RecordAsync(order, isCancelled ? OrderEventType.PaymentReturned : OrderEventType.Placed, ct);
+            return await unitOfWork.SaveChangesAsync(ct);
+        }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Payment!.CompletedAtUtc != null, ct), cancellationToken: CancellationToken.None);
+
+        return (saved, change);
+    }
+
+    private enum MoneyChange
+    {
+        OrderPlaced = 1,
+        PaidBefore = 2,
+
+        /// <summary>The order was cancelled meanwhile: the money goes back.</summary>
+        TooLate = 3,
+        ReturnedBefore = 4,
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The provider gave no usable answer about the payment of order {OrderId} ({Error}).")]
+    private partial void LogNoAnswer(Guid orderId, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The payment of order {OrderId} was not written down ({Error}); the next round finds it.")]
+    private partial void LogNotRecorded(Guid orderId, string error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The payment of order {OrderId} arrived after the order was cancelled; it is sent back.")]
+    private partial void LogTooLate(Guid orderId);
+
+    [LoggerMessage(Level = LogLevel.Error,
+        Message = "The payment of order {OrderId} is not the amount of the order: the provider took {Amount} {Currency}. The order stays unpaid until a person looks at it.")]
+    private partial void LogAmountMismatch(Guid orderId, decimal amount, string currency);
+}

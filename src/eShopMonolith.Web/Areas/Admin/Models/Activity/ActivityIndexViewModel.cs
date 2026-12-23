@@ -9,7 +9,7 @@ namespace eShopMonolith.Web.Areas.Admin.Models.Activity;
 public sealed class ActivityIndexViewModel
 {
     /// <summary>The entity types that can be filtered by (the audited ones).</summary>
-    public static readonly string[] EntityTypes = ["Category", "Customer", "Discount", "Order", "OrderLine", "Product", "Review", "User"];
+    public static readonly string[] EntityTypes = ["Category", "Customer", "Discount", "Order", "OrderLine", "Payment", "Product", "Review", "User"];
 
     public required PagedResult<ActivityEntryResponse> Entries { get; init; }
 

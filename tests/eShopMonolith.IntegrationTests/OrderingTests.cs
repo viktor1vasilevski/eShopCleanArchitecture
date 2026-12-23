@@ -19,7 +19,7 @@ namespace eShopMonolith.IntegrationTests;
 [Collection(WebAppCollection.Name)]
 public sealed class OrderingTests(EShopWebApplicationFactory factory)
 {
-    private static readonly CheckoutRequest Address = new("Racer", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
+    private static readonly CheckoutRequest Address = new("Racer", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000", PaymentMethod.OnDelivery);
 
     private async Task<Guid> NewProductAsync(int stock = 5, decimal price = 10m) =>
         await factory.CreateProductAsync(await factory.CreateCategoryAsync(), price: price, stock: stock);
@@ -289,7 +289,7 @@ public sealed class OrderingTests(EShopWebApplicationFactory factory)
 
         // The checkout page again, with the reason; the stock is untouched by the refused order.
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
-        Assert.Contains("orders waiting to be shipped", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains("orders waiting to be paid or shipped", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         Assert.Equal(10 - Order.MaxPlacedOrdersPerCustomer, await StockOfAsync(productId));
     }
 

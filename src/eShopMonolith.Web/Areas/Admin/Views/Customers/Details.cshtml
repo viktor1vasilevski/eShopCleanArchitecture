@@ -82,7 +82,7 @@
                                     <div class="admin-row-subtitle">@order.PlacedAtUtc.ToString("d MMM yyyy")</div>
                                 </td>
                                 <td class="text-md-end admin-cell-inline" data-label="Items">@order.ItemCount</td>
-                                <td class="text-md-end admin-cell-inline" data-label="Total">@order.Total.ToString("N2")</td>
+                                <td class="text-md-end admin-cell-inline" data-label="Total">@ShopCurrency.Format(order.Total)</td>
                                 <td class="admin-cell-inline"><partial name="_OrderStatus" model="order.Status" /></td>
                             </tr>
                         }

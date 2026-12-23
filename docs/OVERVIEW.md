@@ -14,7 +14,7 @@ Building both makes the trade-offs between the two styles concrete.
 An ASP.NET Core MVC web shop (.NET 10) with two sides:
 - **Admin** (`Areas/Admin`, role `Admin`) – manages categories, products (with images), discounts, reviews,
   orders and customers.
-- **Customer** (default area, role `Customer`) – browses products, writes reviews and buys (pay on delivery),
+- **Customer** (default area, role `Customer`) – browses products, writes reviews and buys (pays on delivery, or online with PayPal's sandbox),
   and gets an e-mail when an order is placed, shipped or cancelled.
 
 Since Phase 11 the admin side has a second entrance: a **remote MCP server** (`/mcp`) lets the owner manage the shop
@@ -156,6 +156,10 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     model; browsing stays free ([`45-search-rate-limit.md`](prompts/45-search-rate-limit.md)).
 46. Add stock – "20 arrived" is added to whatever is there, from a page of its own or by telling Claude; a sale
     meanwhile is no conflict ([`46-add-stock.md`](prompts/46-add-stock.md)).
+47. Pay online with PayPal – sandbox only, behind a port for other providers: order first, payment second; the server asks
+    PayPal, the browser proves nothing; an unpaid order is cancelled after an hour, a cancelled one refunded; the shop
+    sells in US dollars ([`47-paypal-payment.md`](prompts/47-paypal-payment.md),
+    [ADR 0019](adr/0019-online-payment-behind-a-port.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

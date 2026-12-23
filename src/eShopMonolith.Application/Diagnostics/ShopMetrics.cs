@@ -11,6 +11,7 @@ public sealed class ShopMetrics
 {
     private readonly Counter<long> _ordersPlaced;
     private readonly Counter<long> _orderStatusChanges;
+    private readonly Counter<long> _payments;
     private readonly Counter<long> _outboxMessages;
     private readonly Counter<long> _semanticSearches;
     private readonly Counter<long> _assistantMessages;
@@ -21,9 +22,11 @@ public sealed class ShopMetrics
         var meter = meterFactory.Create(ShopTelemetry.Name);
 
         _ordersPlaced = meter.CreateCounter<long>(
-            "shop.orders.placed", unit: "{order}", description: "Orders placed by customers.");
+            "shop.orders.placed", unit: "{order}", description: "Orders placed by customers; an online order counts once it is paid.");
         _orderStatusChanges = meter.CreateCounter<long>(
             "shop.orders.status_changes", unit: "{order}", description: "Orders shipped, delivered or cancelled, by status and by who changed them.");
+        _payments = meter.CreateCounter<long>(
+            "shop.payments", unit: "{payment}", description: "Online payments, by outcome (completed, expired, refunded, refund_failed).");
         _outboxMessages = meter.CreateCounter<long>(
             "shop.outbox.messages", unit: "{message}", description: "Outbox messages handled, by outcome (sent, retry, given_up, skipped).");
         _semanticSearches = meter.CreateCounter<long>(
@@ -40,6 +43,9 @@ public sealed class ShopMetrics
         _orderStatusChanges.Add(1,
             new KeyValuePair<string, object?>("status", status.ToString().ToLowerInvariant()),
             new KeyValuePair<string, object?>("changed_by", changedBy));
+
+    public void PaymentFinished(string outcome) =>
+        _payments.Add(1, new KeyValuePair<string, object?>("outcome", outcome));
 
     public void OutboxMessageHandled(string outcome) =>
         _outboxMessages.Add(1, new KeyValuePair<string, object?>("outcome", outcome));

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using eShopMonolith.Application.Responses.Order;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Domain.ValueObjects;
 
 namespace eShopMonolith.Web.Models.Orders;
@@ -34,6 +35,11 @@ public sealed class CheckoutViewModel
     [StringLength(DeliveryAddress.PhoneMaxLength)]
     [Phone(ErrorMessage = "Enter a phone number the courier can call.")]
     public string? Phone { get; set; }
+
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.OnDelivery;
+
+    /// <summary>E.g. "PayPal"; <c>null</c> = only payment on delivery is offered.</summary>
+    public string? OnlineProvider { get; set; }
 
     /// <summary>Whether the customer confirmed the e-mail address; without it the page shows how to (an order needs it).</summary>
     public bool EmailConfirmed { get; set; }

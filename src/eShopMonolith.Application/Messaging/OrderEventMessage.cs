@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 namespace eShopMonolith.Application.Messaging;
 
 /// <summary>Contains the e-mail address and name: <see cref="ToString"/> leaves them out, so no log line prints them.</summary>
+/// <param name="Paid">The money arrived online. Missing in messages written before online payments: <c>false</c>.</param>
 public sealed record OrderEventMessage(
     OrderEventType Type,
     Guid OrderId,
@@ -11,7 +12,8 @@ public sealed record OrderEventMessage(
     string CustomerEmail,
     string CustomerName,
     decimal Total,
-    DateTime OccurredAtUtc)
+    DateTime OccurredAtUtc,
+    bool Paid = false)
 {
     public const string MessageType = "OrderEvent";
 

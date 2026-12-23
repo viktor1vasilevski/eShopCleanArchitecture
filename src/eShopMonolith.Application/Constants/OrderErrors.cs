@@ -28,7 +28,7 @@ public static class OrderErrors
 
     public static readonly Error TooManyPlacedOrders = new(
         "Order.TooManyPlacedOrders",
-        $"You already have {Order.MaxPlacedOrdersPerCustomer} orders waiting to be shipped. You can order again as soon as one of them has shipped or been cancelled.");
+        $"You already have {Order.MaxPlacedOrdersPerCustomer} orders waiting to be paid or shipped. You can order again as soon as one of them has shipped or been cancelled.");
 
     /// <summary>Not "Basket.": the basket is fine, so the checkout page shows it (with the "send the link again" button).</summary>
     public static readonly Error EmailNotConfirmed = new(

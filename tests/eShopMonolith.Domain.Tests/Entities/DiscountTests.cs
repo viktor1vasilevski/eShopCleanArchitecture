@@ -26,6 +26,12 @@ public sealed class DiscountTests
     }
 
     [Fact]
+    public void A_fixed_amount_is_labelled_in_dollars()
+    {
+        Assert.Equal("-$5.00", ForProduct(DiscountType.FixedAmount, 5m).Label);
+    }
+
+    [Fact]
     public void A_fixed_amount_at_or_above_the_price_is_not_applied()
     {
         var discount = ForProduct(DiscountType.FixedAmount, 300m);

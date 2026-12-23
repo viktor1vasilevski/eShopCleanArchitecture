@@ -1,6 +1,8 @@
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Order;
+using eShopMonolith.Application.Responses.Order;
 using eShopMonolith.Domain.Constants;
+using eShopMonolith.Domain.Enums;
 using eShopMonolith.Web.Extensions;
 using eShopMonolith.Web.Models.Orders;
 using eShopMonolith.Web.Options;
@@ -10,11 +12,12 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace eShopMonolith.Web.Controllers;
 
-/// <summary>Delivery address + summary, then the order is placed (pay on delivery).</summary>
+/// <summary>Delivery address + summary, then the order is placed – and the customer sent to pay, if they chose to pay online.</summary>
 [Authorize(Roles = Roles.Customer)]
 public sealed class CheckoutController(
     IBasketService basketService,
     ICheckoutService checkoutService,
+    IPaymentService paymentService,
     ICustomerDirectory customers) : Controller
 {
     [HttpGet]
@@ -25,12 +28,7 @@ public sealed class CheckoutController(
             return RedirectToAction("Index", "Basket");
 
         // The display name is a sensible default; the customer can change it for this delivery.
-        return View(new CheckoutViewModel
-        {
-            Basket = basket,
-            FullName = User.GetDisplayName(),
-            EmailConfirmed = await customers.IsEmailConfirmedAsync(UserId, cancellationToken),
-        });
+        return await PageAsync(new CheckoutViewModel { FullName = User.GetDisplayName() }, basket, cancellationToken);
     }
 
     [HttpPost]
@@ -39,16 +37,13 @@ public sealed class CheckoutController(
     {
         var request = new CheckoutRequest(
             model.FullName ?? string.Empty, model.Street ?? string.Empty, model.City ?? string.Empty,
-            model.PostalCode ?? string.Empty, model.Country ?? string.Empty, model.Phone ?? string.Empty);
+            model.PostalCode ?? string.Empty, model.Country ?? string.Empty, model.Phone ?? string.Empty, model.PaymentMethod);
 
         if (ModelState.IsValid)
         {
             var result = await checkoutService.PlaceOrderAsync(UserId, request, cancellationToken);
             if (result.IsSuccess)
-            {
-                TempData.SetStatusMessage("Thank you! Your order has been placed. You pay when it is delivered.");
-                return RedirectToAction("Details", "Orders", new { id = result.Value });
-            }
+                return await PlacedAsync(result.Value, model.PaymentMethod, cancellationToken);
 
             // Stock or availability changed while the customer was on this page: show the basket again.
             if (result.Error.Code.StartsWith("Basket.", StringComparison.Ordinal))
@@ -60,9 +55,35 @@ public sealed class CheckoutController(
             ModelState.AddResultError(result.Error);
         }
 
-        model.Basket = await basketService.GetAsync(UserId, cancellationToken);
+        return await PageAsync(model, await basketService.GetAsync(UserId, cancellationToken), cancellationToken);
+    }
+
+    private async Task<IActionResult> PlacedAsync(Guid orderId, PaymentMethod method, CancellationToken cancellationToken)
+    {
+        if (method == PaymentMethod.Online)
+        {
+            var started = await paymentService.StartAsync(UserId, orderId, this.PaymentReturnLinks(orderId), cancellationToken);
+            if (started.IsSuccess)
+                return Redirect(started.Value);
+
+            // The order is safe and its page offers to pay again.
+            TempData.SetErrorMessage(started.Error.Message);
+        }
+        else
+        {
+            TempData.SetStatusMessage("Thank you! Your order has been placed. You pay when it is delivered.");
+        }
+
+        return RedirectToAction("Details", "Orders", new { id = orderId });
+    }
+
+    private async Task<IActionResult> PageAsync(CheckoutViewModel model, BasketResponse basket, CancellationToken cancellationToken)
+    {
+        model.Basket = basket;
         model.EmailConfirmed = await customers.IsEmailConfirmedAsync(UserId, cancellationToken);
-        return View(model);
+        model.OnlineProvider = paymentService.IsAvailable ? paymentService.Provider : null;
+        this.AllowPaymentRedirect(paymentService);
+        return View(nameof(Index), model);
     }
 
     // [Authorize] guarantees a signed-in user, so the id claim is always there.

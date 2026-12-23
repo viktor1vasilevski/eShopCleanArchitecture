@@ -17,6 +17,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- One fake bank for these tests and the ones with a database. TestSupport itself would bring Docker along. -->
+  <ItemGroup>
+    <Compile Include="..\eShopMonolith.TestSupport\FakePaymentGateway.cs" Link="Fakes\FakePaymentGateway.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\eShopMonolith.Application\eShopMonolith.Application.csproj" />
   </ItemGroup>

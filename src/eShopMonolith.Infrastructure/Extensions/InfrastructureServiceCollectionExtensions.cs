@@ -14,6 +14,7 @@ using eShopMonolith.Infrastructure.Identity;
 using eShopMonolith.Infrastructure.Interceptors;
 using eShopMonolith.Infrastructure.Messaging;
 using eShopMonolith.Infrastructure.Options;
+using eShopMonolith.Infrastructure.Payments;
 using eShopMonolith.Infrastructure.Repositories;
 using eShopMonolith.Infrastructure.Search;
 using eShopMonolith.Infrastructure.Seed;
@@ -50,8 +51,48 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddOAuthStores();
         services.AddSemanticSearch(configuration);
         services.AddShoppingAssistant(configuration);
+        services.AddPayments(configuration);
 
         return services;
+    }
+
+    /// <summary>PayPal's sandbox with the keys from <c>PayPalUs</c>; without them only payment on delivery is offered.</summary>
+    internal static void AddPayments(this IServiceCollection services, IConfiguration configuration)
+    {
+        var paymentSection = configuration.GetSection(PaymentOptions.SectionName);
+        services.AddOptions<PaymentOptions>()
+            .Bind(paymentSection)
+            .Validate(o => o.HoldTime > TimeSpan.Zero && o.HoldTime < PayPalSandbox.CaptureWindow,
+                $"{PaymentOptions.SectionName}:HoldTime must be positive and shorter than the {PayPalSandbox.CaptureWindow.TotalHours:0} hours PayPal gives to take the money.")
+            .ValidateOnStart();
+        services.AddSingleton(new PaymentSettings((paymentSection.Get<PaymentOptions>() ?? new PaymentOptions()).HoldTime));
+
+        var payPalSection = configuration.GetSection(PayPalOptions.SectionName);
+        services.AddOptions<PayPalOptions>()
+            .Bind(payPalSection)
+            .Validate(o => o.IsComplete,
+                $"Set both {PayPalOptions.SectionName}:ClientId and {PayPalOptions.SectionName}:ClientSecret, or neither.")
+            .ValidateOnStart();
+
+        services.AddSingleton<ISweepTask, PaymentSweepTask>();
+
+        if (payPalSection.Get<PayPalOptions>() is not { IsConfigured: true })
+        {
+            services.AddSingleton<IPaymentGateway, DisabledPaymentGateway>();
+            return;
+        }
+
+        services.AddHttpClient(PayPalOptions.HttpClientName, client =>
+            {
+                client.BaseAddress = PayPalSandbox.Api;
+                client.Timeout = TimeSpan.FromSeconds(15);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+            // The gateway logs what matters; the default logging would add headers and addresses at its lowest level.
+            .RemoveAllLoggers();
+        services.AddSingleton<PayPalAccessTokens>();
+        services.AddSingleton<PayPalGateway>();
+        services.AddSingleton<IPaymentGateway>(serviceProvider => serviceProvider.GetRequiredService<PayPalGateway>());
     }
 
     /// <summary>

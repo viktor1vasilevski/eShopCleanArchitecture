@@ -47,7 +47,7 @@ public sealed class DiscountTests(EShopWebApplicationFactory factory)
         Assert.Equal(name, product.Price.DiscountName);
         using var visitor = factory.CreateClientWithoutRedirects();
         var page = await visitor.GetStringAsync($"/Products/Details/{productId}");
-        Assert.Contains("150.00", page);
+        Assert.Contains("$150.00", page);
         Assert.Contains("-25%", page);
     }
 

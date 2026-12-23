@@ -6,12 +6,12 @@
 @if (price.HasDiscount)
 {
     <span class="shop-price-group">
-        <span class="@Model.CssClass shop-price-sale"><span class="visually-hidden">Now </span>@price.FinalPrice.ToString("N2")</span>
-        <del class="shop-price-old"><span class="visually-hidden">was </span>@price.ListPrice.ToString("N2")</del>
+        <span class="@Model.CssClass shop-price-sale"><span class="visually-hidden">Now </span>@ShopCurrency.Format(price.FinalPrice)</span>
+        <del class="shop-price-old"><span class="visually-hidden">was </span>@ShopCurrency.Format(price.ListPrice)</del>
         <span class="shop-discount-badge" title="@price.DiscountName">@price.DiscountLabel</span>
     </span>
 }
 else
 {
-    <span class="@Model.CssClass">@price.ListPrice.ToString("N2")</span>
+    <span class="@Model.CssClass">@ShopCurrency.Format(price.ListPrice)</span>
 }

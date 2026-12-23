@@ -8,7 +8,7 @@ Five test projects, from fast and narrow to slow and wide, and one run by hand (
 | `tests/eShopMonolith.ArchitectureTests` | The rules of `architecture.md` (section 8): layer dependencies, rich entities, internal implementations, thin controllers | milliseconds | nothing |
 | `tests/eShopMonolith.Domain.Tests` | Entities, value objects, domain rules | milliseconds | nothing |
 | `tests/eShopMonolith.Application.Tests` | Validators, shared types, services with **fakes** of `IRepository<T>` / `IUnitOfWork` | milliseconds | nothing |
-| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~90 s (first run pulls the images) | **Docker** |
+| `tests/eShopMonolith.IntegrationTests` | The real app over HTTP + real SQL Server + real blob storage (Azurite) | ~2 min (first run pulls the images) | **Docker** |
 | `tests/eShopMonolith.E2ETests` | A few paths in a **real browser** (Chromium, Playwright): JavaScript, the CSP, cookies and redirects together | ~20 s + start-up | **Docker**, Chromium (downloaded by the first run) |
 | `tests/eShopMonolith.AiQualityTests` | How good the search by meaning and the shopping assistant are with the **real models** ([below](#ai-quality-checks)) | ~5 s search, ~3 min assistant | Azure OpenAI + `az login`; **skipped** otherwise, also in the pipeline |
 
@@ -75,7 +75,7 @@ factory and one database and run **one after another**. Consequences:
 | `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
 | `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client. The address is confirmed directly in Identity (a checkout needs it); `confirmEmail: false` keeps it unconfirmed (`AccountEmailTests` uses the real link) |
 | `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
-| `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync()` | basket and checkout through the real pages |
+| `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync(paymentMethod?)` | basket and checkout through the real pages; `Online` ends at the fake bank |
 | `client.AskAssistantAsync(message, history?, withToken)` | a message to the shopping assistant the way the side panel sends it (JSON, token in the header) |
 | `factory.Logs.Entries` | every log entry of the app (`CapturingLoggerProvider`); filter by a marker unique to your test |
 | `/__test/throw/{unexpected,domain,slow}/{marker}` | `ThrowingTestController`, a test-only controller (application part added by the factory) that throws on purpose |
@@ -114,6 +114,13 @@ default it searches for the customer's message with the real tools and suggests 
 name as the message brings back that product's card. `factory.Assistant.Script(message, reply)` answers one message of
 your own differently (invented ids, markup, a failure); `factory.Assistant.Messages` shows which messages reached the
 model. The daily limit is `EShopWebApplicationFactory.AssistantDailyMessageLimit` (5), so a test reaches it quickly.
+
+**Online payment**: the factory replaces `IPaymentGateway` with `factory.Bank` (`FakePaymentGateway`), a bank in memory.
+`factory.Bank.PurchaseOf(paymentId)` is the bank's view of one payment: `Approve()` is the customer on the bank's page, and it can
+lose an answer (`LosesCaptureAnswer`), keep checking (`CaptureResult`) or refuse a refund (`RefundAnswer`). The background
+work leaves payments alone in the tests; call `IPaymentProcessor.FinishOpenAsync` yourself. `PayPalGateway` has tests of its
+own against `FakePayPal`, which answers with the messages of PayPal's published specification. No test reaches PayPal, and no
+test loads User Secrets (environment `Testing`), so none can use your keys.
 
 Blob storage: resolve `BlobServiceClient` from `factory.Services` to check which blobs exist (see `ProductImageTests`).
 Fake images only need the right first bytes (the app checks the header, it does not decode the picture).
@@ -169,6 +176,7 @@ to the server, so a missing script changes nothing for it.
 | `LayoutTests.The_menus_open_on_a_phone` | on a phone, the shop's menu (Bootstrap collapse) and the admin sidebar (offcanvas) open and their links work |
 | `AdminTests` (4) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip; `site.js` sends a form that adds something only once (`data-submit-once`) |
 | `McpConsentTests` | "Allow" on the consent page reaches Claude: the CSP's `form-action` and the redirect |
+| `PaymentTests` | to a bank on **another site** (`bank.test`) and back: the CSP lets checkout and *Pay now* lead there, and the `SameSite` cookie still signs the customer in on the way back |
 | `AssistantTests` | the side panel (`assistant.js`): a question brings a card and its link works, the model's markup is shown as text, the conversation survives another page and is gone after signing out |
 
 Each script was switched off once, and its test failed. For the form check that needs the request

@@ -34,6 +34,8 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `SemanticSearch:MaxDistance` | 0.70 (cosine distance, measured – `docs/testing.md`) | default | default | no |
 | `ShoppingAssistant:Deployment` | – (not set = no assistant; also needs `SemanticSearch:Endpoint`) | not set; to try it: User Secrets + `az login` | Bicep (`shopping-assistant`) | no |
 | `ShoppingAssistant:DailyMessageLimit` | 20 per customer and UTC day | default | default | no |
+| `Payments:HoldTime` | 1 h | default | default | no |
+| `PayPalUs:ClientId`, `PayPalUs:ClientSecret` | – (not set = payment on delivery only) | **User Secrets**, for PayPal's sandbox | – (Phase 48) | **yes** |
 | `Health:ReadyKey` | – (not set = `/health/ready` open) | not set | Bicep, new per deployment | short-lived |
 | `RateLimiting:AuthPermitLimit` | 10 / min per IP | default | default | no |
 | `RateLimiting:ReviewPermitLimit` | 10 / min per customer | default | default | no |
@@ -89,6 +91,13 @@ Studio completely and open it again:
 ```powershell
 [Environment]::SetEnvironmentVariable("AZURE_TENANT_ID", (az account show --query tenantId -o tsv), "User")
 ```
+
+`Payments` and `PayPalUs` (Phase 47, [ADR 0019](adr/0019-online-payment-behind-a-port.md)): `HoldTime` is how long an unpaid
+order keeps its stock. It must be shorter than the 3 hours PayPal gives to take the money. The two keys belong to the sandbox
+seller and are set together; one without the other stops the start. How to get them:
+[README](../README.md#online-payment-with-paypals-sandbox-optional). The sandbox address is a constant in the code
+(`PayPalSandbox`), not a setting. `dotnet user-secrets list` prints the keys: do not run it where somebody or something can
+read along.
 
 ## Rules
 - **No secret in a file in the repo**, no default password. A missing seed admin is a warning, never a fallback.

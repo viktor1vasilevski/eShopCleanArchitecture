@@ -1,0 +1,177 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace eShopMonolith.TestSupport;
+
+/// <summary>
+/// PayPal's server in memory, speaking the messages of its published specification (Orders v2, Payments v2). It signs
+/// its callers in, remembers <c>PayPal-Request-Id</c>, and answers with the payer's personal data, as the real one does.
+/// </summary>
+public sealed class FakePayPal
+{
+    public const string PayerEmail = "payer@personal.test";
+
+    private readonly ConcurrentDictionary<string, FakePayPalOrder> _orders = new();
+    private readonly ConcurrentDictionary<string, string> _orderByRequestId = new();
+    private readonly ConcurrentDictionary<string, byte> _tokens = new();
+    private readonly ConcurrentQueue<(string PathPart, Func<CancellationToken, Task<HttpResponseMessage>> Answer)> _next = new();
+
+    /// <summary>New for every run, so nothing in the repository looks like a key.</summary>
+    public string ClientId { get; } = $"client-{Guid.NewGuid():N}";
+    public string ClientSecret { get; } = $"secret-{Guid.NewGuid():N}";
+
+    public int TokenLifetimeSeconds { get; set; } = 32_400;
+
+    /// <summary>Everything asked, in order.</summary>
+    public ConcurrentQueue<FakePayPalRequest> Requests { get; } = new();
+
+    /// <summary>Every token ever given out.</summary>
+    public ConcurrentQueue<string> IssuedTokens { get; } = new();
+
+    public FakePayPalOrder Order(string id) => _orders[id];
+
+    public IEnumerable<FakePayPalRequest> RequestsTo(string pathEnd) => Requests.Where(r => r.Uri.AbsolutePath.EndsWith(pathEnd, StringComparison.Ordinal));
+
+    /// <summary>All tokens stop working before their time.</summary>
+    public void RevokeTokens() => _tokens.Clear();
+
+    /// <summary>The next request whose path contains this gets this answer instead.</summary>
+    public void AnswerNext(string pathPart, HttpStatusCode status, string body = "") =>
+        AnswerNext(pathPart, _ => Task.FromResult(Json(status, body)));
+
+    public void AnswerNext(string pathPart, Func<CancellationToken, Task<HttpResponseMessage>> answer) => _next.Enqueue((pathPart, answer));
+
+    public static string Problem(string name, string issue) =>
+        $$"""{"name":"{{name}}","debug_id":"b1d1f06c7246c","message":"The request failed.","details":[{"issue":"{{issue}}","description":"Why."}]}""";
+
+    public HttpMessageHandler CreateHandler() => new Handler(this);
+
+    private async Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!;
+        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        var requestId = request.Headers.TryGetValues("PayPal-Request-Id", out var ids) ? ids.Single() : null;
+        Requests.Enqueue(new FakePayPalRequest(request.Method, uri, requestId, body));
+
+        if (_next.TryPeek(out var next) && uri.AbsolutePath.Contains(next.PathPart, StringComparison.Ordinal) && _next.TryDequeue(out next))
+            return await next.Answer(cancellationToken);
+
+        if (uri.AbsolutePath == "/v1/oauth2/token")
+            return Token(request, body);
+        if (request.Headers.Authorization is not { Scheme: "Bearer", Parameter: { } token } || !_tokens.ContainsKey(token))
+            return Json(HttpStatusCode.Unauthorized, """{"error":"invalid_token","error_description":"Token signature verification failed"}""");
+
+        var path = uri.AbsolutePath.Trim('/').Split('/');
+        return (request.Method.Method, path) switch
+        {
+            ("POST", ["v2", "checkout", "orders"]) => Create(requestId!, body),
+            ("GET", ["v2", "checkout", "orders", var id]) => WithOrder(id, o => Json(HttpStatusCode.OK, o.ToJson())),
+            ("POST", ["v2", "checkout", "orders", var id, "capture"]) => WithOrder(id, Capture),
+            ("GET", ["v2", "payments", "captures", var id]) => WithCapture(id, o => Json(HttpStatusCode.OK, o.CaptureJson().ToJsonString())),
+            ("POST", ["v2", "payments", "captures", var id, "refund"]) => WithCapture(id, o => Refund(o, body)),
+            _ => Json(HttpStatusCode.NotFound, Problem("RESOURCE_NOT_FOUND", "INVALID_URI")),
+        };
+    }
+
+    private HttpResponseMessage Token(HttpRequestMessage request, string body)
+    {
+        var expected = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{ClientId}:{ClientSecret}"));
+        if (request.Headers.Authorization is not { Scheme: "Basic", Parameter: { } given } || given != expected || body != "grant_type=client_credentials")
+            return Json(HttpStatusCode.Unauthorized, """{"error":"invalid_client","error_description":"Client Authentication failed"}""");
+
+        var token = $"A21-{Guid.NewGuid():N}";
+        _tokens[token] = 0;
+        IssuedTokens.Enqueue(token);
+        return Json(HttpStatusCode.OK, $$"""{"scope":"x","access_token":"{{token}}","token_type":"Bearer","app_id":"APP-1","expires_in":{{TokenLifetimeSeconds}},"nonce":"n"}""");
+    }
+
+    private HttpResponseMessage Create(string requestId, string body)
+    {
+        var amount = JsonNode.Parse(body)!["purchase_units"]![0]!["amount"]!;
+        var id = _orderByRequestId.GetOrAdd(requestId, _ => $"{Guid.NewGuid():N}"[..17].ToUpperInvariant());
+        var order = _orders.GetOrAdd(id, _ => new FakePayPalOrder(id, (string)amount["value"]!, (string)amount["currency_code"]!));
+        return Json(HttpStatusCode.OK, order.ToJson());
+    }
+
+    private static HttpResponseMessage Capture(FakePayPalOrder order)
+    {
+        if (order.Status == "COMPLETED")
+            return Json(HttpStatusCode.UnprocessableEntity, Problem("UNPROCESSABLE_ENTITY", "ORDER_ALREADY_CAPTURED"));
+        if (order.Status != "APPROVED")
+            return Json(HttpStatusCode.UnprocessableEntity, Problem("UNPROCESSABLE_ENTITY", "ORDER_NOT_APPROVED"));
+
+        order.Status = "COMPLETED";
+        return Json(HttpStatusCode.Created, order.ToJson());
+    }
+
+    private static HttpResponseMessage Refund(FakePayPalOrder order, string body)
+    {
+        order.Refunds.Add(decimal.Parse((string)JsonNode.Parse(body)!["amount"]!["value"]!, CultureInfo.InvariantCulture));
+        if (order.RefundStatus == "COMPLETED")
+            order.CaptureStatus = "REFUNDED";
+        return Json(HttpStatusCode.Created, JsonSerializer.Serialize(new { id = "1JU08902781691411", status = order.RefundStatus }));
+    }
+
+    private HttpResponseMessage WithOrder(string id, Func<FakePayPalOrder, HttpResponseMessage> answer) =>
+        _orders.TryGetValue(id, out var order) ? answer(order) : Json(HttpStatusCode.NotFound, Problem("RESOURCE_NOT_FOUND", "INVALID_RESOURCE_ID"));
+
+    private HttpResponseMessage WithCapture(string id, Func<FakePayPalOrder, HttpResponseMessage> answer) =>
+        WithOrder(_orders.Values.FirstOrDefault(o => o.CaptureId == id)?.Id ?? string.Empty, answer);
+
+    private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    private sealed class Handler(FakePayPal payPal) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await payPal.AnswerAsync(request, cancellationToken);
+            response.RequestMessage = request;
+            return response;
+        }
+    }
+}
+
+public sealed record FakePayPalRequest(HttpMethod Method, Uri Uri, string? RequestId, string Body);
+
+/// <summary>A purchase at PayPal; the states are PayPal's own words.</summary>
+public sealed class FakePayPalOrder(string id, string amount, string currency)
+{
+    public string Id { get; } = id;
+    public string CaptureId { get; } = $"C{id}";
+    public string ApprovalUrl { get; set; } = $"https://www.sandbox.paypal.com/checkoutnow?token={id}";
+    public string Status { get; set; } = "PAYER_ACTION_REQUIRED";
+    public string CaptureStatus { get; set; } = "COMPLETED";
+    public string RefundStatus { get; set; } = "COMPLETED";
+    public string Amount { get; set; } = amount;
+    public List<decimal> Refunds { get; } = [];
+
+    internal string ToJson()
+    {
+        var unit = new JsonObject { ["reference_id"] = "default" };
+        if (Status == "COMPLETED")
+            unit["payments"] = new JsonObject { ["captures"] = new JsonArray(CaptureJson()) };
+
+        return new JsonObject
+        {
+            ["id"] = Id,
+            ["status"] = Status,
+            ["payer"] = new JsonObject { ["email_address"] = FakePayPal.PayerEmail },
+            ["purchase_units"] = new JsonArray(unit),
+            ["links"] = new JsonArray(
+                new JsonObject { ["href"] = $"https://api-m.sandbox.paypal.com/v2/checkout/orders/{Id}", ["rel"] = "self", ["method"] = "GET" },
+                new JsonObject { ["href"] = ApprovalUrl, ["rel"] = "payer-action", ["method"] = "GET" }),
+        }.ToJsonString();
+    }
+
+    internal JsonObject CaptureJson() => new()
+    {
+        ["id"] = CaptureId,
+        ["status"] = CaptureStatus,
+        ["amount"] = new JsonObject { ["currency_code"] = currency, ["value"] = Amount },
+    };
+}
