@@ -4,8 +4,8 @@ using eShopMonolith.Web.Options;
 namespace eShopMonolith.Web.Extensions;
 
 /// <summary>
-/// Slows down password guessing, mass registration, review spam, MCP abuse and a script talking to the paid assistant;
-/// each policy a one-minute fixed window.
+/// Slows down password guessing, mass registration, review spam, MCP abuse and a script using up the paid
+/// models (assistant, search); each policy a one-minute fixed window.
 /// </summary>
 public static class RateLimitingExtensions
 {
@@ -29,6 +29,11 @@ public static class RateLimitingExtensions
 
             // Per client IP, after authorization: it limits calls that carry a valid token.
             options.AddPolicy(RateLimitPolicies.Mcp, context => FixedWindow(ByIp(context), limits.McpPermitLimit));
+
+            // Only a search: browsing calls no model, and "Back to the shop" on the 429 page must always work.
+            options.AddPolicy(RateLimitPolicies.Search, context => string.IsNullOrWhiteSpace(context.Request.Query["search"])
+                ? RateLimitPartition.GetNoLimiter("browsing")
+                : FixedWindow(ByUserOrIp(context), limits.SearchPermitLimit));
         });
     }
 
