@@ -150,8 +150,9 @@ Run in your own PowerShell window, signed in with `az login` to *Subscription 2*
     - *Secret scanning* and its *Push protection*: **on** – a push that contains a known kind of key is refused before it
       becomes public.
     - *Dependabot alerts*: **on** – a warning when a package gets a known vulnerability.
-    - *Dependabot security updates*: **off** – its pull requests come from `dependabot/…` branches, which the pipeline
-      does not build, so the required check would block them. Update the package on a `chore/` branch.
+    - *Dependabot security updates*: **on** – a pull request with the patched version. Switch it on only when
+      `.github/dependabot.yml` is on `main`: that file names the branches `chore/…`, which the pipeline builds. The monthly
+      updates need no setting, only that file. What to do with a PR: [`ways-of-working.md`](ways-of-working.md#package-updates).
 
     Check: `gh api repos/viktor1vasilevski/eShopCleanArchitecture --jq .security_and_analysis`.
 

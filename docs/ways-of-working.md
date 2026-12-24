@@ -68,6 +68,24 @@ body only when the *why* is not obvious. The type is already in the branch name,
 Pipeline, deployment and rollback: [`deployment.md`](deployment.md). The organisation has **1** free Microsoft-hosted
 parallel job (1,800 min/month); do not buy parallel jobs.
 
+### Package updates
+On the first day of a month Dependabot ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens pull requests with newer
+packages: one for all minor and patch updates, one for each major update. A security update can come on any day. Nothing is
+merged by itself.
+
+The PR is usually **red at first**: Dependabot does not refresh every lock file, and the pipeline restores exactly what they say.
+1. Look at the versions in the PR. For a major update read its release notes. Not wanted → close the PR.
+2. `git fetch`, then `git switch <branch of the PR>` (`chore/nuget/…`).
+3. `.\scripts\refresh-packages.ps1` – refreshes the lock files of the solution and of `scripts/grant-sql-access.cs`.
+4. If the PR updates EF Core, two versions follow it by hand, because Dependabot does not change them:
+   - `dotnet-ef` in `dotnet-tools.json`: the same version as EF Core.
+   - `Microsoft.Data.SqlClient` in `Directory.Packages.props`: the version that
+     `src/eShopMonolith.Infrastructure/packages.lock.json` now shows. Then step 3 again.
+5. Build and test as for every change, commit, push. Green → merge; the merge deploys.
+
+After your push Dependabot no longer updates that branch. If `main` has changed the same files meanwhile, merge `main` into it
+and do step 3 again.
+
 ### Definition of done (every change)
 1. Builds with **0 warnings** (enforced: warnings are errors); all test projects pass, integration and browser tests **twice**.
 2. New behaviour has tests at the right level ([`testing.md`](testing.md)).

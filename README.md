@@ -184,12 +184,15 @@ the browser tests downloads Chromium (~150 MB, once per machine). Details: [`doc
   `--locked-mode` and fails if they are out of date. After adding or updating a package:
   ```powershell
   # 1. add/change the <PackageVersion> in Directory.Packages.props (and the <PackageReference> in the project)
-  dotnet restore eShopMonolith.slnx --force-evaluate   # 2. refresh the lock files
+  .\scripts\refresh-packages.ps1                       # 2. refresh the lock files
   # 3. commit Directory.Packages.props, the .csproj and the changed packages.lock.json files together
   ```
   The file-based script `scripts/grant-sql-access.cs` (run by the pipeline) uses the same central versions; its lock
-  file is `scripts/grant-sql-access.packages.lock.json`, refreshed with
-  `dotnet restore scripts/grant-sql-access.cs --force-evaluate`. In the pipeline its restore is locked as well.
+  file is `scripts/grant-sql-access.packages.lock.json`, refreshed by the same command. In the pipeline its restore is
+  locked as well.
+- **Dependabot** opens pull requests with newer versions once a month ([`.github/dependabot.yml`](.github/dependabot.yml)).
+  They are red until the lock files are refreshed:
+  [`docs/ways-of-working.md`](docs/ways-of-working.md#package-updates).
 - **NuGet Audit**: a package with a known vulnerability (also a transitive one) fails the build.
 - **Analyzers**: .NET analyzers (`latest-recommended`) and a few style rules from [`.editorconfig`](.editorconfig) run
   in every build; warnings are errors. Every rule that is switched off is commented there with the reason.

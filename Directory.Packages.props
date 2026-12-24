@@ -2,8 +2,8 @@
 
   <!--
     Central Package Management: every NuGet version of the solution lives here, once. Projects say only WHICH package
-    they use (<PackageReference Include="..." /> without a version). Updating a package = one line here, then a
-    restore with the force-evaluate option to refresh the lock files (packages.lock.json) – see README.
+    they use (<PackageReference Include="..." /> without a version). Updating a package = one line here, then
+    scripts/refresh-packages.ps1 to refresh the lock files (packages.lock.json) – see README.
     (No double hyphen in this comment: XML comments may not contain one.)
   -->
   <PropertyGroup>

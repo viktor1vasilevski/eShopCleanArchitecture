@@ -116,6 +116,10 @@ stages:
           - script: dotnet restore eShopMonolith.slnx --locked-mode
             displayName: Restore
 
+          # It runs only in the deployment, after the migrations: a stale lock file has to stop the PR, not that step.
+          - script: dotnet restore scripts/grant-sql-access.cs --locked-mode
+            displayName: Restore the SQL access script
+
           # Warnings are errors (Directory.Build.props), so a green build means 0 warnings.
           - script: dotnet build eShopMonolith.slnx --configuration $(buildConfiguration) --no-restore
             displayName: Build
