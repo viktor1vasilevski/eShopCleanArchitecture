@@ -15,7 +15,8 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
 - **Integration tests fail at once with a Docker error** → Docker Desktop is not running. → Start it; the first run
   pulls the SQL Server and Azurite images (~40 s and more).
 - **Restore fails in the pipeline with a lock file error** → `Directory.Packages.props` changed without refreshing the
-  lock files. → `dotnet restore eShopMonolith.slnx --force-evaluate` and commit the changed `packages.lock.json` files.
+  lock files; a pull request of Dependabot always starts like this. → `.\scripts\refresh-packages.ps1` on that branch and
+  commit the changed `packages.lock.json` files ([`ways-of-working.md`](ways-of-working.md#package-updates)).
 - **A view's script or style does nothing** → the Content Security Policy blocks inline code (and an architecture test
   fails). → Move it to `wwwroot/js` / `wwwroot/css`; a confirm dialog is `<form data-confirm="…">`.
 - **The assistant is "not available right now", or the log shows 401 from Azure OpenAI** → Visual Studio asks for a token

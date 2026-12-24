@@ -52,7 +52,7 @@ dotnet test tests/eShopMonolith.E2ETests                       # browser (Playwr
 dotnet tool restore                                            # dotnet-ef, reportgenerator, pinned in dotnet-tools.json
 .\scripts\coverage.ps1                                         # coverage report of all tests (-UnitOnly: no Docker)
 dotnet ef migrations add <Name> -p src/eShopMonolith.Infrastructure -s src/eShopMonolith.Web -o Migrations
-dotnet restore eShopMonolith.slnx --force-evaluate             # after a package change: refresh lock files
+.\scripts\refresh-packages.ps1                                 # after a package change: refresh all lock files
 ```
 No separate format step: style rules from `.editorconfig` run in the build (`EnforceCodeStyleInBuild`).
 

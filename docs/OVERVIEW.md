@@ -165,6 +165,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 49. Two fixes from a code review – a recovery code no longer passes the lockout, and a payment of the wrong amount is saved
     for a person to solve instead of being found again every round
     ([`49-lockout-and-wrong-amount.md`](prompts/49-lockout-and-wrong-amount.md)).
+50. Dependabot – once a month a pull request with newer packages, which a person finishes and merges; the lock file of the
+    deployment's script is checked before the merge ([`50-dependabot.md`](prompts/50-dependabot.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

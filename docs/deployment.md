@@ -32,7 +32,8 @@ in the next run that builds.
 
 ### Stage `Build`
 1. .NET SDK exactly as in `global.json`.
-2. `dotnet restore eShopMonolith.slnx --locked-mode` – fails if a `packages.lock.json` is out of date.
+2. `dotnet restore … --locked-mode` of the solution and of `scripts/grant-sql-access.cs` – fails if a lock file is out of
+   date. The script runs only in the deployment, after the migrations; checked here, its lock file cannot stop that half-way.
 3. `dotnet build -c Release` – warnings are errors.
 4. Bicep build + lint of `infra/main.bicep` and `infra/main.dev.bicepparam` – any warning fails (with a throw-away
    readiness key).

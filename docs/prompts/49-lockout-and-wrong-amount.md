@@ -47,4 +47,4 @@ resource.
 ## Status
 - [x] Approved by the owner (2026-12-23)
 - [x] Built (branch `fix/lockout-and-wrong-amount`). All five test projects passed, the integration and browser tests twice
-- [ ] Merged and deployed
+- [x] Merged (PR #29) and deployed (run 435) on 2026-12-24

@@ -1,0 +1,53 @@
+# Once a month GitHub looks for newer packages and opens pull requests. Nothing is merged by itself: a merge deploys.
+# Such a PR is red until its lock files are refreshed. What to do with it: docs/ways-of-working.md, "Package updates".
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
+    # A stolen package is usually found within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    # The pipeline builds only branches with a known prefix (azure-pipelines.yml, trigger).
+    pull-request-branch-name:
+      prefix: chore
+    # One pipeline run and one deployment for all the small updates. A major one gets its own PR: it has to be read.
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Their next major version belongs to the next .NET. Moving the shop there is a phase, not a PR.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+      # Only scripts/grant-sql-access.cs names it, in the version EF Core brings to the app: it follows EF Core by hand.
+      # The three types instead of no type: a security update may still come.
+      - dependency-name: "Microsoft.Data.SqlClient"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+
+  # global.json
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    pull-request-branch-name:
+      prefix: chore
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
