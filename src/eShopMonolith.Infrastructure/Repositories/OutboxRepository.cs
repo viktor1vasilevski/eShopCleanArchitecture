@@ -12,7 +12,10 @@ internal sealed class OutboxRepository(AppDbContext db) : Repository<OutboxMessa
 {
     // One statement chooses the due rows and writes the lease. READPAST skips rows another processor holds; ROWLOCK
     // lets two processors claim neighbours. The WHERE is OutboxMessage.IsDueAt; the CTE because UPDATE TOP has no ORDER BY.
+    // The level is set first: a pooled connection keeps the one of its last transaction, and READPAST is refused under
+    // Serializable (docs/architecture.md, outbox).
     private const string ClaimSql = """
+        SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
         WITH due AS (
             SELECT TOP (@maxCount) *
             FROM [OutboxMessages] WITH (UPDLOCK, READPAST, ROWLOCK)
