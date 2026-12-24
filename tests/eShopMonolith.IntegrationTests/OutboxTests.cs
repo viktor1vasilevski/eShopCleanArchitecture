@@ -1,3 +1,4 @@
+using System.Data;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Domain.Entities;
@@ -30,6 +31,26 @@ public sealed class OutboxTests(EShopWebApplicationFactory factory)
         await WaitUntilAsync(async () => await CountAsync(ids, m => m.SentAtUtc != null) == 40);
         var sent = factory.Emails.Sent.Where(e => e.Subject.Contains($"race-{marker}-", StringComparison.Ordinal)).ToList();
         Assert.Equal(subjects.Order(), sent.Select(e => e.Subject).Order());
+    }
+
+    /// <summary>
+    /// Regression: a pooled connection keeps the isolation level of its last transaction, and READPAST is refused under
+    /// Serializable (account deletion). The open connection stands for the one the pool would hand out.
+    /// </summary>
+    [Fact]
+    public async Task A_claim_works_on_a_connection_that_was_last_used_by_a_serializable_transaction()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.OpenConnectionAsync();
+        await using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+            await transaction.CommitAsync();
+
+        // Long ago, so it takes no message away from the other tests.
+        var claimed = await scope.ServiceProvider.GetRequiredService<IOutboxRepository>()
+            .ClaimDueAsync(new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), 1, TimeSpan.FromMinutes(1));
+
+        Assert.Empty(claimed);
     }
 
     [Fact]
