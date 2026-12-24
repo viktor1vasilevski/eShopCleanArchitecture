@@ -251,6 +251,8 @@ BackgroundWorkService (signal | known retry | sweep) ──► OutboxProcessor �
   skipped, not waited for. So two app instances (scale-out, or old and new instance during a restart) never send the
   same e-mail; a crashed instance's messages are due again when the lease runs out. Proven by
   `OutboxTests.Processors_running_at_the_same_time_send_every_message_exactly_once` (fails without the claim).
+  The claim first sets `READ COMMITTED`: a pooled connection keeps the isolation level of its last transaction, and SQL
+  Server refuses `READPAST` under `Serializable` (error 650), which account deletion uses.
 - **Never send past the lease** (Phase 13): 5 messages per batch, each send at most 30 s (`OutboxProcessor.SendTimeout`,
   then it counts as a failed attempt), and a send starts only while at least that much of the lease is left – so no
   other instance can claim a message while it is still being sent. Each round has its own DI scope (fresh `DbContext`).
