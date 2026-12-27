@@ -60,5 +60,6 @@ The packages themselves are **not** updated here; the first PR does that. No Azu
   - [x] Integration and browser tests passed, twice
   - Found: the script uses `Microsoft.Data.SqlClient` 6.1.7, but EF Core already brings 6.1.8 to the app. Left for the first
     PR, because this phase updates no packages
-- [ ] Merged and deployed; *security updates* switched on by the owner
-- [ ] The first PR of Dependabot handled
+- [x] Merged (PR #30) and deployed on 2026-12-24; *security updates* are on
+- [x] The first PRs of Dependabot merged (#31–#34, 2026-12-24). `Microsoft.Data.SqlClient` followed EF Core to 6.1.8 afterwards
+  (branch `chore/sqlclient-and-phase-50-status`)
