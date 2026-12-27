@@ -1,5 +1,6 @@
 @model ErrorViewModel
 @{
+    Layout = "_ErrorLayout";
     ViewData["Title"] = Model.Title;
 }
 
@@ -12,5 +13,5 @@
         @* The same id is on the log entry (and the trace in Application Insights): it finds this exact request. *@
         <p class="small mb-4">Trace ID: <code>@Model.TraceId</code></p>
     }
-    <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-primary">Back to the shop</a>
+    <a href="~/" class="btn btn-primary">Back to the shop</a>
 </div>

@@ -134,4 +134,7 @@ Real payments, saved cards, Apple Pay and Google Pay, cPay, separate PayPal keys
   the same page, not confirmed, the bank's window closed, mistyped and empty fields, a refund. Learned: no postal code is needed; the
   SDK checks the fields only when they are sent and throws, with the field's name in the text
 - [x] Step 6, the docs: ADR 0020, architecture, testing, study guide, README, the Privacy page
-- [ ] All five test projects, the slow two twice; the trial by hand with the owner
+- [x] All five test projects (2026-12-27): 684 fast tests, 522 integration and 16 browser tests, the last two twice
+- [x] Merged (PR #37) and deployed (2026-12-27, run 455). In Azure the owner paid by card and the refund worked; the second payment
+  stopped before PayPal was asked, because the free database was used up ([Phase 52](52-database-pause-page.md))
+- [ ] By hand: the cards that need or fail 3-D Secure, Firefox, a phone

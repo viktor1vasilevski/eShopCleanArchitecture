@@ -170,6 +170,8 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
 51. Pay by card – PayPal's card fields on a page of their own; the bank confirms the customer (3-D Secure), and our server charges
     only when that worked; a declined card can be followed by another, at most five; the shop never sees the number
     ([`51-card-payments.md`](prompts/51-card-payments.md), [ADR 0020](adr/0020-card-fields-of-the-provider.md)).
+52. A page for the end of the free month – while Azure pauses the database, visitors read why the shop is closed and when it opens
+    again; no error page needs the database any more ([`52-database-pause-page.md`](prompts/52-database-pause-page.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

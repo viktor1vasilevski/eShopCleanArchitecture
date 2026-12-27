@@ -33,14 +33,18 @@
     };
 
     // Returns { reference }, { next } or { message }, as CardPaymentAnswerModel.
-    const ask = async url => {
-        const response = await fetch(url, { method: 'POST', headers: { RequestVerificationToken: token } });
+    const ask = async (url, whilePaused) => {
+        const response = await fetch(url, { method: 'POST', headers: { Accept: 'application/json', RequestVerificationToken: token } });
         // Signed out meanwhile: the request was redirected to the login page, which is HTML.
         if (response.redirected) {
             return { message: 'Please log in again, then open your order to pay it.' };
         }
         if (response.status === 429) {
             return { message: 'Too many tries in a minute. Wait a moment and try again.' };
+        }
+        // The shop is closed until the next month and says so.
+        if (response.status === 503) {
+            return { message: `${(await response.json()).message} ${whilePaused}` };
         }
         if (!response.ok) {
             throw new Error(`The shop answered ${response.status}.`);
@@ -55,7 +59,7 @@
     };
 
     const pay = async session => {
-        const started = await ask(form.dataset.startUrl);
+        const started = await ask(form.dataset.startUrl, 'Nothing was charged.');
         if (!started.reference) {
             return started;
         }
@@ -71,7 +75,7 @@
         }
 
         status.textContent = 'Finishing the payment…';
-        return ask(form.dataset.finishUrl);
+        return ask(form.dataset.finishUrl, 'Open your order then to see whether the payment worked.');
     };
 
     let session;

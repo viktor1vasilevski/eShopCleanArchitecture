@@ -7,9 +7,10 @@ namespace eShopMonolith.TestSupport;
 /// Breaks the database once, at a chosen moment. It flows with the async calls of the test that asked for it, so parallel
 /// tests and the background work never see it – call the use case directly, not through an HttpClient.
 /// </summary>
-public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterceptor
+public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterceptor, IDbConnectionInterceptor
 {
     private readonly AsyncLocal<Fault?> _next = new();
+    private readonly AsyncLocal<int?> _refusal = new();
 
     /// <summary>The commit does not happen; EF Core sees a transient error and retries.</summary>
     public Fault FailBeforeCommit() => _next.Value = new Fault(FaultMoment.BeforeCommit, null);
@@ -29,6 +30,16 @@ public sealed class DatabaseFaults : DbCommandInterceptor, IDbTransactionInterce
     /// </summary>
     public Fault RunBeforeUpdateOf(string table, Func<Task> work) =>
         _next.Value = new Fault(FaultMoment.Update, table) { Work = work };
+
+    /// <summary>From here on, every connection is refused with this SQL error (see <see cref="DatabaseRefusal"/>).</summary>
+    public void RefuseConnections(int sqlErrorNumber) => _refusal.Value = sqlErrorNumber;
+
+    public InterceptionResult ConnectionOpening(DbConnection connection, ConnectionEventData eventData, InterceptionResult result) =>
+        _refusal.Value is { } number ? throw DatabaseRefusal.Error(number) : result;
+
+    public ValueTask<InterceptionResult> ConnectionOpeningAsync(
+        DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(ConnectionOpening(connection, eventData, result));
 
     public ValueTask<InterceptionResult> TransactionCommittingAsync(
         DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)

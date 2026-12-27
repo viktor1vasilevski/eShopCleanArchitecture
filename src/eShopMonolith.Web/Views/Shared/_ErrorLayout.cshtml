@@ -1,0 +1,32 @@
+@* No menu, basket or sign-in: this page must work when the database does not. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>@ViewData["Title"] - eShopMonolith</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="shop">
+    <header class="shop-header">
+        <div class="container py-3">
+            <span class="shop-brand">
+                <span class="shop-brand-mark" aria-hidden="true">e</span>
+                eShopMonolith
+            </span>
+        </div>
+    </header>
+
+    <main class="shop-main">
+        <div class="container">
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="shop-footer">
+        <div class="container">&copy; @DateTime.UtcNow.Year eShopMonolith · a learning project</div>
+    </footer>
+</body>
+</html>

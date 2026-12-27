@@ -9,7 +9,7 @@ public static class ErrorHandlingExtensions
     public static IApplicationBuilder UseErrorHandling(this IApplicationBuilder app) =>
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
-            ExceptionHandlingPath = "/Home/Error",
+            ExceptionHandler = ErrorPages.ShowAsync,
             SuppressDiagnosticsCallback = _ => true,
         });
 }

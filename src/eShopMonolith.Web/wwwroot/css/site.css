@@ -342,6 +342,22 @@ body.shop .btn-primary {
   margin-bottom: 0.25rem;
 }
 
+.shop-paused h1 {
+  color: var(--shop-text);
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin-bottom: 1.25rem;
+}
+
+.shop-paused strong { color: var(--shop-text); }
+
+.shop-paused-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin-bottom: 1rem;
+  color: #6366f1;
+}
+
 /* ---------- Product page ---------- */
 
 .shop-breadcrumb {

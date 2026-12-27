@@ -54,7 +54,7 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
   shop. The details: Application Insights → *Failures*, or *Logs* with `AppExceptions | order by TimeGenerated desc`.
 - **The first request (or tool call) after a quiet period is slow or times out** → the F1 app sleeps and the
   serverless database pauses after 60 idle minutes; resuming takes up to a minute. → Try again; the second call works.
-- **Every page that reads the database fails, late in the month** → the free monthly amount of the database is used
+- **"We'll be back on 1 …" (503) on every page that reads the database, late in the month** → the free monthly amount of the database is used
   up and it is paused until the 1st (`AutoPause`, no charges). Check *Free monthly vCore seconds* on the database's
   Overview in the portal. → Wait for the next month. Wake-ups you do not need (an open SSMS connection, an MCP
   connector that Claude keeps calling) use the amount faster.

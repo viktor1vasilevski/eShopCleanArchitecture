@@ -15,8 +15,9 @@ make control flow invisible and expensive; returning `null` or `bool` loses the 
   `FieldError` per problem. An entrance (controller, MCP tool) never validates: it only shows what comes back.
 - A broken domain rule throws **`DomainException(code, message)`** with a code from `DomainErrorCodes`;
   `DomainResult.Try` turns it into a failed `Result` at the application boundary.
-- Anything unexpected reaches one `GlobalExceptionHandler`: an escaped `DomainException` → 400 (*Warning*), anything
-  else → 500 (*Error*), logged once, the page shows only the trace id.
+- Anything unexpected reaches one `GlobalExceptionHandler`: an escaped `DomainException` → 400 (*Warning*), the free
+  database used up → 503 (*Warning*, with the reason and the date), anything else → 500 (*Error*), logged once, the page shows only the
+  trace id.
 
 ## Consequences
 - Controllers map a `Result` to a view or redirect; MCP tools map it to a tool error the model can act on.

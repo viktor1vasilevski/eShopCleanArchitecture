@@ -106,7 +106,7 @@
         try {
             const response = await fetch(panel.dataset.endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', RequestVerificationToken: token },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', RequestVerificationToken: token },
                 body: JSON.stringify({ message, history }),
             });
             // Signed out meanwhile: the request was redirected to the login page, which is HTML.
