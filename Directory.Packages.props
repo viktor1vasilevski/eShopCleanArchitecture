@@ -51,7 +51,7 @@
   <!-- scripts/grant-sql-access.cs (file-based app run by the pipeline with SQL admin rights): its packages are
        managed and audited here like the app's. Same SqlClient version as EF Core brings to the app. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.7" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="6.1.8" />
   </ItemGroup>
 
   <!-- Search by meaning and the shopping assistant: the vendor-neutral abstractions (IEmbeddingGenerator, IChatClient;
