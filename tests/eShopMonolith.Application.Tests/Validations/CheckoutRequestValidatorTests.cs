@@ -90,4 +90,12 @@ public sealed class CheckoutRequestValidatorTests
     [InlineData((PaymentMethod)99, false)]
     public void The_payment_method_must_be_a_known_one(PaymentMethod method, bool valid) =>
         Assert.Equal(valid, _validator.TestValidate(Valid with { PaymentMethod = method }).IsValid);
+
+    [Theory]
+    [InlineData(PaymentChannel.ProviderPage, true)]
+    [InlineData(PaymentChannel.Card, true)]
+    [InlineData((PaymentChannel)0, false)]
+    [InlineData((PaymentChannel)99, false)]
+    public void The_place_to_pay_must_be_a_known_one(PaymentChannel channel, bool valid) =>
+        Assert.Equal(valid, _validator.TestValidate(Valid with { PaymentChannel = channel }).IsValid);
 }

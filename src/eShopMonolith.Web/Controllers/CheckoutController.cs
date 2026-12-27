@@ -37,13 +37,14 @@ public sealed class CheckoutController(
     {
         var request = new CheckoutRequest(
             model.FullName ?? string.Empty, model.Street ?? string.Empty, model.City ?? string.Empty,
-            model.PostalCode ?? string.Empty, model.Country ?? string.Empty, model.Phone ?? string.Empty, model.PaymentMethod);
+            model.PostalCode ?? string.Empty, model.Country ?? string.Empty, model.Phone ?? string.Empty,
+            model.PaymentMethod, model.PaymentChannel);
 
         if (ModelState.IsValid)
         {
             var result = await checkoutService.PlaceOrderAsync(UserId, request, cancellationToken);
             if (result.IsSuccess)
-                return await PlacedAsync(result.Value, model.PaymentMethod, cancellationToken);
+                return await PlacedAsync(result.Value, model, cancellationToken);
 
             // Stock or availability changed while the customer was on this page: show the basket again.
             if (result.Error.Code.StartsWith("Basket.", StringComparison.Ordinal))
@@ -58,9 +59,12 @@ public sealed class CheckoutController(
         return await PageAsync(model, await basketService.GetAsync(UserId, cancellationToken), cancellationToken);
     }
 
-    private async Task<IActionResult> PlacedAsync(Guid orderId, PaymentMethod method, CancellationToken cancellationToken)
+    private async Task<IActionResult> PlacedAsync(Guid orderId, CheckoutViewModel model, CancellationToken cancellationToken)
     {
-        if (method == PaymentMethod.Online)
+        if (model is { PaymentMethod: PaymentMethod.Online, PaymentChannel: PaymentChannel.Card })
+            return RedirectToAction("Card", "Payments", new { id = orderId });
+
+        if (model.PaymentMethod == PaymentMethod.Online)
         {
             var started = await paymentService.StartAsync(UserId, orderId, this.PaymentReturnLinks(orderId), cancellationToken);
             if (started.IsSuccess)

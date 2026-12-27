@@ -42,7 +42,7 @@ Claude app / Claude Code ──HTTPS──► /mcp (Streamable HTTP, stateless)
 | `SetProductImage` | write, **open world** | `IProductImageService` | needs the token; the server downloads the URL (section 3, "Downloads") |
 | `RemoveProductImage` | write | `IProductImageService` | needs the token; deletes the file |
 | `CreateDiscount` | write | `IDiscountAdminService` | |
-| `ListOrders`, `GetOrder` | read | `IOrderAdminService` | dates converted to UTC in the tool; `GetOrder` also says how the order is paid (never the address where it can be paid) |
+| `ListOrders`, `GetOrder` | read | `IOrderAdminService` | dates converted to UTC in the tool; `GetOrder` also says how the order is paid and how many cards were declined (never the address where it can be paid) |
 | `MarkOrderShipped`, `CancelOrder` | write | `IOrderAdminService` | e-mail through the outbox, as from the admin page; cancelling an order paid online refunds it |
 | `ListCustomers` | read | `ICustomerAdminService` | |
 | `ListPendingReviews` | read | `IReviewModerationService` | returns the token per review |

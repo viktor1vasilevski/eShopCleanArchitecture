@@ -280,6 +280,18 @@ public sealed class CheckoutServiceTests : IDisposable
         Assert.Equal(0, _bank.PurchaseCount);
     }
 
+    [Theory]
+    [InlineData(PaymentChannel.ProviderPage)]
+    [InlineData(PaymentChannel.Card)]
+    public async Task The_order_is_paid_where_the_customer_chose(PaymentChannel channel)
+    {
+        BasketWith(1);
+
+        await CreateService().PlaceOrderAsync(UserId, Online with { PaymentChannel = channel });
+
+        Assert.Equal(channel, Assert.Single(_orders.Items).Payment!.Channel);
+    }
+
     [Fact]
     public async Task Without_a_bank_an_online_order_is_refused_and_nothing_changes()
     {

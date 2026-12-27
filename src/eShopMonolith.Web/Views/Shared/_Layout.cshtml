@@ -2,7 +2,7 @@
 @inject eShopMonolith.Application.Interfaces.IPaymentService Payments
 @{
     // Customers only (the e-mail check is the server's); without a model the shop does not offer it.
-    var showAssistant = User.IsCustomer() && ShoppingAssistant.IsAvailable;
+    var showAssistant = User.IsCustomer() && ShoppingAssistant.IsAvailable && ViewData["HideAssistant"] is not true;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -53,7 +53,7 @@
             <span>&copy; @DateTime.UtcNow.Year eShopMonolith · a learning project</span>
             @if (Payments.IsAvailable)
             {
-                <span class="shop-accepted">We accept <partial name="_ProviderLogo" model="Payments.Provider" /></span>
+                <span class="shop-accepted">We accept <partial name="_ProviderLogo" model="Payments.Provider" /> and cards</span>
             }
             <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
         </div>

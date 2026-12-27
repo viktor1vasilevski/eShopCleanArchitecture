@@ -54,8 +54,9 @@ public static class CustomerTestData
         });
 
     /// <summary>Posts the checkout form with a valid address. On success the response redirects to the new order.</summary>
-    public static Task<HttpResponseMessage> CheckoutAsync(this TestCustomer customer, PaymentMethod paymentMethod = PaymentMethod.OnDelivery) =>
-        customer.Client.SubmitFormAsync("/Profile", "/Checkout", new Dictionary<string, string>
+    public static Task<HttpResponseMessage> CheckoutAsync(
+        this TestCustomer customer, PaymentMethod paymentMethod = PaymentMethod.OnDelivery, bool byCard = false) =>
+        customer.Client.SubmitFormAsync("/Profile", byCard ? "/Checkout?PaymentChannel=Card" : "/Checkout", new Dictionary<string, string>
         {
             ["FullName"] = customer.DisplayName,
             ["Street"] = "Main street 1",

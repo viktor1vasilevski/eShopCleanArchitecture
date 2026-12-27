@@ -44,6 +44,11 @@
                 <dl class="admin-facts mb-0">
                     <dt>Provider</dt>
                     <dd>@payment.Provider · <a asp-controller="Activity" asp-action="Index" asp-route-entityId="@payment.Id">History</a></dd>
+                    @if (payment.DeclinedCards > 0)
+                    {
+                        <dt>Refused by the bank</dt>
+                        <dd>@payment.DeclinedCards declined @(payment.DeclinedCards == 1 ? "card" : "cards")</dd>
+                    }
                     @if (payment.TransactionId is { } transactionId)
                     {
                         <dt>Transaction</dt>

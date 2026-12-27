@@ -112,9 +112,11 @@ public sealed class FakePayPal
 
     private HttpResponseMessage Create(string requestId, string body)
     {
-        var amount = JsonNode.Parse(body)!["purchase_units"]![0]!["amount"]!;
+        var request = JsonNode.Parse(body)!;
+        var amount = request["purchase_units"]![0]!["amount"]!;
+        var isCard = request["payment_source"]?["card"] is not null;
         var id = _orderByRequestId.GetOrAdd(requestId, _ => $"{Guid.NewGuid():N}"[..17].ToUpperInvariant());
-        var order = _orders.GetOrAdd(id, _ => new FakePayPalOrder(id, (string)amount["value"]!, (string)amount["currency_code"]!));
+        var order = _orders.GetOrAdd(id, _ => new FakePayPalOrder(id, (string)amount["value"]!, (string)amount["currency_code"]!, isCard));
         return Json(HttpStatusCode.OK, order.ToJson());
     }
 
@@ -122,11 +124,17 @@ public sealed class FakePayPal
     {
         if (order.Status == "COMPLETED")
             return Json(HttpStatusCode.UnprocessableEntity, Problem("UNPROCESSABLE_ENTITY", "ORDER_ALREADY_CAPTURED"));
-        if (order.Status != "APPROVED")
+        // A card is charged whatever 3-D Secure said: PayPal leaves that decision to the shop.
+        if (order.Status != "APPROVED" && !order.HasCard)
             return Json(HttpStatusCode.UnprocessableEntity, Problem("UNPROCESSABLE_ENTITY", "ORDER_NOT_APPROVED"));
 
+        order.Captures++;
         order.Status = "COMPLETED";
-        return Json(HttpStatusCode.Created, order.ToJson());
+        var answer = Json(HttpStatusCode.Created, order.ToJson());
+        // From now on a purchase with a declined card looks as if it still waits.
+        if (order is { IsCard: true, CaptureStatus: "DECLINED" })
+            order.Status = "CREATED";
+        return answer;
     }
 
     private static HttpResponseMessage Refund(FakePayPalOrder order, string body)
@@ -175,27 +183,69 @@ public sealed class FakePayPal
 public sealed record FakePayPalRequest(HttpMethod Method, Uri Uri, string? RequestId, string Body);
 
 /// <summary>A purchase at PayPal; the states are PayPal's own words.</summary>
-public sealed class FakePayPalOrder(string id, string amount, string currency)
+public sealed class FakePayPalOrder(string id, string amount, string currency, bool isCard = false)
 {
+    public const string CardDigits = "7704";
+
+    private JsonObject? _threeDSecure;
+
     public string Id { get; } = id;
     public string CaptureId { get; } = $"C{id}";
     public string ApprovalUrl { get; set; } = $"https://www.sandbox.paypal.com/checkoutnow?token={id}";
-    public string Status { get; set; } = "PAYER_ACTION_REQUIRED";
+    public bool IsCard { get; } = isCard;
+    public string Status { get; set; } = isCard ? "CREATED" : "PAYER_ACTION_REQUIRED";
+
+    /// <summary>The customer typed a card.</summary>
+    public bool HasCard { get; private set; }
+
+    /// <summary>How often PayPal was asked to take the money, and did or was refused by the bank.</summary>
+    public int Captures { get; set; }
+
     public string CaptureStatus { get; set; } = "COMPLETED";
     public string RefundStatus { get; set; } = "COMPLETED";
     public string Amount { get; set; } = amount;
     public List<decimal> Refunds { get; } = [];
 
+    /// <summary>
+    /// The customer typed a card, and this is what 3-D Secure found out. The order stays <c>CREATED</c>, as at the real PayPal.
+    /// </summary>
+    public void TypeCard(string? liabilityShift, string? enrollment, string? authentication)
+    {
+        HasCard = true;
+        _threeDSecure = new JsonObject { ["data_only"] = false };
+        if (liabilityShift is not null)
+            _threeDSecure["liability_shift"] = liabilityShift;
+        if (enrollment is null && authentication is null)
+            return;
+
+        var details = new JsonObject();
+        if (enrollment is not null)
+            details["enrollment_status"] = enrollment;
+        if (authentication is not null)
+            details["authentication_status"] = authentication;
+        _threeDSecure["three_d_secure"] = details;
+    }
+
     internal string ToJson()
     {
         var unit = new JsonObject { ["reference_id"] = "default" };
-        if (Status == "COMPLETED")
+        if (Status == "COMPLETED" || Captures > 0)
             unit["payments"] = new JsonObject { ["captures"] = new JsonArray(CaptureJson()) };
+
+        var source = new JsonObject();
+        if (IsCard)
+        {
+            var card = new JsonObject { ["last_digits"] = CardDigits, ["brand"] = "VISA" };
+            if (_threeDSecure is not null)
+                card["authentication_result"] = _threeDSecure.DeepClone();
+            source["card"] = card;
+        }
 
         return new JsonObject
         {
             ["id"] = Id,
             ["status"] = Status,
+            ["payment_source"] = source,
             ["payer"] = new JsonObject { ["email_address"] = FakePayPal.PayerEmail },
             ["purchase_units"] = new JsonArray(unit),
             ["links"] = new JsonArray(

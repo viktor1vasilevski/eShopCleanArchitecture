@@ -61,7 +61,7 @@ public sealed class ShopStatisticsServiceTests
     {
         var order = Order.PlaceForOnlinePayment(
             "2026-000001", _ana, DeliveryAddress.Create("Ana", "Main 1", "Skopje", "1000", "MK", "+389 70 000 000"),
-            [(AddProduct(), 1, PriceQuote.Regular(10m))], "Bank");
+            [(AddProduct(), 1, PriceQuote.Regular(10m))], "Bank", PaymentChannel.ProviderPage);
         _orders.Items.Add(order.CreatedAt(Now));
 
         Assert.All((await CreateService().GetAsync()).Sales, day => Assert.Equal(0, day.OrderCount));

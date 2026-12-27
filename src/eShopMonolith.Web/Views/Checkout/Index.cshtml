@@ -85,6 +85,11 @@
                         <p class="text-muted small text-center mt-2 mb-0">You pay safely on @provider's own page, then come back here.</p>
                     </div>
                     <div class="pay-or" aria-hidden="true">or</div>
+                    @* A button sends one name and value, and PaymentMethod takes it; so the channel is in the address. *@
+                    <button type="submit" name="PaymentMethod" value="@PaymentMethod.Online" class="btn btn-primary pay-online w-100"
+                            asp-controller="Checkout" asp-action="Index" asp-route-PaymentChannel="@PaymentChannel.Card">Pay by card</button>
+                    <p class="text-muted small text-center mt-2 mb-0">You type the card on the next page. No @provider account needed.</p>
+                    <div class="pay-or" aria-hidden="true">or</div>
                     <button type="submit" name="PaymentMethod" value="@PaymentMethod.OnDelivery" class="btn btn-outline-secondary w-100">Place order, pay cash on delivery</button>
                 }
                 else

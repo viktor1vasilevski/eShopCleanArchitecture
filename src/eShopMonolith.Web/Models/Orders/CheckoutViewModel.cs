@@ -38,6 +38,9 @@ public sealed class CheckoutViewModel
 
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.OnDelivery;
 
+    /// <summary>Only for <see cref="PaymentMethod.Online"/>.</summary>
+    public PaymentChannel PaymentChannel { get; set; } = PaymentChannel.ProviderPage;
+
     /// <summary>E.g. "PayPal"; <c>null</c> = only payment on delivery is offered.</summary>
     public string? OnlineProvider { get; set; }
 

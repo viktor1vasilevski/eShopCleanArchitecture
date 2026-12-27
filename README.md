@@ -17,7 +17,7 @@ resources.
 - **Rich domain model** – entities with private setters, factories and intent-named methods that protect their own rules
 - **Transactional outbox** – an order and its e-mail are saved in one transaction; a background service sends the e-mail
 - **Online payment** – PayPal's sandbox behind a port: lost answers, crossing requests and refunds without a common
-  transaction; a webhook that believes nobody
+  transaction; a webhook that believes nobody; card fields the shop cannot read, charged only after 3-D Secure
 - **Audit trail** – who changed what, when and how (browser, Claude, background), in the same transaction
 - **MCP server with OAuth 2.1** – the admin use cases as tools for Claude; access needs an admin with two-factor sign-in
 - **Search by meaning** – embeddings from Azure OpenAI in a `vector` column of the same SQL database, made in the
@@ -146,7 +146,15 @@ money (a US one works, one from North Macedonia did not). Then store the app's k
 dotnet user-secrets set "PayPalUs:ClientId" "<client id>" --project src/eShopMonolith.Web
 dotnet user-secrets set "PayPalUs:ClientSecret" "<secret>" --project src/eShopMonolith.Web
 ```
-Checkout then shows the *Pay with PayPal* button. An order that is not paid within an hour is cancelled while somebody uses the
+Checkout then shows the *Pay with PayPal* and *Pay by card* buttons. PayPal's test cards, with any future date and any CVV:
+
+| Card | What happens |
+|---|---|
+| 4868 7191 9682 9038 | paid |
+| 4868 7191 6610 1368 | the bank asks for a code: 1234 |
+| 4868 7191 5813 0060 | the bank does not confirm the customer, so nothing is charged |
+
+An order that is not paid within an hour is cancelled while somebody uses the
 shop. PayPal cannot send its messages to `localhost`, so a payment whose customer did not come back is found after an hour. In
 Azure: [`docs/azure-setup.md`](docs/azure-setup.md#paypal-phase-48).
 
@@ -204,7 +212,7 @@ the browser tests downloads Chromium (~150 MB, once per machine). Details: [`doc
 ## Security headers
 
 Every response carries a strict **Content Security Policy** (only scripts and styles from our own files, no inline
-code) and the usual browser protections (`nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`,
+code; the card page alone may also use PayPal's script) and the usual browser protections (`nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`,
 `Cross-Origin-Opener-Policy`) – `src/eShopMonolith.Web/Security/SecurityHeaders.cs`. So in views:
 JavaScript goes to `wwwroot/js`, styles to `wwwroot/css`, and a confirm dialog is `<form data-confirm="Sure?">`.
 An architecture test fails the build on `<script>` without `src`, `on…=` attributes or `style=`.

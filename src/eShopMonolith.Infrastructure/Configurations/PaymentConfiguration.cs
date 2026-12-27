@@ -24,6 +24,9 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         builder.Property(p => p.Provider).HasMaxLength(Payment.ProviderMaxLength).IsUnicode(false).IsRequired();
         builder.Property(p => p.Status).IsRequired();
+        // Defaults and sentinel: see Order.PaymentMethod. The version before knows only the provider's page.
+        builder.Property(p => p.Channel).HasDefaultValue(PaymentChannel.ProviderPage).HasSentinel((PaymentChannel)0);
+        builder.Property(p => p.DeclinedCards).HasDefaultValue(0);
         builder.Property(p => p.Amount).HasPrecision(18, UnitPrice.DecimalPlaces);
         builder.Property(p => p.Currency).HasMaxLength(Payment.CurrencyLength).IsUnicode(false).IsFixedLength().IsRequired();
         builder.Property(p => p.ProviderReference).HasMaxLength(Payment.ReferenceMaxLength).IsUnicode(false);

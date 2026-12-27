@@ -1,0 +1,58 @@
+@model eShopMonolith.Web.Models.Payments.CardPaymentViewModel
+@{
+    ViewData["Title"] = "Pay by card";
+    // The provider's script runs here; the conversation is none of its business.
+    ViewData["HideAssistant"] = true;
+}
+
+<div class="card-payment">
+    <a class="shop-back" asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId">&lsaquo; Back to the order</a>
+    <h1 class="shop-page-title">Pay by card</h1>
+
+    <div class="shop-card">
+        <div class="d-flex justify-content-between border-bottom pb-3 mb-3">
+            <span>Order @Model.OrderNumber</span><strong>@ShopCurrency.Format(Model.Total)</strong>
+        </div>
+
+        <form id="card-payment" method="post" asp-antiforgery="true"
+              data-client-id="@Model.Fields.ClientId" data-currency="@ShopCurrency.Code"
+              data-start-url="@Url.Action("StartCard", "Payments", new { id = Model.OrderId })"
+              data-finish-url="@Url.Action("ConfirmCard", "Payments", new { id = Model.OrderId })">
+            <div class="alert alert-danger" role="alert" data-card-error hidden></div>
+            <div class="mb-3">
+                <div class="form-label">Card number</div>
+                <div class="card-field" data-card-field="number"></div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <div class="form-label">Expiry date</div>
+                    <div class="card-field" data-card-field="expiry" data-placeholder="MM/YY"></div>
+                </div>
+                <div class="col-6">
+                    <div class="form-label">CVV</div>
+                    <div class="card-field" data-card-field="cvv"></div>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100 pay-online" disabled>Pay @ShopCurrency.Format(Model.Total)</button>
+            <p class="text-muted small text-center mt-2 mb-0" role="status" data-card-status>Loading the card fields…</p>
+        </form>
+        <noscript><p class="alert alert-danger mt-3 mb-0">Paying by card needs JavaScript.</p></noscript>
+    </div>
+
+    <p class="text-muted small text-center mt-3 mb-0">
+        You type the card into fields of @Model.Provider. The shop never sees its number, and your bank may ask you to confirm the payment.
+    </p>
+    @if (Model.Provider == "PayPal")
+    {
+        <p class="small text-center mt-2 mb-0">
+            Test shop: use a test card. No real money is charged.<br />
+            For example 4868 7191 9682 9038, any date in the future, any three digits.
+        </p>
+    }
+</div>
+
+@section Scripts {
+    @* In this order: ours starts what the provider's defines, also when that one did not load. *@
+    <script src="@Model.Fields.Script" defer></script>
+    <script src="~/js/card-payment.js" asp-append-version="true" defer></script>
+}

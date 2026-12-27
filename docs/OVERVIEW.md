@@ -14,7 +14,7 @@ Building both makes the trade-offs between the two styles concrete.
 An ASP.NET Core MVC web shop (.NET 10) with two sides:
 - **Admin** (`Areas/Admin`, role `Admin`) – manages categories, products (with images), discounts, reviews,
   orders and customers.
-- **Customer** (default area, role `Customer`) – browses products, writes reviews and buys (pays on delivery, or online with PayPal's sandbox),
+- **Customer** (default area, role `Customer`) – browses products, writes reviews and buys (pays on delivery, or online with PayPal or a card, both in PayPal's sandbox),
   and gets an e-mail when an order is placed, shipped or cancelled.
 
 Since Phase 11 the admin side has a second entrance: a **remote MCP server** (`/mcp`) lets the owner manage the shop
@@ -167,6 +167,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     ([`49-lockout-and-wrong-amount.md`](prompts/49-lockout-and-wrong-amount.md)).
 50. Dependabot – once a month a pull request with newer packages, which a person finishes and merges; the lock file of the
     deployment's script is checked before the merge ([`50-dependabot.md`](prompts/50-dependabot.md)).
+51. Pay by card – PayPal's card fields on a page of their own; the bank confirms the customer (3-D Secure), and our server charges
+    only when that worked; a declined card can be followed by another, at most five; the shop never sees the number
+    ([`51-card-payments.md`](prompts/51-card-payments.md), [ADR 0020](adr/0020-card-fields-of-the-provider.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

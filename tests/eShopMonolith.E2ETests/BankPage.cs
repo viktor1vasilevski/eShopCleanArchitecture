@@ -48,6 +48,7 @@ internal sealed class BankPage : IAsyncDisposable
             purchase.Approve();
             return Results.Redirect($"{purchase.Links.Approved}?token={reference}");
         });
+        CardFieldsSdk.Map(app, bank);
         await app.StartAsync();
 
         var address = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());

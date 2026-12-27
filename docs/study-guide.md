@@ -516,16 +516,25 @@ cleverer transaction but steps that are saved one by one and can be repeated. Ex
    ours; the payer's personal data is not even read.
 6. [`PaymentsController`](../src/eShopMonolith.Web/Controllers/PaymentsController.cs) – there and back; the return page
    believes the provider, not the browser.
+7. Pay by card ([ADR 0020](adr/0020-card-fields-of-the-provider.md)): `AllowsCharge` in `PayPalMessages` – the bank could not confirm the
+   customer, PayPal would still take the money, so our server refuses; `AllowEmbeddedSite` in
+   [`SecurityHeaders`](../src/eShopMonolith.Web/Security/SecurityHeaders.cs) – a foreign script on one page only;
+   [`card-payment.js`](../src/eShopMonolith.Web/wwwroot/js/card-payment.js) – a page that never sees the card it takes.
 
 **Proof.** [`PaymentFlowTests`](../tests/eShopMonolith.IntegrationTests/PaymentFlowTests.cs) (crossings and lost answers),
 [`PayPalGatewayTests`](../tests/eShopMonolith.IntegrationTests/PayPalGatewayTests.cs) (with
 [`FakePayPal`](../tests/eShopMonolith.TestSupport/FakePayPal.cs)),
 [`PaymentServiceTests`](../tests/eShopMonolith.Application.Tests/Services/PaymentServiceTests.cs), and the browser's
-[`PaymentTests`](../tests/eShopMonolith.E2ETests/PaymentTests.cs), with a bank on another site.
+[`PaymentTests`](../tests/eShopMonolith.E2ETests/PaymentTests.cs) and
+[`CardPaymentTests`](../tests/eShopMonolith.E2ETests/CardPaymentTests.cs), with a bank on another site.
 
 **Try it.** In `PayPalGateway.RefundAsync`, delete the two lines that return `Refunded` when the capture's status is already
 `"REFUNDED"`. Run `Money_that_is_already_back_is_not_sent_again` – it fails: PayPal forgets a request id after some hours,
 so a refund repeated the next day would be a second refund.
+
+Or for cards: in `PayPalAuthentication.AllowsCharge`, change `_ => false` to `_ => true`. Run
+`Nobody_takes_the_money_of_a_card_the_bank_did_not_confirm` – it fails three times: the page, the webhook and the background work would
+each have charged the card.
 
 ---
 

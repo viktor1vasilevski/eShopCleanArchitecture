@@ -23,7 +23,8 @@ public sealed class PaymentPersistenceTests(EShopWebApplicationFactory factory)
     private static string Reference() => Guid.NewGuid().ToString("N");
 
     /// <summary>An online order of 2 units at 30.00, from a stock of 5.</summary>
-    private async Task<(Guid OrderId, Guid ProductId, string UserId)> PlaceOnlineAsync(string? providerReference = null, bool paid = false)
+    private async Task<(Guid OrderId, Guid ProductId, string UserId)> PlaceOnlineAsync(
+        string? providerReference = null, bool paid = false, PaymentChannel channel = PaymentChannel.ProviderPage)
     {
         var customer = await factory.RegisterCustomerAsync();
         var userId = await factory.WithServiceAsync<UserManager<AppUser>, string>(async users => (await users.FindByEmailAsync(customer.Email))!.Id);
@@ -36,8 +37,8 @@ public sealed class PaymentPersistenceTests(EShopWebApplicationFactory factory)
                 $"T-{Random.Shared.NextInt64(1_000_000_000_000)}",
                 await db.Set<Customer>().SingleAsync(c => c.UserId == userId),
                 DeliveryAddress.Create("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000"),
-                [(product, 2, PriceQuote.Regular(30m))], "Bank");
-            order.Payment!.RecordStart(providerReference ?? Reference(), "https://bank.test/pay/1");
+                [(product, 2, PriceQuote.Regular(30m))], "Bank", channel);
+            order.Payment!.RecordStart(providerReference ?? Reference(), channel == PaymentChannel.Card ? null : "https://bank.test/pay/1");
             if (paid)
                 order.ConfirmPayment(Reference(), 60m, "USD", Now);
 
@@ -133,6 +134,40 @@ public sealed class PaymentPersistenceTests(EShopWebApplicationFactory factory)
         await PlaceOnlineAsync(reference);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => PlaceOnlineAsync(reference));
+    }
+
+    [Fact]
+    public async Task A_declined_card_is_remembered_and_the_next_one_can_start()
+    {
+        var (reference, next) = (Reference(), Reference());
+        var (orderId, _, _) = await PlaceOnlineAsync(reference, channel: PaymentChannel.Card);
+
+        // A context of its own for each step, like two requests: only what the database keeps counts.
+        await ChangePaymentAsync(orderId, p => p.RecordDecline(reference));
+        var declined = (await LoadAsync(orderId)).Payment!;
+        await ChangePaymentAsync(orderId, p => p.RecordStart(next, null));
+        var restarted = (await LoadAsync(orderId)).Payment!;
+
+        Assert.Equal((PaymentChannel.Card, 1, null), (declined.Channel, declined.DeclinedCards, declined.ProviderReference));
+        Assert.Equal((PaymentChannel.Card, 1, next), (restarted.Channel, restarted.DeclinedCards, restarted.ProviderReference));
+
+        Task<int> ChangePaymentAsync(Guid id, Action<Payment> change) => factory.WithServiceAsync<AppDbContext, int>(async db =>
+        {
+            change((await db.Set<Order>().Include(o => o.Payment).SingleAsync(o => o.Id == id)).Payment!);
+            return await db.SaveChangesAsync();
+        });
+    }
+
+    [Theory]
+    [InlineData(nameof(Payment.Channel), (int)PaymentChannel.ProviderPage)]
+    [InlineData(nameof(Payment.DeclinedCards), 0)]
+    public async Task A_payment_from_a_version_that_knows_no_cards_is_made_on_the_provider_s_page(string column, int expected)
+    {
+        var defaultValue = await factory.WithServiceAsync<AppDbContext, string?>(db => db.Database
+            .SqlQuery<string?>($"SELECT COLUMN_DEFAULT AS [Value] FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'Payments' AND COLUMN_NAME = {column}")
+            .SingleOrDefaultAsync());
+
+        Assert.Equal($"(({expected}))", defaultValue);
     }
 
     [Fact]

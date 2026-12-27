@@ -9,6 +9,7 @@ public static class SecurityHeaders
     /// </summary>
     public const string ContentSecurityPolicy =
         "default-src 'self'; " +
+        // One exception, for one response: the card page (AllowEmbeddedSite).
         "script-src 'self'; " +
         "style-src 'self'; " +
         // data: Bootstrap's built-in SVG icons (in its CSS).
@@ -28,6 +29,7 @@ public static class SecurityHeaders
     private const string FormAction = "form-action 'self'";
 
     private static readonly object FormTargetKey = new();
+    private static readonly object EmbeddedSiteKey = new();
 
     /// <summary>
     /// For this response, forms may also lead to <paramref name="target"/>'s origin: browsers apply <c>form-action</c> to
@@ -41,10 +43,32 @@ public static class SecurityHeaders
         context.Items[FormTargetKey] = target.GetLeftPart(UriPartial.Authority);
     }
 
-    private static string PolicyFor(HttpContext context, string policy) =>
-        context.Items.TryGetValue(FormTargetKey, out var target) && target is string origin
-            ? policy.Replace(FormAction, $"{FormAction} {origin}", StringComparison.Ordinal)
-            : policy;
+    /// <summary>
+    /// For this response, <paramref name="site"/> may run its script, show its frames and be called. Its script can do
+    /// whatever the customer can, so only for a site the shop trusts with money, on a page that holds nothing else (ADR 0020).
+    /// </summary>
+    public static void AllowEmbeddedSite(this HttpContext context, Uri site)
+    {
+        if (!site.IsAbsoluteUri || site.Scheme != Uri.UriSchemeHttps)
+            throw new ArgumentException("Only an absolute https URL can be embedded.", nameof(site));
+
+        context.Items[EmbeddedSiteKey] = site.GetLeftPart(UriPartial.Authority);
+    }
+
+    private static string PolicyFor(HttpContext context, string policy)
+    {
+        if (context.Items.TryGetValue(FormTargetKey, out var target))
+            policy = policy.Replace(FormAction, $"{FormAction} {target}", StringComparison.Ordinal);
+        if (context.Items.TryGetValue(EmbeddedSiteKey, out var site))
+        {
+            policy = policy
+                .Replace("script-src 'self'", $"script-src 'self' {site}", StringComparison.Ordinal)
+                .Replace("connect-src 'self'", $"connect-src 'self' {site}", StringComparison.Ordinal)
+                + $"; frame-src {site}";
+        }
+
+        return policy;
+    }
 
     /// <summary>
     /// Registered first; set in <c>OnStarting</c>, so even a response the exception handler cleared carries them.

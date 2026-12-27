@@ -74,7 +74,7 @@ internal sealed class CheckoutService(
         Guid orderId = default;
         var placed = await unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            var result = await PlaceInTransactionAsync(userId, address.Value, request.PaymentMethod, activity, ct);
+            var result = await PlaceInTransactionAsync(userId, address.Value, request, activity, ct);
             if (result.IsSuccess)
                 orderId = result.Value;
 
@@ -85,7 +85,7 @@ internal sealed class CheckoutService(
     }
 
     private async Task<Result<Guid>> PlaceInTransactionAsync(
-        string userId, DeliveryAddress address, PaymentMethod paymentMethod, Activity? activity, CancellationToken cancellationToken)
+        string userId, DeliveryAddress address, CheckoutRequest request, Activity? activity, CancellationToken cancellationToken)
     {
         var customer = await customers.FindAsync(c => c.UserId == userId, cancellationToken);
         if (customer is null)
@@ -116,8 +116,8 @@ internal sealed class CheckoutService(
         var number = await orders.NextNumberAsync(cancellationToken);
         var lines = basket.Items.Select(i => (i.Product, i.Quantity.Value, prices[i.ProductId])).ToList();
 
-        var placed = DomainResult.Try(() => paymentMethod == PaymentMethod.Online
-            ? Order.PlaceForOnlinePayment(number, customer, address, lines, payments.Provider)
+        var placed = DomainResult.Try(() => request.PaymentMethod == PaymentMethod.Online
+            ? Order.PlaceForOnlinePayment(number, customer, address, lines, payments.Provider, request.PaymentChannel)
             : Order.Place(number, customer, address, lines));
         if (placed.IsFailure)
             return Result.Failure<Guid>(OrderErrors.CannotPlace(placed.Error.Message));
@@ -125,7 +125,7 @@ internal sealed class CheckoutService(
         orders.Add(placed.Value);
         basket.Clear();
         // "We received your order" waits for the money.
-        if (paymentMethod == PaymentMethod.OnDelivery)
+        if (request.PaymentMethod == PaymentMethod.OnDelivery)
             await events.RecordAsync(placed.Value, OrderEventType.Placed, cancellationToken);
 
         var saved = await unitOfWork.SaveChangesAsync(cancellationToken);

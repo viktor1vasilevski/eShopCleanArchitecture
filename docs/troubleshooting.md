@@ -24,6 +24,9 @@ Known problems and their fixes, collected from the phases. Each entry: what you 
 - **"PayPal isn't available at this time" after the buyer signs in** → the sandbox seller's country: with one from North
   Macedonia every payment stopped there, with a US one it works. → Create a US Business account and an app for it (README,
   Online payment).
+- **"The card fields could not be loaded"** → PayPal's script did not come (an ad blocker, no network) or PayPal does not offer cards
+  to this seller. → Try without the blocker; then *Apps & Credentials* → the app → *Expanded Credit and Debit Card Payments*. A
+  CSP error in the browser's console means PayPal uses a new host: see [ADR 0020](adr/0020-card-fields-of-the-provider.md).
 - **Checkout does not offer PayPal** → the keys are missing. → README, Online payment. The log shows an Error if PayPal
   refuses them.
 

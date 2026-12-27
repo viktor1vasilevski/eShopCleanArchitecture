@@ -3,6 +3,7 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Messaging;
 using eShopMonolith.Application.Requests.Order;
 using eShopMonolith.Application.Requests.Payment;
+using eShopMonolith.Application.Responses.Payment;
 using eShopMonolith.Application.Responses.Shared;
 using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
@@ -40,16 +41,30 @@ public sealed class PaymentFlowTests(EShopWebApplicationFactory factory)
         return new Purchase(userId, orderId, productId, purchase);
     }
 
-    private async Task<(string UserId, Guid OrderId, Guid ProductId)> CheckoutAsync()
+    private async Task<(string UserId, Guid OrderId, Guid ProductId)> CheckoutAsync(PaymentChannel channel = PaymentChannel.ProviderPage)
     {
         var customer = await factory.RegisterCustomerAsync();
         var userId = await factory.WithServiceAsync<UserManager<AppUser>, string>(async users => (await users.FindByEmailAsync(customer.Email))!.Id);
         var productId = await factory.CreateProductAsync(await factory.CreateCategoryAsync(), price: 30m, stock: InitialStock);
         await customer.AddToBasketAsync(productId, quantity: 2);
-        var placed = await factory.WithServiceAsync<ICheckoutService, Result<Guid>>(s => s.PlaceOrderAsync(userId, OnlineOrder));
+        var placed = await factory.WithServiceAsync<ICheckoutService, Result<Guid>>(s => s.PlaceOrderAsync(userId, OnlineOrder with { PaymentChannel = channel }));
         Assert.True(placed.IsSuccess, placed.IsFailure ? placed.Error.Message : null);
         return (userId, placed.Value, productId);
     }
+
+    /// <summary>The customer typed a card and confirmed it, but the bank will decline it.</summary>
+    private async Task<Purchase> WithDeclinedCardAsync()
+    {
+        var (userId, orderId, productId) = await CheckoutAsync(PaymentChannel.Card);
+        Assert.True((await StartCardAsync(userId, orderId)).IsSuccess);
+        var purchase = factory.Bank.PurchaseOf((await LoadAsync(orderId)).Payment!.Id);
+        purchase.CaptureResult = ProviderPaymentStatus.Declined;
+        purchase.Approve();
+        return new Purchase(userId, orderId, productId, purchase);
+    }
+
+    private Task<Result<string>> StartCardAsync(string userId, Guid orderId) =>
+        factory.WithServiceAsync<IPaymentService, Result<string>>(s => s.StartCardAsync(userId, orderId, Links));
 
     private Task<Result<string>> StartAsync(string userId, Guid orderId) =>
         factory.WithServiceAsync<IPaymentService, Result<string>>(s => s.StartAsync(userId, orderId, Links));
@@ -186,6 +201,55 @@ public sealed class PaymentFlowTests(EShopWebApplicationFactory factory)
         Assert.All(tabs, t => Assert.True(t.IsSuccess, t.IsFailure ? t.Error.Message : null));
         Assert.Equal(tabs[0].Value, tabs[1].Value);
         Assert.Equal(tabs[0].Value, (await LoadAsync(orderId)).Payment!.ApprovalUrl);
+    }
+
+    [Fact]
+    public async Task After_a_declined_card_another_one_pays_the_order()
+    {
+        var first = await WithDeclinedCardAsync();
+        Assert.Equal(PaymentErrors.CardDeclined, (await ConfirmAsync(first)).Error);
+
+        var tabs = await Task.WhenAll(StartCardAsync(first.UserId, first.OrderId), StartCardAsync(first.UserId, first.OrderId));
+        Assert.Equal(tabs[0].Value, tabs[1].Value);
+        Assert.NotEqual(first.AtBank.Reference, tabs[0].Value);
+        factory.Bank.FindPurchase(tabs[0].Value)!.Approve();
+
+        Assert.True((await ConfirmAsync(first)).IsSuccess);
+        await AssertStateAsync(first.OrderId, OrderStatus.Placed, PaymentStatus.Completed);
+        Assert.Equal([OrderEventType.Placed], await EmailsOfAsync(first.OrderId));
+    }
+
+    [Fact]
+    public async Task Two_tabs_that_hear_of_a_declined_card_at_once_count_it_once()
+    {
+        var purchase = await WithDeclinedCardAsync();
+        // Both have the bank's answer before either writes it down.
+        var (arrived, bothArrived) = (0, new TaskCompletionSource());
+        purchase.AtBank.BeforeCaptureAnswer = () =>
+        {
+            if (Interlocked.Increment(ref arrived) == 2)
+                bothArrived.SetResult();
+            return Task.WhenAny(bothArrived.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+        };
+
+        var tabs = await Task.WhenAll(ConfirmAsync(purchase), ConfirmAsync(purchase));
+
+        Assert.All(tabs, t => Assert.Equal(PaymentErrors.CardDeclined, t.Error));
+        Assert.Equal(1, (await LoadAsync(purchase.OrderId)).Payment!.DeclinedCards);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_connection_that_breaks_while_a_declined_card_is_written_down_counts_it_once(bool commitHappened)
+    {
+        var purchase = await WithDeclinedCardAsync();
+        var fault = commitHappened ? factory.DatabaseFaults.LoseCommitAnswer() : factory.DatabaseFaults.FailBeforeCommit();
+
+        Assert.Equal(PaymentErrors.CardDeclined, (await ConfirmAsync(purchase)).Error);
+
+        Assert.True(fault.Fired);
+        Assert.Equal(1, (await LoadAsync(purchase.OrderId)).Payment!.DeclinedCards);
     }
 
     [Fact]

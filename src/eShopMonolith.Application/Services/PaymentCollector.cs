@@ -48,16 +48,15 @@ internal sealed partial class PaymentCollector(
         {
             ProviderPaymentStatus.Completed => await RecordAsync(orderId, answer.Value),
             ProviderPaymentStatus.Pending => Result.Failure(PaymentErrors.Pending),
+            ProviderPaymentStatus.Declined => await RecordDeclineAsync(orderId, providerReference),
             _ => Result.Failure(PaymentErrors.NotPaid),
         };
     }
 
     private async Task<Result> RecordAsync(Guid orderId, ProviderPayment money)
     {
-        // The money is taken, so giving up on a conflict would be wrong: read again what the other one saved.
-        var (saved, change) = await TryRecordAsync(orderId, money);
-        for (var attempt = 2; attempt <= MaxAttempts && saved.Error == CommonErrors.ConcurrencyConflict; attempt++)
-            (saved, change) = await TryRecordAsync(orderId, money);
+        // The money is taken, so giving up on a conflict would be wrong.
+        var (saved, change) = await RepeatOnConflictAsync(() => TryRecordAsync(orderId, money));
 
         if (saved.IsFailure)
         {
@@ -119,6 +118,73 @@ internal sealed partial class PaymentCollector(
         return (saved, change);
     }
 
+    private async Task<Result> RecordDeclineAsync(Guid orderId, string providerReference)
+    {
+        var (saved, decline) = await RepeatOnConflictAsync(() => TryRecordDeclineAsync(orderId, providerReference));
+        if (saved.IsFailure)
+        {
+            LogDeclineNotRecorded(orderId, saved.Error.Code);
+            return saved;
+        }
+
+        if (decline == DeclineChange.NotOurs)
+            return Result.Failure(PaymentErrors.NotPaid);
+        if (decline is DeclineChange.Counted or DeclineChange.LastCounted)
+            metrics.PaymentFinished(PaymentOutcomes.Declined);
+
+        return Result.Failure(decline is DeclineChange.LastCounted or DeclineChange.LastCountedBefore
+            ? PaymentErrors.TooManyDeclinedCards
+            : PaymentErrors.CardDeclined);
+    }
+
+    private async Task<(Result Saved, DeclineChange Change)> TryRecordDeclineAsync(Guid orderId, string providerReference)
+    {
+        var change = DeclineChange.NotOurs;
+        var saved = await unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            change = DeclineChange.NotOurs;
+            var order = await orders.GetWithPaymentAsync(orderId, ct);
+            if (order?.Payment is not { } payment)
+                return Result.Failure(OrderErrors.NotFound);
+            if (payment.Channel != PaymentChannel.Card)
+                return Result.Success();
+
+            var isNews = payment.RecordDecline(providerReference);
+            change = (isNews, payment.AcceptsAnotherCard) switch
+            {
+                (true, true) => DeclineChange.Counted,
+                (true, false) => DeclineChange.LastCounted,
+                (false, true) => DeclineChange.CountedBefore,
+                (false, false) => DeclineChange.LastCountedBefore,
+            };
+            return isNews ? await unitOfWork.SaveChangesAsync(ct) : Result.Success();
+        }, isCommitted: ct => orders.ExistsAsync(o => o.Id == orderId && o.Payment!.ProviderReference != providerReference, ct), cancellationToken: CancellationToken.None);
+
+        return (saved, change);
+    }
+
+    /// <summary>After a conflict the work reads again what the other one saved.</summary>
+    private static async Task<(Result Saved, T Change)> RepeatOnConflictAsync<T>(Func<Task<(Result Saved, T Change)>> work)
+    {
+        var (saved, change) = await work();
+        for (var attempt = 2; attempt <= MaxAttempts && saved.Error == CommonErrors.ConcurrencyConflict; attempt++)
+            (saved, change) = await work();
+
+        return (saved, change);
+    }
+
+    private enum DeclineChange
+    {
+        /// <summary>On the provider's page: there the provider asks for another card itself.</summary>
+        NotOurs = 1,
+        Counted = 2,
+        CountedBefore = 3,
+
+        /// <summary>The order takes no more cards.</summary>
+        LastCounted = 4,
+        LastCountedBefore = 5,
+    }
+
     private enum MoneyChange
     {
         OrderPlaced = 1,
@@ -138,6 +204,9 @@ internal sealed partial class PaymentCollector(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The payment of order {OrderId} was not written down ({Error}); the next round finds it.")]
     private partial void LogNotRecorded(Guid orderId, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The declined card of order {OrderId} was not written down ({Error}); the next question finds it.")]
+    private partial void LogDeclineNotRecorded(Guid orderId, string error);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The payment of order {OrderId} arrived after the order was cancelled; it is sent back.")]
     private partial void LogTooLate(Guid orderId);
