@@ -75,7 +75,7 @@ factory and one database and run **one after another**. Consequences:
 | `CatalogTestData.Unique("Lamp")` | a unique, readable name for the shared database |
 | `factory.RegisterCustomerAsync()` | registers a customer through the real page; returns e-mail, password, display name and a signed-in client. The address is confirmed directly in Identity (a checkout needs it); `confirmEmail: false` keeps it unconfirmed (`AccountEmailTests` uses the real link) |
 | `customer.WriteReviewAsync(productId, ...)` | posts the review form as that customer |
-| `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync(paymentMethod?)` | basket and checkout through the real pages; `Online` ends at the fake bank |
+| `customer.AddToBasketAsync(productId, qty)` / `customer.CheckoutAsync(paymentMethod?)` | basket and checkout through the real pages; `Online` ends at the fake bank, with `byCard: true` on the card page |
 | `client.AskAssistantAsync(message, history?, withToken)` | a message to the shopping assistant the way the side panel sends it (JSON, token in the header) |
 | `factory.Logs.Entries` | every log entry of the app (`CapturingLoggerProvider`); filter by a marker unique to your test |
 | `/__test/throw/{unexpected,domain,slow}/{marker}` | `ThrowingTestController`, a test-only controller (application part added by the factory) that throws on purpose |
@@ -117,10 +117,14 @@ model. The daily limit is `EShopWebApplicationFactory.AssistantDailyMessageLimit
 
 **Online payment**: the factory replaces `IPaymentGateway` with `factory.Bank` (`FakePaymentGateway`), a bank in memory.
 `factory.Bank.PurchaseOf(paymentId)` is the bank's view of one payment: `Approve()` is the customer on the bank's page, and it can
-lose an answer (`LosesCaptureAnswer`), keep checking (`CaptureResult`) or refuse a refund (`RefundAnswer`). The background
+lose an answer (`LosesCaptureAnswer`), keep checking or decline the card (`CaptureResult`), or refuse a refund (`RefundAnswer`). The background
 work leaves payments alone in the tests; call `IPaymentProcessor.FinishOpenAsync` yourself. `PayPalGateway` has tests of its
 own against `FakePayPal`, which answers with the messages of PayPal's published specification. No test reaches PayPal, and no
 test loads User Secrets (environment `Testing`), so none can use your keys.
+
+**Cards**: `Approve()` also stands for a typed and confirmed card, and `PurchaseOf(paymentId, attempt: 2)` is the purchase after the first
+declined one. `FakePayPalOrder.TypeCard(liability, enrollment, authentication)` is what 3-D Secure found out; like the real PayPal, the fake
+takes the money whatever it says, so `PayPalGatewayTests` prove that *our* rule stops it. To try cards by hand: README, Online payment.
 
 **PayPal's messages**: `FakePayPal.Message(eventType, order)` is a message as PayPal sends it, `Sign(body)` signs any text; one
 changed letter and `FakePayPal` no longer confirms it. `new PayPalShop(factory)` starts the whole shop with `FakePayPal`
@@ -182,6 +186,7 @@ to the server, so a missing script changes nothing for it.
 | `AdminTests` (4) | sign-in with a code and a remembered browser; the product image and discount form scripts; the dashboard tooltip; `site.js` sends a form that adds something only once (`data-submit-once`) |
 | `McpConsentTests` | "Allow" on the consent page reaches Claude: the CSP's `form-action` and the redirect |
 | `PaymentTests` | to a bank on **another site** (`bank.test`) and back: the CSP lets checkout and the button on the order page lead there, and the `SameSite` cookie still signs the customer in on the way back |
+| `CardPaymentTests` (3) | the card page with a stand-in for PayPal's script (`CardFieldsSdk`) on another site: the CSP lets its script, frames and calls through; mistyped, not confirmed, declined and paid on one page; the script missing; signed out meanwhile |
 | `AssistantTests` | the side panel (`assistant.js`): a question brings a card and its link works, the model's markup is shown as text, the conversation survives another page and is gone after signing out |
 
 Each script was switched off once, and its test failed. For the form check that needs the request

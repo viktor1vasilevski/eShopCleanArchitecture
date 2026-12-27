@@ -18,7 +18,7 @@ public sealed class OrderPaymentTests
     private static DeliveryAddress Address() => DeliveryAddress.Create("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000");
 
     private Order PlaceOnline(int quantity = 2) => Order.PlaceForOnlinePayment(
-        "2026-001000", Ana, Address(), [(_icon, quantity, PriceQuote.Regular(_icon.Price.Value))], "Bank");
+        "2026-001000", Ana, Address(), [(_icon, quantity, PriceQuote.Regular(_icon.Price.Value))], "Bank", PaymentChannel.ProviderPage);
 
     private Order PlaceOnDelivery() => Order.Place(
         "2026-001001", Ana, Address(), [(_icon, 1, PriceQuote.Regular(_icon.Price.Value))]);

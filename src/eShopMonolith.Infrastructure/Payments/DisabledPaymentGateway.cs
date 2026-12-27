@@ -14,7 +14,12 @@ internal sealed class DisabledPaymentGateway : IPaymentGateway
 
     public Uri? PageOrigin => null;
 
+    public CardFields? CardFields => null;
+
     public Task<Result<StartedPayment>> StartAsync(PaymentStart start, CancellationToken cancellationToken = default) =>
+        throw NotConfigured();
+
+    public Task<Result<string>> StartCardAsync(PaymentStart start, int attempt, CancellationToken cancellationToken = default) =>
         throw NotConfigured();
 
     public Task<Result<ProviderPayment>> GetAsync(string providerReference, CancellationToken cancellationToken = default) =>

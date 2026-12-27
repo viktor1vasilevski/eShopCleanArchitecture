@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace eShopMonolith.Infrastructure.Payments;
 
 // Only what the shop needs from PayPal's answers. They also contain the payer's name, e-mail and address: those are not
-// read, so they cannot be stored or logged by accident.
+// read, so they cannot be stored or logged by accident. The same for the last digits of a card.
 
 internal sealed record PayPalToken(string? AccessToken, int ExpiresIn)
 {
@@ -11,10 +11,35 @@ internal sealed record PayPalToken(string? AccessToken, int ExpiresIn)
 }
 
 internal sealed record PayPalOrder(
-    string? Id, string? Status, IReadOnlyList<PayPalLink>? Links, IReadOnlyList<PayPalPurchaseUnit>? PurchaseUnits)
+    string? Id, string? Status, IReadOnlyList<PayPalLink>? Links, IReadOnlyList<PayPalPurchaseUnit>? PurchaseUnits,
+    PayPalPaymentSource? PaymentSource)
 {
     public override string ToString() => $"{Id} {Status}";
 }
+
+internal sealed record PayPalPaymentSource(PayPalCard? Card);
+
+internal sealed record PayPalCard(PayPalAuthentication? AuthenticationResult);
+
+/// <summary>What 3-D Secure found out: did the bank confirm that the customer owns the card?</summary>
+/// <param name="LiabilityShift">Who loses the money if the card was stolen: <c>POSSIBLE</c> = the bank.</param>
+internal sealed record PayPalAuthentication(string? LiabilityShift, PayPalThreeDSecure? ThreeDSecure)
+{
+    /// <summary>
+    /// The rows of PayPal's table that say "continue"; everything else, also what it adds one day, is a no. PayPal takes the
+    /// money either way, so this is the only protection.
+    /// </summary>
+    public bool AllowsCharge => (LiabilityShift, ThreeDSecure?.EnrollmentStatus, ThreeDSecure?.AuthenticationStatus) switch
+    {
+        // Confirmed, or the bank's side answered for a bank that could not.
+        ("POSSIBLE", "Y", "Y" or "A") => true,
+        // The card or its bank does not take part, so there was nobody to ask.
+        ("NO", "N" or "U" or "B", null) => true,
+        _ => false,
+    };
+}
+
+internal sealed record PayPalThreeDSecure(string? EnrollmentStatus, string? AuthenticationStatus);
 
 internal sealed record PayPalLink(string? Rel, string? Href);
 

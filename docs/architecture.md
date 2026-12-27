@@ -204,6 +204,26 @@ Cancel of a paid order ──► Payment RefundPending (same transaction) ──
 - **The button is the choice**: checkout has one submit button per payment method (`_PayOnlineButton`). `_ProviderLogo` holds the
   provider's own logo files, unchanged and served by the shop (CSP); a provider without a logo is shown by its name.
 
+### Pay by card (Phase 51)
+The same order, payment, collector, sweep and refunds as above; only the customer stays in the shop.
+[ADR 0020](adr/0020-card-fields-of-the-provider.md).
+```
+Checkout [Pay by card] ──► order AwaitingPayment + Payment Started (Channel Card) ──► /Payments/Card/{order}
+click ──► POST StartCard ──► purchase at PayPal, reference saved ──► card-payment.js ──► PayPal's script sends the card,
+                                                                                       the bank may ask the customer
+      ──► POST ConfirmCard ──► PaymentCollector: ask ► does 3-D Secure allow it? ► capture
+            paid ──► order page      declined ──► counted, the next click starts a new purchase      not confirmed ──► the same purchase again
+```
+- **The card never reaches the shop**: the three fields are frames of PayPal's site. The client id on the page is public by design.
+- **`PayPalGateway` decides, PayPal does not**: it reads a card purchase as `Approved` only when 3-D Secure allows the charge
+  (`PayPalAuthentication.AllowsCharge`), and looks at the money before anything else.
+- **`ProviderPaymentStatus.Declined`** is an answer of its own only for a card. `Payment.RecordDecline` forgets the purchase and counts
+  it once, also with two tabs; after `Payment.MaxDeclinedCards` the order takes no more. On PayPal's own page a declined card is
+  PayPal's business.
+- **The answers to the script** (`CardPaymentAnswerModel`) are 200 with a reference, a message or the next page: a declined card is
+  a result, not an error. `StartCard` first collects what was confirmed before, as *Pay with PayPal* does.
+- **A deployment or a rollback** meets both kinds: old rows and rows of the old app are `ProviderPage` by the column's default.
+
 ### Pricing and discounts
 - Every shown or charged price goes through `IProductPricing`: one query for the discounts active now for a page of
   products, then `PriceCalculator.Quote` (pure domain code: best one wins, no stacking, tie → product discount).
@@ -483,6 +503,8 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
   origin). The origin is the one of the request's `redirect_uri`, which OpenIddict has already
   checked against the client's registered URIs. Every other response keeps `'self'`. Integration tests check the
   header; they cannot check the browser's behaviour.
+- **The other CSP exception** (Phase 51): the card page may also run, frame and call PayPal's sandbox, one exact host
+  (`HttpContext.AllowEmbeddedSite`). Every other response keeps `'self'`.
 - Post/Redirect/Get with TempData messages (`TempDataKeys`); one fixed culture (`en-US`).
 - Friendly status pages (`/Home/HttpStatus`, 404/429) – only through the status-code-pages middleware; called
   directly the page answers 404, so nobody can produce fake 500s with `?code=500`. Addresses that a program calls (`/mcp`,

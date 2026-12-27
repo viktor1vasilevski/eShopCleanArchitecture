@@ -58,6 +58,7 @@ internal sealed partial class PaymentNotificationService(
     /// <summary>The provider's word on this payment: the same message again would not change it.</summary>
     private static bool IsAnswer(Error error) =>
         error == PaymentErrors.NotPaid || error == PaymentErrors.Pending || error == PaymentErrors.OrderCancelled
+        || error == PaymentErrors.CardDeclined || error == PaymentErrors.TooManyDeclinedCards
         || error == PaymentErrors.AmountMismatch || error == PaymentErrors.ProviderRejected;
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The payment provider reported a payment this shop does not know: {Reference}.")]

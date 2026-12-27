@@ -59,10 +59,11 @@ internal sealed class PaymentTestShop : IDisposable
     public IEnumerable<FakeLogRecord> LoggedWarnings => _log.GetSnapshot().Where(r => r.Level == LogLevel.Warning);
 
     /// <summary>An order of 2 icons (60.00) that waits for its payment.</summary>
-    public Order PlaceOnline(DateTime? placedAtUtc = null, string? provider = null)
+    public Order PlaceOnline(
+        DateTime? placedAtUtc = null, string? provider = null, PaymentChannel channel = PaymentChannel.ProviderPage)
     {
         var order = Order.PlaceForOnlinePayment(
-            $"2026-{Orders.Items.Count:D6}", Ana, Address(), [(Icon, 2, PriceQuote.Regular(30m))], provider ?? Bank.Provider);
+            $"2026-{Orders.Items.Count:D6}", Ana, Address(), [(Icon, 2, PriceQuote.Regular(30m))], provider ?? Bank.Provider, channel);
         order.CreatedAt(placedAtUtc ?? Now);
         order.Payment!.CreatedAt(placedAtUtc ?? Now);
         Orders.Items.Add(order);
@@ -74,6 +75,14 @@ internal sealed class PaymentTestShop : IDisposable
     {
         var order = PlaceOnline(placedAtUtc);
         Assert.True((await Payments.StartAsync(UserId, order.Id, Links)).IsSuccess);
+        return (order, Bank.PurchaseOf(order.Payment!.Id));
+    }
+
+    /// <summary>The customer sees the card fields.</summary>
+    public async Task<(Order Order, FakePurchase Purchase)> StartCardAsync(DateTime? placedAtUtc = null)
+    {
+        var order = PlaceOnline(placedAtUtc, channel: PaymentChannel.Card);
+        Assert.True((await Payments.StartCardAsync(UserId, order.Id, Links)).IsSuccess);
         return (order, Bank.PurchaseOf(order.Payment!.Id));
     }
 

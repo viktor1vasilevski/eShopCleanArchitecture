@@ -27,8 +27,18 @@ public interface IPaymentGateway
     /// </summary>
     Uri? PageOrigin { get; }
 
+    /// <summary><c>null</c> when no provider is configured.</summary>
+    CardFields? CardFields { get; }
+
     /// <summary>Creates the purchase. No money moves before the customer approves it on the provider's page.</summary>
     Task<Result<StartedPayment>> StartAsync(PaymentStart start, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates a purchase the customer pays with a card, in the provider's fields on the shop's page. Returns the
+    /// provider's id of it.
+    /// </summary>
+    /// <param name="attempt">1 for the first card. The same payment and attempt always mean the same purchase.</param>
+    Task<Result<string>> StartCardAsync(PaymentStart start, int attempt, CancellationToken cancellationToken = default);
 
     Task<Result<ProviderPayment>> GetAsync(string providerReference, CancellationToken cancellationToken = default);
 

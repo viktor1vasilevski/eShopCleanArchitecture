@@ -82,12 +82,12 @@ public sealed class Order : Entity
     /// </summary>
     public static Order PlaceForOnlinePayment(
         string number, Customer customer, DeliveryAddress deliveryAddress,
-        IReadOnlyCollection<(Product Product, int Quantity, PriceQuote Price)> items, string paymentProvider)
+        IReadOnlyCollection<(Product Product, int Quantity, PriceQuote Price)> items, string paymentProvider, PaymentChannel channel)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(paymentProvider);
 
         var order = Create(number, customer, deliveryAddress, items, PaymentMethod.Online, OrderStatus.AwaitingPayment);
-        order.Payment = Payment.Start(paymentProvider, order.Total);
+        order.Payment = Payment.Start(paymentProvider, channel, order.Total);
         return order;
     }
 

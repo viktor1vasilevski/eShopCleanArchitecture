@@ -61,6 +61,9 @@ internal sealed partial class PaymentProcessor(
                 return false;
             if (paid.Error == PaymentErrors.NotPaid)
                 await ExpireAsync(order.Id, order.ProviderReference, cancellationToken);
+            // The declined purchase was just forgotten. If the customer starts another one meanwhile, the order stays.
+            if (paid.Error == PaymentErrors.CardDeclined || paid.Error == PaymentErrors.TooManyDeclinedCards)
+                await ExpireAsync(order.Id, askedReference: null, cancellationToken);
         }
 
         return true;

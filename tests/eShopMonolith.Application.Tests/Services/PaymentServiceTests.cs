@@ -192,6 +192,20 @@ public sealed class PaymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_card_declined_on_the_banks_own_page_is_the_banks_business()
+    {
+        // There the customer chooses another card or gives up; the shop only sees that nothing was paid.
+        var (order, purchase) = await _shop.StartAsync();
+        purchase.CaptureResult = ProviderPaymentStatus.Declined;
+        purchase.Approve();
+
+        Assert.Equal(PaymentErrors.NotPaid, (await _shop.Payments.ConfirmAsync(UserId, order.Id)).Error);
+
+        Assert.Equal((purchase.Reference, 0), (order.Payment!.ProviderReference, order.Payment.DeclinedCards));
+        Assert.Empty(_shop.LoggedWarnings);
+    }
+
+    [Fact]
     public async Task The_wrong_amount_does_not_pay_the_order_and_raises_an_alarm()
     {
         var (order, purchase) = await _shop.StartAsync();

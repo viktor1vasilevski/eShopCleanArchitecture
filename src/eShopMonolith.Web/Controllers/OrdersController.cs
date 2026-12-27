@@ -28,10 +28,8 @@ public sealed class OrdersController(
             return NotFound();
 
         var order = result.Value;
-        // A payment started with another provider cannot be continued with this one.
-        var canPay = order is { Status: OrderStatus.AwaitingPayment, Payment.Status: PaymentStatus.Started }
-            && paymentService.IsAvailable && order.Payment.Provider == paymentService.Provider;
-        if (canPay)
+        var canPay = paymentService.CanContinue(order);
+        if (canPay && order.Payment!.Channel == PaymentChannel.ProviderPage)
             this.AllowPaymentRedirect(paymentService);
 
         return View(new OrderPageViewModel

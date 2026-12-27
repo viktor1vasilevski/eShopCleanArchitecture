@@ -60,18 +60,28 @@ internal sealed class PayPalShop : IAsyncDisposable
     /// <summary>A checkout of 2 units at 30.00; the customer approved at PayPal and has not come back yet.</summary>
     public async Task<PayPalPurchase> ApprovedAsync()
     {
+        var purchase = await StartedAsync(PaymentChannel.ProviderPage);
+        purchase.AtPayPal.Status = "APPROVED";
+        return purchase;
+    }
+
+    /// <summary>The same checkout, but the customer sees the card fields and has typed nothing yet.</summary>
+    public Task<PayPalPurchase> CardPageAsync() => StartedAsync(PaymentChannel.Card);
+
+    private async Task<PayPalPurchase> StartedAsync(PaymentChannel channel)
+    {
         var customer = await _factory.RegisterCustomerAsync();
         var userId = await _factory.WithServiceAsync<UserManager<AppUser>, string>(async users => (await users.FindByEmailAsync(customer.Email))!.Id);
         await customer.AddToBasketAsync(await _factory.CreateProductAsync(await _factory.CreateCategoryAsync(), price: 30m, stock: 5), quantity: 2);
 
         var orderId = (await WithAsync<ICheckoutService, Result<Guid>>(s => s.PlaceOrderAsync(
-            userId, new CheckoutRequest("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000", PaymentMethod.Online)))).Value;
+            userId, new CheckoutRequest("Ana", "Main 1", "Skopje", "1000", "North Macedonia", "+389 70 000 000", PaymentMethod.Online, channel)))).Value;
         var links = new PaymentReturnLinks(new Uri("https://localhost/return"), new Uri("https://localhost/cancel"));
-        Assert.True((await WithAsync<IPaymentService, Result<string>>(s => s.StartAsync(userId, orderId, links))).IsSuccess);
+        Assert.True((await WithAsync<IPaymentService, Result<string>>(s => channel == PaymentChannel.Card
+            ? s.StartCardAsync(userId, orderId, links)
+            : s.StartAsync(userId, orderId, links))).IsSuccess);
 
-        var atPayPal = PayPal.Order((await PaymentOfAsync(orderId)).ProviderReference!);
-        atPayPal.Status = "APPROVED";
-        return new PayPalPurchase(customer, userId, orderId, atPayPal);
+        return new PayPalPurchase(customer, userId, orderId, PayPal.Order((await PaymentOfAsync(orderId)).ProviderReference!));
     }
 
     public Task<Payment> PaymentOfAsync(Guid orderId) => _factory.WithServiceAsync<AppDbContext, Payment>(db =>

@@ -5,7 +5,9 @@ using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Payment;
 using eShopMonolith.Application.Responses.Payment;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace eShopMonolith.Infrastructure.Payments;
 
@@ -14,9 +16,13 @@ namespace eShopMonolith.Infrastructure.Payments;
 /// something carries a <c>PayPal-Request-Id</c>, so PayPal does it once – but it remembers the id only for hours (6 for an
 /// order), so whatever may be repeated later asks for the state first.
 /// </summary>
-internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalGateway> logger) : IPaymentGateway
+internal sealed partial class PayPalGateway(
+    PayPalClient client, IOptions<PayPalOptions> options, ILogger<PayPalGateway> logger) : IPaymentGateway
 {
     private const string BrandName = "eShopMonolith";
+
+    /// <summary>The shop has the address; PayPal does not need it.</summary>
+    private const string NoShipping = "NO_SHIPPING";
 
     public bool IsEnabled => true;
 
@@ -24,20 +30,14 @@ internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalG
 
     public Uri PageOrigin => PayPalSandbox.Pages;
 
+    public CardFields CardFields { get; } = new(PayPalSandbox.CardScript, options.Value.ClientId!);
+
     public async Task<Result<StartedPayment>> StartAsync(PaymentStart start, CancellationToken cancellationToken = default)
     {
         var body = new
         {
             Intent = "CAPTURE",
-            PurchaseUnits = new[]
-            {
-                new
-                {
-                    CustomId = start.PaymentId.ToString("N"),
-                    Description = $"Order {start.OrderNumber}",
-                    Amount = Money(start.Amount, start.Currency),
-                },
-            },
+            PurchaseUnits = PurchaseUnits(start),
             PaymentSource = new
             {
                 Paypal = new
@@ -45,8 +45,7 @@ internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalG
                     ExperienceContext = new
                     {
                         BrandName,
-                        // The shop has the address; PayPal does not need it.
-                        ShippingPreference = "NO_SHIPPING",
+                        ShippingPreference = NoShipping,
                         // No bank transfers that take days: the order holds stock.
                         PaymentMethodPreference = "IMMEDIATE_PAYMENT_REQUIRED",
                         UserAction = "PAY_NOW",
@@ -68,6 +67,36 @@ internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalG
         return order?.Id is { } id && IsPayPalPage(link)
             ? Result.Success(new StartedPayment(id, link!))
             : Rejected<StartedPayment, PayPalOrder>("start", answer.Value);
+    }
+
+    public async Task<Result<string>> StartCardAsync(PaymentStart start, int attempt, CancellationToken cancellationToken = default)
+    {
+        var body = new
+        {
+            Intent = "CAPTURE",
+            PurchaseUnits = PurchaseUnits(start),
+            PaymentSource = new
+            {
+                Card = new
+                {
+                    // Always, not only where a law asks for it (ADR 0020).
+                    Attributes = new { Verification = new { Method = "SCA_ALWAYS" } },
+                    ExperienceContext = new
+                    {
+                        ShippingPreference = NoShipping,
+                        ReturnUrl = start.Links.Approved.AbsoluteUri,
+                        CancelUrl = start.Links.Cancelled.AbsoluteUri,
+                    },
+                },
+            },
+        };
+
+        var answer = await client.SendAsync<PayPalOrder>(
+            HttpMethod.Post, "v2/checkout/orders", $"{start.PaymentId:N}-card-{attempt}", body, cancellationToken);
+        if (answer.IsFailure)
+            return Result.Failure<string>(answer.Error);
+
+        return answer.Value.Body?.Id is { } id ? Result.Success(id) : Rejected<string, PayPalOrder>("start by card", answer.Value);
     }
 
     public async Task<Result<ProviderPayment>> GetAsync(string providerReference, CancellationToken cancellationToken = default)
@@ -141,32 +170,58 @@ internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalG
     /// <summary>A state PayPal adds one day must not be guessed: it is a rejected answer until somebody maps it.</summary>
     private Result<ProviderPayment> Read(string operation, PayPalAnswer<PayPalOrder> answer)
     {
-        switch (answer.Body?.Status)
+        var order = answer.Body;
+        // The money first. A purchase whose card was declined reads CREATED again, with its old, good 3-D Secure result.
+        if (order?.PurchaseUnits is [{ Payments.Captures: [var capture, ..] }, ..])
+            return ReadMoney(capture) is { } payment ? Result.Success(payment) : Rejected<ProviderPayment, PayPalOrder>(operation, answer);
+
+        switch (order?.Status)
         {
+            // The status of a card purchase says nothing about 3-D Secure.
+            case "CREATED" or "APPROVED" when order.PaymentSource?.Card is { } card:
+                return Result.Success(NoMoney(IsConfirmed(order, card) ? ProviderPaymentStatus.Approved : ProviderPaymentStatus.NotPaid));
             case "CREATED" or "SAVED" or "PAYER_ACTION_REQUIRED" or "VOIDED":
                 return Result.Success(NoMoney(ProviderPaymentStatus.NotPaid));
             case "APPROVED":
                 return Result.Success(NoMoney(ProviderPaymentStatus.Approved));
-            // Of the order. The money itself may still be checked, or was declined.
-            case "COMPLETED" when answer.Body.PurchaseUnits is [{ Payments.Captures: [var capture, ..] }, ..]:
-                return ReadMoney(capture) is { } payment ? Result.Success(payment) : Rejected<ProviderPayment, PayPalOrder>(operation, answer);
             default:
                 return Rejected<ProviderPayment, PayPalOrder>(operation, answer);
         }
     }
 
+    private bool IsConfirmed(PayPalOrder order, PayPalCard card)
+    {
+        if (card.AuthenticationResult is not { } result)
+            return false; // No card was typed yet.
+        if (!result.AllowsCharge)
+            LogNotConfirmed(order.Id, result.LiabilityShift, result.ThreeDSecure?.EnrollmentStatus, result.ThreeDSecure?.AuthenticationStatus);
+        return result.AllowsCharge;
+    }
+
+    /// <summary>The order may be finished while its money is still checked, or was declined.</summary>
     private static ProviderPayment? ReadMoney(PayPalCapture capture) => capture switch
     {
         { Status: "COMPLETED" or "PARTIALLY_REFUNDED", Id: { } id, Amount: { CurrencyCode: { } currency, Value: { } value } }
             when decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) =>
             new ProviderPayment(ProviderPaymentStatus.Completed, id, amount, currency),
         { Status: "PENDING" } => NoMoney(ProviderPaymentStatus.Pending),
-        // Refunded = by hand, at PayPal, before the shop knew of the money: the shop has none.
-        { Status: "DECLINED" or "FAILED" or "REFUNDED" } => NoMoney(ProviderPaymentStatus.NotPaid),
+        { Status: "DECLINED" or "FAILED" } => NoMoney(ProviderPaymentStatus.Declined),
+        // By hand, at PayPal, before the shop knew of the money: the shop has none.
+        { Status: "REFUNDED" } => NoMoney(ProviderPaymentStatus.NotPaid),
         _ => null,
     };
 
     private static ProviderPayment NoMoney(ProviderPaymentStatus status) => new(status, null, 0m, string.Empty);
+
+    private static object[] PurchaseUnits(PaymentStart start) =>
+    [
+        new
+        {
+            CustomId = start.PaymentId.ToString("N"),
+            Description = $"Order {start.OrderNumber}",
+            Amount = Money(start.Amount, start.Currency),
+        },
+    ];
 
     private static PayPalMoney Money(decimal amount, string currency) =>
         new(currency, amount.ToString("0.00", CultureInfo.InvariantCulture));
@@ -185,6 +240,10 @@ internal sealed partial class PayPalGateway(PayPalClient client, ILogger<PayPalG
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "PayPal's answer to \"{Operation}\" does not help: status {Status}, issue {Issue}, debug id {DebugId}.")]
     private partial void LogRejected(string operation, int status, string? issue, string? debugId);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "3-D Secure does not allow the shop to charge the card of {Reference}: liability {Liability}, enrolled {Enrollment}, confirmed {Authentication}.")]
+    private partial void LogNotConfirmed(string? reference, string? liability, string? enrollment, string? authentication);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "PayPal did not take the money of {Reference}: {Issue}, debug id {DebugId}.")]
     private partial void LogCaptureRefused(string reference, string? issue, string? debugId);

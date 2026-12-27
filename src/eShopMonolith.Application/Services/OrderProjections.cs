@@ -36,7 +36,8 @@ internal static class OrderProjections
         o.PaymentMethod,
         o.Payment != null
             ? new OrderPaymentResponse(
-                o.Payment.Id, o.Payment.Provider, o.Payment.Status, o.Payment.CaptureReference, o.Payment.CompletedAtUtc, o.Payment.RefundedAtUtc)
+                o.Payment.Id, o.Payment.Provider, o.Payment.Channel, o.Payment.DeclinedCards, o.Payment.Status,
+                o.Payment.CaptureReference, o.Payment.CompletedAtUtc, o.Payment.RefundedAtUtc)
             : null);
 
     public static IOrderedQueryable<Order> NewestFirst(IQueryable<Order> query) =>

@@ -1,3 +1,6 @@
+@using eShopMonolith.Application.Constants
+@using eShopMonolith.Domain.Entities
+@using eShopMonolith.Domain.Enums
 @model eShopMonolith.Web.Models.Orders.OrderPageViewModel
 @{
     var order = Model.Order;
@@ -25,10 +28,21 @@
                 <p class="small">
                     We keep your products until @Model.PayBeforeUtc.ToString("HH:mm") UTC. After that, an unpaid order may be cancelled.
                 </p>
-                <form asp-controller="Payments" asp-action="Pay" asp-route-id="@order.Id" method="post">
-                    <partial name="_PayOnlineButton" model="order.Payment!.Provider" />
-                </form>
+                @if (order.Payment!.Channel == PaymentChannel.Card)
+                {
+                    <a class="btn btn-primary pay-online w-100" asp-controller="Payments" asp-action="Card" asp-route-id="@order.Id">Pay by card</a>
+                }
+                else
+                {
+                    <form asp-controller="Payments" asp-action="Pay" asp-route-id="@order.Id" method="post">
+                        <partial name="_PayOnlineButton" model="order.Payment.Provider" />
+                    </form>
+                }
             </div>
+        }
+        else if (order is { Status: OrderStatus.AwaitingPayment, Payment.DeclinedCards: >= Payment.MaxDeclinedCards })
+        {
+            <div class="alert alert-danger" role="alert">@PaymentErrors.TooManyDeclinedCards.Message</div>
         }
         <div class="shop-card">
             <partial name="_DeliveryAddress" model="order.DeliveryAddress" />

@@ -2,7 +2,9 @@ using eShopMonolith.Application.Constants;
 using eShopMonolith.Application.Helpers;
 using eShopMonolith.Application.Interfaces;
 using eShopMonolith.Application.Requests.Payment;
+using eShopMonolith.Application.Responses.Payment;
 using eShopMonolith.Application.Responses.Shared;
+using eShopMonolith.Domain.Entities;
 using eShopMonolith.Domain.Enums;
 
 namespace eShopMonolith.Application.Services;
@@ -20,36 +22,40 @@ internal sealed class PaymentService(
 
     public Uri? PageOrigin => gateway.PageOrigin;
 
+    public CardFields? CardFields => gateway.CardFields;
+
     public async Task<Result<string>> StartAsync(
         string userId, Guid orderId, PaymentReturnLinks links, CancellationToken cancellationToken = default)
     {
-        if (!gateway.IsEnabled)
-            return Result.Failure<string>(PaymentErrors.NotAvailable);
-
-        var order = await FindAsync(userId, orderId, cancellationToken);
-        if (order is null)
-            return Result.Failure<string>(OrderErrors.NotFound);
-        if (WhyNotPayable(order.Status, order.PaymentStatus) is { } reason)
-            return Result.Failure<string>(reason);
-        if (order.ApprovalUrl is { } known)
+        var found = await FindToStartAsync(userId, orderId, PaymentChannel.ProviderPage, cancellationToken);
+        if (found.IsFailure)
+            return Result.Failure<string>(found.Error);
+        if (found.Value.ApprovalUrl is { } known)
             return Result.Success(known);
 
-        var started = await gateway.StartAsync(
-            new PaymentStart(order.PaymentId, order.Number, order.Amount, order.Currency, links), cancellationToken);
+        var started = await gateway.StartAsync(ToStart(found.Value, links), cancellationToken);
         if (started.IsFailure)
             return Result.Failure<string>(started.Error);
 
-        // Saved before the customer leaves: a purchase the shop does not know could be paid and never found.
-        var saved = await RecordStartAsync(orderId, started.Value.ProviderReference, started.Value.ApprovalUrl, cancellationToken);
-        if (saved.IsSuccess)
-            return Result.Success(started.Value.ApprovalUrl);
+        return await KeepStartAsync(
+            userId, orderId, PaymentChannel.ProviderPage, started.Value.ProviderReference, started.Value.ApprovalUrl, o => o.ApprovalUrl, cancellationToken);
+    }
 
-        // A second tab may have saved the same purchase first.
-        var current = await FindAsync(userId, orderId, cancellationToken);
-        if (current is not null && WhyNotPayable(current.Status, current.PaymentStatus) is { } changed)
-            return Result.Failure<string>(changed);
+    public async Task<Result<string>> StartCardAsync(
+        string userId, Guid orderId, PaymentReturnLinks links, CancellationToken cancellationToken = default)
+    {
+        var found = await FindToStartAsync(userId, orderId, PaymentChannel.Card, cancellationToken);
+        if (found.IsFailure)
+            return Result.Failure<string>(found.Error);
+        if (found.Value.ProviderReference is { } known)
+            return Result.Success(known);
 
-        return current?.ApprovalUrl is { } theirs ? Result.Success(theirs) : Result.Failure<string>(saved.Error);
+        var started = await gateway.StartCardAsync(ToStart(found.Value, links), found.Value.DeclinedCards + 1, cancellationToken);
+        if (started.IsFailure)
+            return Result.Failure<string>(started.Error);
+
+        return await KeepStartAsync(
+            userId, orderId, PaymentChannel.Card, started.Value, approvalUrl: null, o => o.ProviderReference, cancellationToken);
     }
 
     public async Task<Result> ConfirmAsync(string userId, Guid orderId, CancellationToken cancellationToken = default)
@@ -63,13 +69,51 @@ internal sealed class PaymentService(
         if (WhyNotPayable(order.Status, order.PaymentStatus) is { } reason)
             return reason == PaymentErrors.AlreadyPaid ? Result.Success() : Result.Failure(reason);
         if (order.ProviderReference is null)
-            return Result.Failure(PaymentErrors.NotPaid);
+            return Result.Failure(order.AcceptsAnotherCard ? PaymentErrors.NotPaid : PaymentErrors.TooManyDeclinedCards);
 
         return await collector.CollectAsync(orderId, order.ProviderReference, mayTake: true, cancellationToken);
     }
 
+    private async Task<Result<PayableOrder>> FindToStartAsync(
+        string userId, Guid orderId, PaymentChannel channel, CancellationToken cancellationToken)
+    {
+        if (!gateway.IsEnabled)
+            return Result.Failure<PayableOrder>(PaymentErrors.NotAvailable);
+
+        var order = await FindAsync(userId, orderId, cancellationToken);
+        if (order is null)
+            return Result.Failure<PayableOrder>(OrderErrors.NotFound);
+        if (WhyNotPayable(order.Status, order.PaymentStatus) is { } reason)
+            return Result.Failure<PayableOrder>(reason);
+        if (order.Channel != channel)
+            return Result.Failure<PayableOrder>(PaymentErrors.OtherWayToPay);
+
+        return order.AcceptsAnotherCard ? Result.Success(order) : Result.Failure<PayableOrder>(PaymentErrors.TooManyDeclinedCards);
+    }
+
+    /// <param name="answer">What the caller needs of the purchase that was saved.</param>
+    private async Task<Result<string>> KeepStartAsync(
+        string userId, Guid orderId, PaymentChannel channel, string providerReference, string? approvalUrl,
+        Func<PayableOrder, string?> answer, CancellationToken cancellationToken)
+    {
+        // Saved before the customer can pay: a purchase the shop does not know could be paid and never found.
+        var saved = await RecordStartAsync(orderId, providerReference, approvalUrl, cancellationToken);
+        if (saved.IsSuccess)
+            return Result.Success(approvalUrl ?? providerReference);
+
+        // A second tab may have saved the same purchase first.
+        var current = await FindToStartAsync(userId, orderId, channel, cancellationToken);
+        if (current.IsFailure)
+            return Result.Failure<string>(current.Error);
+
+        return answer(current.Value) is { } theirs ? Result.Success(theirs) : Result.Failure<string>(saved.Error);
+    }
+
+    private static PaymentStart ToStart(PayableOrder order, PaymentReturnLinks links) =>
+        new(order.PaymentId, order.Number, order.Amount, order.Currency, links);
+
     private async Task<Result> RecordStartAsync(
-        Guid orderId, string providerReference, string approvalUrl, CancellationToken cancellationToken)
+        Guid orderId, string providerReference, string? approvalUrl, CancellationToken cancellationToken)
     {
         var order = await orders.GetWithPaymentAsync(orderId, cancellationToken);
         if (order?.Payment is not { } payment)
@@ -93,12 +137,16 @@ internal sealed class PaymentService(
     private Task<PayableOrder?> FindAsync(string userId, Guid orderId, CancellationToken cancellationToken) =>
         orders.FirstOrDefaultAsync(
             o => new PayableOrder(
-                o.Status, o.Payment!.Status, o.Number, o.Payment.Id, o.Payment.Amount, o.Payment.Currency, o.Payment.ProviderReference, o.Payment.ApprovalUrl),
+                o.Status, o.Payment!.Status, o.Number, o.Payment.Id, o.Payment.Amount, o.Payment.Currency,
+                o.Payment.Channel, o.Payment.DeclinedCards, o.Payment.ProviderReference, o.Payment.ApprovalUrl),
             o => o.Id == orderId && o.Customer != null && o.Customer.UserId == userId
                 && o.Payment != null && o.Payment.Provider == gateway.Provider,
             cancellationToken);
 
     private sealed record PayableOrder(
         OrderStatus Status, PaymentStatus PaymentStatus, string Number, Guid PaymentId, decimal Amount, string Currency,
-        string? ProviderReference, string? ApprovalUrl);
+        PaymentChannel Channel, int DeclinedCards, string? ProviderReference, string? ApprovalUrl)
+    {
+        public bool AcceptsAnotherCard => DeclinedCards < Payment.MaxDeclinedCards;
+    }
 }
