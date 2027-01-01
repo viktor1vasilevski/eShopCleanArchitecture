@@ -258,6 +258,11 @@ BackgroundWorkService (signal | known retry | sweep) ──► OutboxProcessor �
   Application Insights; on a quiet day the background count is zero.
 - Nothing runs at start-up: a cold start of the free App Service plan does not wake the database. Proven by
   `BackgroundWorkTests` (an idle app opens no connection; an unannounced message waits until the database is used).
+- **The platform's own request at a start** (Phase 53). App Service asks a container that has just started for a page, over plain
+  HTTP and past its front end. In our log it was `/`, so every cold start read the products. Two app settings stop that:
+  `WEBSITE_WARMUP_PATH` names `/health`, and `ASPNETCORE_HTTPS_PORT` lets `UseHttpsRedirection` answer plain HTTP with a 307
+  before any page runs. Visitors always come over HTTPS. To check: in Application Insights, no `GET /` right after
+  "Application started" without a visitor.
 - **A round that keeps failing backs off** (Phase 23). If a round with real work throws (the database cannot be reached,
   a claim that no longer fits the schema, a permission taken away), the next try waits `BackgroundWork:FailureRetryDelay`
   (1 min). The wait doubles after each further failure, up to `BackgroundWork:MaxFailureRetryDelay` (1 h), and a

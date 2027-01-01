@@ -63,7 +63,8 @@ body only when the *why* is not obvious. The type is already in the branch name,
 3. **Merge pull request** – always a merge commit (squash and rebase are switched off). GitHub deletes the source branch;
    delete the local one with `git branch -d <name>`. There is no approval step: an author cannot approve their own PR
    on GitHub.
-4. The push to `main` builds again and deploys (`Deploy_Dev`).
+4. The push to `main` builds again and deploys (`Deploy_Dev`). Merge pull requests that are ready **one after the other**: a
+   deployment wakes the free database, and the next one soon after finds it awake.
 
 Pipeline, deployment and rollback: [`deployment.md`](deployment.md). The organisation has **1** free Microsoft-hosted
 parallel job (1,800 min/month); do not buy parallel jobs.

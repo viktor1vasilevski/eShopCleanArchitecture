@@ -115,6 +115,31 @@ public sealed class BackgroundWorkTests(EShopWebApplicationFactory factory)
         await WaitUntilAsync(() => CountSeedingLogs() > seededBefore, "the identity seeding did not run");
     }
 
+    /// <summary>
+    /// App Service asks a container that has just started for "/", over plain HTTP and past its own front end
+    /// (docs/architecture.md). A visitor always comes over HTTPS.
+    /// </summary>
+    [Fact]
+    public async Task The_platforms_request_at_a_cold_start_does_not_touch_the_database()
+    {
+        await using var production = factory.WithWebHostBuilder(builder => builder
+            .UseEnvironment("Production")
+            .UseSetting("https_port", "443")); // ASPNETCORE_HTTPS_PORT in infra/main.bicep
+        using var platform = production.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = new Uri("http://localhost") });
+        using var visitor = production.CreateClient(new() { AllowAutoRedirect = false, BaseAddress = EShopWebApplicationFactory.BaseAddress });
+        var activity = production.Services.GetRequiredService<DatabaseActivity>();
+
+        var answer = await platform.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.TemporaryRedirect, answer.StatusCode);
+        Assert.Equal("https://localhost/", answer.Headers.Location?.ToString());
+        Assert.Null(activity.LastUsedUtc);
+
+        // The same page for a visitor does use it: the check above looks at the right thing.
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync("/")).StatusCode);
+        Assert.NotNull(activity.LastUsedUtc);
+    }
+
     /// <summary>"An admin user already exists" – logged by the seeder; the test database has its admin already.</summary>
     private int CountSeedingLogs() =>
         factory.Logs.Entries.Count(e => e.Message.StartsWith("An admin user already exists", StringComparison.Ordinal));

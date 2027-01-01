@@ -172,6 +172,9 @@ everything it changed in **one `SaveChanges`** (one transaction). Details: [`arc
     ([`51-card-payments.md`](prompts/51-card-payments.md), [ADR 0020](adr/0020-card-fields-of-the-provider.md)).
 52. A page for the end of the free month – while Azure pauses the database, visitors read why the shop is closed and when it opens
     again; no error page needs the database any more ([`52-database-pause-page.md`](prompts/52-database-pause-page.md)).
+53. A start of the app leaves the database asleep – App Service's own request at a start read the home page and used more than a
+    third of December's free time; two app settings stop it
+    ([`53-warm-up-wakes-database.md`](prompts/53-warm-up-wakes-database.md)).
 
 ## Ground rules (same as eShopAzure)
 - No secrets, passwords or personal data in the repo – ever. No default/fallback passwords.

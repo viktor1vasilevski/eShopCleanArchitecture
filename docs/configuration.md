@@ -57,6 +57,8 @@ In Azure a `:` is written `__` in an app setting (`Mcp__Enabled`) and `--` in a 
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | – (not set = no Azure Monitor export) | – | Bicep (an address only; local auth is off) | no |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | – (not set = no OTLP export) | launch profile `http + telemetry` | – | no |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `false` | – | Bicep `true` | no |
+| `ASPNETCORE_HTTPS_PORT` | – (plain HTTP is let through) | – | Bicep `443` (redirected) | no |
+| `WEBSITE_WARMUP_PATH` (read by App Service, not by the app) | – | – | Bicep `/health` | no |
 | `AllowedHosts` | `*` | `*` | Bicep: the app's host name | no |
 | `Logging:LogLevel:*` | `appsettings.json`: EF Core commands and `OpenIddict` at *Warning* | same | same | no |
 
