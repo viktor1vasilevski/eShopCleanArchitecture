@@ -22,7 +22,8 @@ Plan and decisions: [`docs/prompts/08-azure.md`](prompts/08-azure.md).
 
 Expected total: **about 0.50 USD per month**, almost all of it the alert. No Service Bus or Functions (eShopAzure has them).
 
-**F1 note**: the app sleeps after ~20 idle minutes. The outbox sender runs inside the app, so e-mails of an order wait
+**F1 note**: the app falls asleep mostly 1 to 2 hours after the last request (measured in December 2026; Azure
+promises no time). The outbox sender runs inside the app, so e-mails of an order wait
 until the app is awake again – nothing is lost (Phase 7).
 
 **Keeping the database asleep (Phase 18)**: the free amount (100,000 vCore-s) is about 55 awake hours a month at the
