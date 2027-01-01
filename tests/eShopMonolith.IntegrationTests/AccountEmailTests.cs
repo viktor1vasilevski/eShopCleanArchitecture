@@ -203,7 +203,7 @@ public sealed partial class AccountEmailTests(EShopWebApplicationFactory factory
             recorded = [.. tags];
         // Measured: the ASP.NET Core instrumentation keeps the query's keys and redacts the values. If somebody switches
         // that off (OTEL_DOTNET_EXPERIMENTAL_ASPNETCORE_DISABLE_URL_QUERY_REDACTION), this test fails.
-        Assert.Contains("url.query=?userId=Redacted&token=Redacted", recorded);
+        Assert.Contains("url.query=userId=Redacted&token=Redacted", recorded);
         Assert.DoesNotContain(recorded, t => t.Contains(token, StringComparison.Ordinal));
         Assert.DoesNotContain(factory.Logs.Entries, e => e.Message.Contains(token, StringComparison.Ordinal));
         var payloads = await factory.WithServiceAsync<AppDbContext, List<string>>(db =>

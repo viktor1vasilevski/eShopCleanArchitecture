@@ -66,9 +66,10 @@
   </ItemGroup>
 
   <!-- Model Context Protocol (Phase 11): the official C# SDK. The AspNetCore package brings the server, the
-       Streamable HTTP transport and (transitively) the client the integration tests use. Referenced by Web only. -->
+       Streamable HTTP transport and (transitively) the client the integration tests use. Referenced by Web only.
+       Kept on 2.4.x: 2.5 brings the .NET 11 Microsoft.Extensions libraries, like Microsoft.Extensions.AI 11.x above. -->
   <ItemGroup>
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
   </ItemGroup>
 
   <!-- OAuth 2.1 for the MCP endpoint (Phase 22): the shop is its own authorization server. The EntityFrameworkCore

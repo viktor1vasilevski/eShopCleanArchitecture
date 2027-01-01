@@ -111,7 +111,7 @@ IUnitOfWork             ◄────────── AppDbContext
     password hash, so the response time does not tell (Phase 20). At most one account e-mail of a kind per customer every 2 minutes
     (`AccountEmailMessage.MinInterval`), on top of the `auth` rate limit per IP. Known gap: registration still says
     "e-mail taken", and the sign-in says when an account is locked.
-  - Tokens in URLs: the OpenTelemetry ASP.NET Core instrumentation records `url.query=?userId=Redacted&token=Redacted`
+  - Tokens in URLs: the OpenTelemetry ASP.NET Core instrumentation records `url.query=userId=Redacted&token=Redacted`
     (measured, kept by a test); request logging is at *Warning*; the pages load nothing from other origins.
   - Links are built by `IAccountLinks` (Web, `LinkGenerator`) from **`Shop:PublicBaseUrl`** – the background sender has
     no request, and a request's `Host` header is chosen by the client.
