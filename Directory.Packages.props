@@ -42,10 +42,10 @@
   <ItemGroup>
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.SqlClient" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.SqlClient" Version="1.22.0" />
   </ItemGroup>
 
   <!-- scripts/grant-sql-access.cs (file-based app run by the pipeline with SQL admin rights): its packages are
@@ -68,7 +68,7 @@
   <!-- Model Context Protocol (Phase 11): the official C# SDK. The AspNetCore package brings the server, the
        Streamable HTTP transport and (transitively) the client the integration tests use. Referenced by Web only. -->
   <ItemGroup>
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
   </ItemGroup>
 
   <!-- OAuth 2.1 for the MCP endpoint (Phase 22): the shop is its own authorization server. The EntityFrameworkCore
@@ -82,7 +82,7 @@
   <!-- The QR code of the admin's two-factor set-up (Phase 16), drawn on the server as a PNG: no script, so the strict
        CSP stays as it is (img-src already allows data:). MIT licence, no native dependencies. Referenced by Web only. -->
   <ItemGroup>
-    <PackageVersion Include="QRCoder" Version="1.9.0" />
+    <PackageVersion Include="QRCoder" Version="1.10.0" />
   </ItemGroup>
 
   <!-- Application -->
@@ -97,7 +97,7 @@
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <!-- Browser tests (Phase 30). The browser itself is downloaded once per machine: see docs/testing.md. -->
-    <PackageVersion Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
     <PackageVersion Include="Testcontainers.Azurite" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
