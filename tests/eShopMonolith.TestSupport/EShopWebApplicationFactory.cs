@@ -118,6 +118,8 @@ public sealed class EShopWebApplicationFactory : WebApplicationFactory<Program>,
 
             // Breaks the database only for the test that asks for it (FailurePathTests).
             services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(DatabaseFaults));
+            // The same over the network, for one request (ShopPausedTests).
+            services.AddSingleton<IStartupFilter>(new DatabaseRefusal(DatabaseFaults));
         });
     }
 

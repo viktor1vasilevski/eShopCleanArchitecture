@@ -130,6 +130,8 @@ real bugs stay exceptions. Explained in [ADR 0006](adr/0006-result-validation-do
    a `ValidationError` next to its fields.
 7. [`GlobalExceptionHandler`](../src/eShopMonolith.Web/ErrorHandling/GlobalExceptionHandler.cs) – the safety net: an
    escaped `DomainException` is a 400, anything else a 500 with a trace id and no internals.
+8. [`ErrorPages`](../src/eShopMonolith.Web/ErrorHandling/ErrorPages.cs) – an error page must not need what is broken: no menu, no
+   sign-in, no database. And an error the shop can explain (the free database is used up) says so, with a 503 and a date.
 
 (../tests/eShopMonolith.ArchitectureTests/RequestValidationTests.cs),
 [`ExceptionHandlingTests`](../tests/eShopMonolith.IntegrationTests/ExceptionHandlingTests.cs).

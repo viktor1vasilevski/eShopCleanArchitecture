@@ -1,0 +1,22 @@
+@model ShopPausedViewModel
+@{
+    Layout = "_ErrorLayout";
+    ViewData["Title"] = Model.Title;
+}
+
+<div class="shop-card shop-empty shop-paused mx-auto shop-medium">
+    <svg class="shop-paused-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 9h12v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" />
+        <path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17" />
+        <path d="M9 3v3" /><path d="M13 3v3" />
+    </svg>
+    <h1>@Model.Title</h1>
+    <p>
+        <strong>The shop is taking a break.</strong> It is a learning project that runs on free cloud resources, and @Model.Reason.
+    </p>
+    <p>
+        Your account, your basket and your orders are safe. There is nothing you need to do:
+        the shop opens again by itself <strong>@Model.Opens</strong>.
+    </p>
+    <p class="mb-0"><em>Thank you for your patience!</em></p>
+</div>

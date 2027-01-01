@@ -90,9 +90,9 @@ public sealed class ShopInBrowser : IAsyncLifetime
     /// The test fails on <b>any</b> console error or uncaught script error on any page it opened – a CSP violation is
     /// a console error in Chromium, so this catches a blocked "Allow" on the consent page and every bug like it. A failed test
     /// leaves a trace in <see cref="TraceDirectory"/>. <paramref name="viewport"/>: e.g. a phone screen; Playwright's default
-    /// (1280 × 720) otherwise.
+    /// (1280 × 720) otherwise. <paramref name="expectedProblem"/>: a part of the one console error that the test wants.
     /// </summary>
-    public async Task RunAsync(Func<IPage, Task> test, ViewportSize? viewport = null, [CallerMemberName] string name = "")
+    public async Task RunAsync(Func<IPage, Task> test, ViewportSize? viewport = null, string? expectedProblem = null, [CallerMemberName] string name = "")
     {
         var options = new BrowserNewContextOptions { BaseURL = BaseUrl, IgnoreHTTPSErrors = true };
         if (viewport is not null)
@@ -102,7 +102,7 @@ public sealed class ShopInBrowser : IAsyncLifetime
         var problems = new ConcurrentQueue<string>();
         context.Console += (_, message) =>
         {
-            if (message.Type == "error")
+            if (message.Type == "error" && (expectedProblem is null || !message.Text.Contains(expectedProblem, StringComparison.Ordinal)))
                 problems.Enqueue($"Console error on {message.Page?.Url}: {message.Text}");
         };
         context.WebError += (_, error) => problems.Enqueue($"Script error: {error.Error}");

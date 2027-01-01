@@ -521,12 +521,18 @@ AssistantController [Customer, rate limit 6/min] ──► ShoppingAssistant:
   client's own value would win. `AllowedHosts` = the app's host name (Bicep). Tested in `WebHardeningTests`.
 - **Azure sign-in**: `AzureCredentialExtensions.CreateAzureCredential` – `ManagedIdentityCredential` for
   `AZURE_CLIENT_ID` in Azure (no credential chain, Microsoft's production guidance), `DefaultAzureCredential` locally.
-- **Unhandled exceptions** (Phase 9): one `ErrorHandling/GlobalExceptionHandler : IExceptionHandler` decides status,
-  log level and page – escaped `DomainException` → 400, *Warning*, its message shown; anything else → 500, *Error*,
-  generic text. Each exception is logged **once**, with the path that failed (the middleware's own log entry is
+- **Unhandled exceptions** (Phase 9): one `ErrorHandling/GlobalExceptionHandler : IExceptionHandler` decides status and
+  log level – escaped `DomainException` → 400, *Warning*, its message shown; the free database used up → 503, *Warning*
+  (below); anything else → 500, *Error*, generic text. `ErrorPages` then renders the page **on the spot**, in a plain layout:
+  sending the request through the pipeline again would check the sign-in and count the basket in the database, and when that is what
+  fails, a signed-in customer gets an empty page. Each exception is logged **once**, with the path that failed (the middleware's own log entry is
   suppressed). The error page shows the **trace id**, never exception internals. A request cancelled by the client is
   answered by the framework itself (499, *Debug*) and never reaches the handler. Development keeps the developer
   exception page.
+- **The free database is used up** (Phase 52): Azure answers SQL error 42119 until the 1st of the next month, 00:00 UTC
+  (`FreeDatabase.IsUsedUp`, also inside another exception). The visitor reads why the shop is closed and when it opens again;
+  `ShopPausedViewModel` computes the date. 503 with `Retry-After`, never cached. A request that accepts JSON (the card page, the
+  assistant) gets the same reason as `message`; the card page adds whether money may have been taken.
 - Health: `/health` (liveness, no dependencies, open) and `/health/ready` (database + blob storage). When
   `Health:ReadyKey` is set (in Azure: a new random key per deployment, made by the pipeline and passed through Bicep),
   `/health/ready` answers only a caller with `X-Health-Key` (constant-time comparison, `SecretComparer`); everybody
