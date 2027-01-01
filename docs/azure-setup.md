@@ -27,7 +27,8 @@ until the app is awake again – nothing is lost (Phase 7).
 
 **Keeping the database asleep (Phase 18)**: the free amount (100,000 vCore-s) is about 55 awake hours a month at the
 0.5 vCore minimum. Only visitors, a real outbox message and deployments wake the database: the app does not poll and
-does nothing at start-up (`docs/architecture.md`, "Order e-mails"). A push that changes only `docs/`, `README.md` or
+does nothing at start-up, and the platform's own request at a start does not reach a page (Phase 53;
+`docs/architecture.md`, "Order e-mails"). A push that changes only `docs/`, `README.md` or
 `CLAUDE.md` does not deploy. To check: Application Insights → Metrics → `shop.database.connections`, split by `source`
 – `background` should be (almost) zero while nobody uses the shop.
 

@@ -72,4 +72,5 @@ show the new page, the next one will.
 - [x] The tests first: 22 failed, among them the suspicion above – a signed-in customer got an empty 500. Then the code
 - [x] All five test projects (2026-12-27): 684 fast tests, 541 integration and 19 browser tests, the last two twice
 - [x] The owner saw the page in the browser and approved it (2026-12-27)
-- [ ] Merge after 1 January 2027, when the database is back; look at the deployment
+- [x] Merged (PR #39) and deployed (run 459) on 2027-01-01, when the database was back. The page itself was not seen in Azure: it
+  shows only while the database is paused for the rest of a month

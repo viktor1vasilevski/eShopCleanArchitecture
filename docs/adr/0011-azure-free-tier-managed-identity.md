@@ -13,8 +13,8 @@ A learning project that must run in Azure for (almost) nothing, without secrets 
   secrets – the first admin's e-mail and password – are set by hand in Key Vault.
 - **Everything through Bicep and the pipeline** (`infra/main.bicep`, `azure-pipelines.yml`). Only the bootstrap (resource
   group, SQL admin group, service connection, environment, branch policies) is manual and documented.
-- The app does not wake the database by itself ([0008](0008-signal-driven-background-work.md)); a docs-only push does
-  not deploy; `/health/ready` needs a per-deployment key, so an open probe cannot keep the database awake.
+- The app does not wake the database by itself ([0008](0008-signal-driven-background-work.md)), and neither does the
+  platform's own request at a cold start (two app settings, since Phase 53); a docs-only push does not deploy; `/health/ready` needs a per-deployment key, so an open probe cannot keep the database awake.
 
 ## Consequences
 - Expected cost: 0 to a few cents a month; a 10 USD budget alert as a safety net.

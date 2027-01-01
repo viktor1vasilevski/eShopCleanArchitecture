@@ -173,6 +173,18 @@ resource webApp 'Microsoft.Web/sites@2024-04-01' = {
           value: 'true'
         }
         {
+          // The platform asks a container that has just started for a page, until it answers. /health opens no database
+          // connection; the home page does, and woke the paused database at every cold start (docs/architecture.md).
+          name: 'WEBSITE_WARMUP_PATH'
+          value: '/health'
+        }
+        {
+          // That request comes over plain HTTP. With the port UseHttpsRedirection answers it with a redirect before any
+          // page runs, whatever path the platform asks for; without it the request is let through.
+          name: 'ASPNETCORE_HTTPS_PORT'
+          value: '443'
+        }
+        {
           // Host filtering: a request for any other host name is refused (400). Add a custom domain here as well.
           name: 'AllowedHosts'
           value: '${names.webApp}.azurewebsites.net'
