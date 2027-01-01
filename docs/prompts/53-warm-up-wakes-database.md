@@ -65,6 +65,21 @@ No migration, no new Azure resource, no cost.
 - **If the database still wakes**: the platform follows the redirect to the public address. Then the next step is a cheap answer for that
   request in the app, as a new decision.
 
+### The check of the same day (2027-01-01, UTC)
+| Time | What happened |
+|---|---|
+| 13:47 | The database paused |
+| about 16:18 | The app fell asleep, almost two hours after the last request |
+| 16:37 | `/health` called; 200 after 41 seconds |
+| 16:37:40 | "Application started" |
+| 16:37:42 | Two `GET /` from the platform, **both answered with 307** |
+| until 16:48 | No SQL call; the database `Paused` without a break since 13:47 |
+
+- **W2 did the work.** The platform asked for `/` again, so W1 did not move this request. W1 stays: it is documented and does no harm.
+- **The check needs a real start.** Two earlier tries that day proved nothing, because the app was still awake. In 30 days it fell asleep
+  68 times: 60 times between 60 and 130 minutes after the last logged request (the median is 101 minutes), and not after 20 minutes, as our docs
+  said. Calls of `/health` are not in that log.
+
 ## Not in this phase
 - A warning before the free amount is used up. Azure has the metric `free_amount_remaining`; an alert on it has a price, to be looked up first.
 - A home page from a cache: declined on 2026-12-21.
@@ -75,5 +90,5 @@ No migration, no new Azure resource, no cost.
 - [x] Plan approved (2027-01-01), both settings in one deployment
 - [x] The test first: without the port the home page answered plain HTTP with 200, as in Azure. Then the two settings and the docs
 - [x] All five test projects (2027-01-01): 684 fast tests, 542 integration and 19 browser tests, the last two twice
-- [ ] Merged and deployed; the check of the same day
-- [ ] The check after a week
+- [x] Merged and deployed (2027-01-01, PR #40); the check of the same day: a cold start left the database `Paused`
+- [ ] The check after a week (about 2027-01-08)

@@ -20,7 +20,7 @@ message. It is the first feature where a model acts on the shop's behalf, so the
 - **No stored conversation**: the browser keeps it (`sessionStorage`, this tab, forgotten when signed out) and sends
   the last 10 turns. The server logs no customer text, only outcomes and token counts.
 - **Limits in layers**: signed-in customers with a confirmed e-mail; 6 messages a minute; 20 messages a day,
-  counted in the database (the app restarts after 20 idle minutes on F1); short messages and answers; the deployment's
+  counted in the database (on F1 an idle app stops, and its memory is lost); short messages and answers; the deployment's
   capacity as the shop-wide ceiling.
 - **Counted before the model is asked, given back if it fails** (an error, 30 s, an answer without text): counted
   afterwards, messages sent at once would all see the same number and pass the limit. The count is a short transaction
